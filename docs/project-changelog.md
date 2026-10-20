@@ -2,8 +2,16 @@
 
 ## Unreleased
 
-**Updated:** 2026-10-15
+**Updated:** 2026-10-20
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-10-20 — feat(commands): finalize brainstorm workflow and Windows adapter test bridge
+
+- Finalized the canonical brainstorm command as an approved Option B P1+P2 design workflow: explicit approval/revision/proposed states, separate planning consent, and opt-in handoff through the central `/evc-cmd-plan` router via each host's supported native command/skill mechanism. Brainstorm remains design-only and does not implement changes.
+- Verified generated target parity, `generate:all`, `distribute:check`, and an isolated project-scope `.claude` publication.
+- Corrected Windows adapter-test transport/path handling only: use Git Bash for POSIX-quoted registered commands, exercise shell-sensitive HOME paths, and resolve generated helper references with POSIX path semantics. The final Windows adapter gate passed all 234 tests.
+- These test-only fixes do not change production runtime or publication support, and do not qualify native Claude, Codex, Antigravity, or Pi hosts.
+
 ### 2026-10-15 — feat(sonar): S3776 complexity rock foundation and report-driven incremental remediation
 
 - **S3776 complexity rock foundation:** Added Section 3 to `references/testing-and-coverage.md` and routed in `remediation-and-handoff.md`, establishing the mandatory Rock Foundation protocol: evaluate existing unit tests before refactoring complex functions; author characterization tests first when coverage is inadequate; prove behavior passes against original code; assert observable contracts rather than private helper structure; and rerun tests unchanged post-refactor.

@@ -1,6 +1,6 @@
 # Codebase Summary
 
-**Maintained:** 2026-10-13
+**Maintained:** 2026-10-20
 **Source:** Canonical resources and TypeScript control-plane contracts for the 3.0.0 release on `main`, including completed advisor subsystem retirement cutover, VS Code `evc`/`cmd-*` container mapping, and Phase 09 integrated companion qualification; interactive Copilot Chat qualification remains blocked.
 **Package:** Private npm package `evcrate` 3.0.0; Node `>=22.19.0`.
 Single binary: `evcrate` (`dist/cli/evcrate.js`).
@@ -8,6 +8,14 @@ Single binary: `evcrate` (`dist/cli/evcrate.js`).
 
 EVCrate builds and publishes validated projections of one canonical agent-harness
 source tree. The TypeScript CLI is the package control plane.
+
+The canonical `.evcrate/source/.claude/commands/evc-cmd-brainstorm.md` is
+design-only: it makes approval/revision/proposed states explicit, separates
+planning consent, and routes opt-in planning through the central `/evc-cmd-plan`
+router using supported native invocation. Generated target forms were checked
+for parity. Windows adapter fixes are test-only and do not expand Linux/POSIX
+production publication or establish native-host support.
+
 ## Source-of-truth map
 
 | Path | Role | Editing rule |
