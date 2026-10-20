@@ -2,8 +2,18 @@
 
 ## Unreleased
 
-**Updated:** 2026-10-15
+**Updated:** 2026-10-20
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-10-20 — feat(commands): restore named brainstorm phases and journal completion
+
+- Restored the design-only brainstorm's five approach bullets, ten named phases, explicit `AskUserQuestion` decisions, five Anti-Rationalization rows, authoritative Mermaid flow, and one-sentence Report Output. Specific approval/reapproval, scoped read-only scouting, separate planning consent, and central `/evc-cmd-plan` routing remain distinct; implementation is not authorized.
+- The user's latest instruction requires journaling at normal completion; it is not an optional-report default. Explicit planning decline/deferral, a terminal router result, and leave-as-proposed converge on the journal. Active design revision returns to discussion without journaling; unanswered questions wait, and cancellation or missing/interrupted router output does not claim completion.
+- The journal command forwards bounded brainstorm context to the existing writer. Explicit decision-summary mode requests a neutral concise report-linked journal (prefer 5–8 bullets, at most 200 words) while the default incident behavior remains; the final user response is 3–5 short bullets.
+- Reported verification: seven-target generation/check, isolated project-scope `.claude` delivery, and Mermaid parse/render passed. Source review scored 9/10 with zero critical/high/medium source defects; guided scenarios were 11 pass/1 partial and unguided Claude/Codex prompts 4 pass/2 partial. The delegated writer produced the actual [restoration journal](./journals/2026-10-20-brainstorm-process-restoration.md), and the parent verified readback; this is harness-mediated writing, not native tool, router, `/evc-cmd-journal`, or seven-host execution qualification. Antigravity's existing adapter omits writer-agent output.
+- The uncorrected Windows adapter run exited 1 (233 passed, 1 failed): redirected Python scanner stdout used cp1252 and could not encode existing Unicode diagnostics. The corrected current-candidate adapter run passed 234/234 after process-local `PYTHONUTF8=1` and a successful UTF-8 probe.
+- The earlier 234/234 adapter receipt belongs to an older candidate and remains historical. The corrected run changed neither scanner/test source nor default Windows encoding; `PYTHONUTF8=1` was scoped to the test process. No broader Windows production or native-host support is claimed.
+
 ### 2026-10-15 — feat(sonar): S3776 complexity rock foundation and report-driven incremental remediation
 
 - **S3776 complexity rock foundation:** Added Section 3 to `references/testing-and-coverage.md` and routed in `remediation-and-handoff.md`, establishing the mandatory Rock Foundation protocol: evaluate existing unit tests before refactoring complex functions; author characterization tests first when coverage is inadequate; prove behavior passes against original code; assert observable contracts rather than private helper structure; and rerun tests unchanged post-refactor.

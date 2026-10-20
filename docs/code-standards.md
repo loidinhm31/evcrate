@@ -3,7 +3,7 @@
 **Baseline:** `evcrate@3.0.0` (private Node/TypeScript package, Node `>=22.19.0`).
 **Target Topology:** `3.0.0` (stable on `main`).
 **Status:** EVCrate core implementation standards for the completed advisor subsystem retirement cutover and 7-target unified naming; live vendor/native-host qualification remains separate.
-**Updated:** 2026-10-13
+**Updated:** 2026-10-20
 **Applies to:** TypeScript control plane, canonical harness resources, generated projections, and publication tooling.
 **Windows release boundary:** Standalone installer lifecycle and clean-install `version --json` only; prior candidate evidence does not qualify the current package.
 
@@ -438,6 +438,39 @@ collisions, CAS hashes, output ownership, symlink/owner checks, staged-root clea
 locks, stale quarantine, promotion recovery, and scope isolation. Prefer temporary
 roots and real filesystem/process behavior. Do not weaken
 checks with fake success paths or assertions on incidental implementation details.
+
+### Windows adapter process bridge
+
+`tests/adapters/antigravity-context.test.mjs` exercises POSIX-quoted registered
+commands. On Windows it launches `bash`, so adapter tests require Git for Windows
+Bash to resolve before any WSL `bash.exe` in the child process's Windows-format
+`PATH`. `tests/adapters/help-consumer.test.mjs` uses POSIX path semantics for
+generated helper references. Use Node.js `>=22.19.0`.
+
+For a session-only PowerShell setup, put Git Bash and the required Node.js install
+ahead of the existing PATH, then confirm the first `bash.exe` result is Git Bash.
+When a Windows adapter-test child runs a Python utility whose redirected stdout
+may contain Unicode, set `PYTHONUTF8=1` in that test child's environment. Python
+may otherwise use the locale code page for redirected output and fail on Unicode
+diagnostics. Keep this process-local; do not alter or suppress scanner output.
+
+```powershell
+$env:PATH = "C:\Program Files\Git\bin;C:\Program Files\nodejs;$env:PATH"
+$env:PYTHONUTF8 = '1'
+where.exe bash.exe
+node --version
+npm.cmd run test:adapters
+```
+
+This PowerShell example was not run because `pwsh.exe` was unavailable on the
+verification host. For the assigned adapter rerun, supply `PYTHONUTF8=1` through
+the test child's environment. Replace the Node.js directory if installed
+elsewhere; do not persist these settings. POSIX-form PATH entries alone may not
+control Windows Node's child-process resolution of `bash.exe`. These are
+test-bridge requirements only: they do not change Linux/POSIX production
+publication behavior or broaden Windows production support or qualify native
+Claude, Codex, Antigravity, or Pi hosts.
+
 
 ### Hook-policy test suites
 

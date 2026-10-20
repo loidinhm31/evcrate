@@ -1,6 +1,6 @@
 # Codebase Summary
 
-**Maintained:** 2026-10-13
+**Maintained:** 2026-10-20
 **Source:** Canonical resources and TypeScript control-plane contracts for the 3.0.0 release on `main`, including completed advisor subsystem retirement cutover, VS Code `evc`/`cmd-*` container mapping, and Phase 09 integrated companion qualification; interactive Copilot Chat qualification remains blocked.
 **Package:** Private npm package `evcrate` 3.0.0; Node `>=22.19.0`.
 Single binary: `evcrate` (`dist/cli/evcrate.js`).
@@ -8,6 +8,34 @@ Single binary: `evcrate` (`dist/cli/evcrate.js`).
 
 EVCrate builds and publishes validated projections of one canonical agent-harness
 source tree. The TypeScript CLI is the package control plane.
+
+The canonical `.evcrate/source/.claude/commands/evc-cmd-brainstorm.md` is
+design-only. It restores five approach bullets, ten named process phases, explicit
+`AskUserQuestion` checkpoints, five Anti-Rationalization rows, and one authoritative
+Mermaid flow. It preserves scoped read-only scouting, design-specific approval and
+fresh approval after revision, separate planning consent, and central
+`/evc-cmd-plan` routing only. The user's latest instruction requires journaling
+at normal completion; it is not an optional-report default. Explicit planning
+decline/deferral, a terminal router result, and an explicit leave-as-proposed exit
+converge on the journal. A design revision returns to discussion; unanswered
+questions wait, and cancellation or incomplete router results do not become
+completed journals. No implementation is authorized.
+
+The journal command forwards bounded brainstorm context to the existing writer.
+Its explicit decision-summary mode requests a neutral, concise report-linked record
+in `docs/journals/` (prefer 5–8 short bullets, at most 200 words); the default
+incident mode retains its incident instructions.
+The brainstorm keeps Report Output to one naming sentence and returns 3–5 short
+user bullets with factual outcome and artifact status.
+
+Generated target checks, isolated `.claude` delivery, and Mermaid parse/render were
+reported successful. The source review scored 9/10 with zero critical, high, or
+medium source defects. Prompt scenarios reported 11 guided passes and one partial;
+unguided generated Claude/Codex checks reported four passes and two partials. These
+are bounded prompt/projection receipts, not native tool, router, or writer
+qualification. Antigravity's existing adapter omits writer-agent delivery, so
+generation does not establish seven-host journal execution.
+
 ## Source-of-truth map
 
 | Path | Role | Editing rule |
