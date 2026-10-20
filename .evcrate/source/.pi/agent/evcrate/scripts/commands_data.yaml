@@ -260,7 +260,7 @@
   name: /evc-cmd-journal
   path: evc-cmd-journal.md
   description: Write some journal entries.
-  argument_hint: ''
+  argument_hint: '[context or Mode: decision-summary]'
   category: core
 - source: evc-cmd-plan.md
   name: /evc-cmd-plan

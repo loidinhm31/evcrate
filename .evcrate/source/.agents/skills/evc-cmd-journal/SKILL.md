@@ -22,6 +22,11 @@ Delegation is blocking by default. The parent agent must wait for each delegated
 - Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
 - Every delegated prompt must define scope, file ownership, expected report, and validation signal.
 - A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
-Use the `evc-journal-writer` subagent to explore the memories and recent code changes, and write some journal entries.
-Journal entries should be concise and focused on the most important events, key changes, impacts, and decisions.
-Keep journal entries in the `./docs/journals/` directory.
+## Invocation Context
+<context>{{args}}</context>
+
+Use the `evc-journal-writer` subagent and forward the supplied context unchanged.
+- **Mode: decision-summary**: summarize only the supplied brainstorm/report and actual planning outcome. Pass problem, decisions/trade-offs, design status, actual report path, planning consent/result/path, and next step. Do not explore unrelated memories/code changes or impose incident framing.
+- **Default incident mode**: retain the existing behavior of exploring relevant memories and recent code changes to record significant events, failures, impacts, and decisions.
+
+Keep entries concise in `./docs/journals/`; use injected Naming for the filename, not to redirect the journal into a report directory. Await the writer's terminal response and actual write result, then return the journal path and a short summary. Missing tools or failed writes must be disclosed, never reported as created.
