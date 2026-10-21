@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "mode": "automated",
+  "timestamp": "2026-10-04T18:04:08.157Z",
+  "platform": "win32",
+  "arch": "x64",
+  "os_release": "10.0.26200",
+  "node": {
+    "path": "C:\\Program Files\\nodejs\\node.exe",
+    "version": "v24.21.0"
+  },
+  "powershell": {
+    "path": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    "version": "5.1.26100.9444"
+  },
+  "matrix_prerequisites": {
+    "row_1_ps51_node22_19": "blocked: pinned Node 22.19.0 not installed on host",
+    "row_2_ps51_node24_21": "executed (active reachable row)",
+    "row_3_pwsh7_node22_19": "blocked: PowerShell 7 and pinned Node 22.19.0 not installed",
+    "row_4_pwsh7_node24_21": "blocked: PowerShell 7 not installed on host",
+    "console_interactive": "blocked: running in headless unattended environment (HUMAN_EVENT_REQUIRED verified)"
+  },
+  "test_suites": [
+    {
+      "suite": "provider-launch-identity-and-retry",
+      "files": [
+        "tests/advisor-controller/provider-launch-identity.test.cjs",
+        "tests/advisor-controller/retry-orchestration.test.cjs"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "duration_ms": 103475,
+      "log_file": "provider-launch-identity-and-retry.log"
+    },
+    {
+      "suite": "supervision-console-and-verification-lifecycle",
+      "files": [
+        "tests/advisor-controller/supervision-console.test.cjs",
+        "tests/advisor-controller/verification-lifecycle.test.cjs"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "duration_ms": 44056,
+      "log_file": "supervision-console-and-verification-lifecycle.log"
+    },
+    {
+      "suite": "controller-and-state-history-cli",
+      "files": [
+        "tests/advisor-controller/controller.test.cjs",
+        "tests/advisor-controller/state-cli.test.cjs",
+        "tests/advisor-controller/history-cli.test.cjs",
+        "tests/advisor-controller/history-controller-integration.test.cjs"
+      ],
+      "exit_code": 0,
+      "passed": true,
+      "duration_ms": 167914,
+      "log_file": "controller-and-state-history-cli.log"
+    },
+    {
+      "suite": "node-launch-behavior",
+      "files": [
+        "tests/advisor-controller/node-launch.test.cjs"
+      ],
+      "exit_code": 1,
+      "passed": false,
+      "duration_ms": 8383,
+      "log_file": "node-launch-behavior.log"
+    }
+  ],
+  "lifecycle": {
+    "status": "ok",
+    "task_run_id": "460b6412-6634-4e1e-ae42-501439b83060",
+    "consultation_id": "2201eaca-d113-48ec-b964-228dbb8049ac",
+    "final_revision": 7,
+    "gate_status": "completed"
+  },
+  "powershell_pipeline": {
+    "status": "ok",
+    "exit_code": 0,
+    "parsed_status": "HISTORY_READY"
+  },
+  "console": null,
+  "status": "failed"
+}

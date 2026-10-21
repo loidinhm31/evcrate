@@ -1,0 +1,183 @@
+--- STDOUT ---
+✖ N02–N04, N07: Private-HOME publication into path with spaces and Unicode preserves policy and installs controller closure (1052.8251ms)
+✖ N02, N08: Complete isolated V2 lifecycle via Node on installed controller (958.0316ms)
+✖ N11: History CLI operations execute cleanly against installed controller (933.8651ms)
+✖ N03, N04, N07: Distinct projects maintain isolated state and history without cross-leakage (939.4535ms)
+✖ N08: Non-executable controller script succeeds via explicit Node launch (929.6278ms)
+✔ N05, N06: Missing installed controller never searches or executes project decoy (420.8065ms)
+✖ N07: Explicit empty, relative, or absent HOME fails closed without fallback writes (984.5332ms)
+✖ N12, N13: Launch failures and malformed/oversized inputs fail closed (999.7579ms)
+✖ N15: Unattended human-decision request fails closed with HUMAN_EVENT_REQUIRED (985.578ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 1
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8289.2949
+
+✖ failing tests:
+
+test at tests\advisor-controller\node-launch.test.cjs:27:1
+✖ N02–N04, N07: Private-HOME publication into path with spaces and Unicode preserves policy and installs controller closure (1052.8251ms)
+  Error [ControlPlaneError]: Publication failed
+      at fail (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:20:29)
+      at verifyOutputHashes (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:146:9)
+      at verifyBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:164:5)
+      at resolveBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:139:39)
+      at resolveCurrentBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:158:12)
+      at createPublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication-plan.js:708:65)
+      at homePublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:856:60)
+      at publishDryRun (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:897:18)
+      at TestContext.<anonymous> (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\tests\advisor-controller\node-launch.test.cjs:40:19)
+      at async Test.run (node:internal/test_runner/test:1409:7) {
+    code: 'PUBLICATION_FAILED',
+    category: 'publication',
+    action: 'Repair the publication state before retrying.',
+    exitCode: 5,
+    detail: undefined
+  }
+
+test at tests\advisor-controller\node-launch.test.cjs:64:1
+✖ N02, N08: Complete isolated V2 lifecycle via Node on installed controller (958.0316ms)
+  Error [ControlPlaneError]: Publication failed
+      at fail (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:20:29)
+      at verifyOutputHashes (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:146:9)
+      at verifyBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:164:5)
+      at resolveBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:139:39)
+      at resolveCurrentBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:158:12)
+      at createPublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication-plan.js:708:65)
+      at homePublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:856:60)
+      at G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:997:22
+      at withLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:158:16)
+      at withPublishLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:165:12) {
+    code: 'PUBLICATION_FAILED',
+    category: 'publication',
+    action: 'Repair the publication state before retrying.',
+    exitCode: 5,
+    detail: undefined
+  }
+
+test at tests\advisor-controller\node-launch.test.cjs:261:1
+✖ N11: History CLI operations execute cleanly against installed controller (933.8651ms)
+  Error [ControlPlaneError]: Publication failed
+      at fail (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:20:29)
+      at verifyOutputHashes (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:146:9)
+      at verifyBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:164:5)
+      at resolveBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:139:39)
+      at resolveCurrentBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:158:12)
+      at createPublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication-plan.js:708:65)
+      at homePublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:856:60)
+      at G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:997:22
+      at withLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:158:16)
+      at withPublishLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:165:12) {
+    code: 'PUBLICATION_FAILED',
+    category: 'publication',
+    action: 'Repair the publication state before retrying.',
+    exitCode: 5,
+    detail: undefined
+  }
+
+test at tests\advisor-controller\node-launch.test.cjs:422:1
+✖ N03, N04, N07: Distinct projects maintain isolated state and history without cross-leakage (939.4535ms)
+  Error [ControlPlaneError]: Publication failed
+      at fail (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:20:29)
+      at verifyOutputHashes (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:146:9)
+      at verifyBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:164:5)
+      at resolveBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:139:39)
+      at resolveCurrentBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:158:12)
+      at createPublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication-plan.js:708:65)
+      at homePublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:856:60)
+      at G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:997:22
+      at withLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:158:16)
+      at withPublishLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:165:12) {
+    code: 'PUBLICATION_FAILED',
+    category: 'publication',
+    action: 'Repair the publication state before retrying.',
+    exitCode: 5,
+    detail: undefined
+  }
+
+test at tests\advisor-controller\node-launch.test.cjs:511:1
+✖ N08: Non-executable controller script succeeds via explicit Node launch (929.6278ms)
+  Error [ControlPlaneError]: Publication failed
+      at fail (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:20:29)
+      at verifyOutputHashes (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:146:9)
+      at verifyBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:164:5)
+      at resolveBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:139:39)
+      at resolveCurrentBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:158:12)
+      at createPublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication-plan.js:708:65)
+      at homePublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:856:60)
+      at G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:997:22
+      at withLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:158:16)
+      at withPublishLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:165:12) {
+    code: 'PUBLICATION_FAILED',
+    category: 'publication',
+    action: 'Repair the publication state before retrying.',
+    exitCode: 5,
+    detail: undefined
+  }
+
+test at tests\advisor-controller\node-launch.test.cjs:605:1
+✖ N07: Explicit empty, relative, or absent HOME fails closed without fallback writes (984.5332ms)
+  Error [ControlPlaneError]: Publication failed
+      at fail (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:20:29)
+      at verifyOutputHashes (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:146:9)
+      at verifyBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:164:5)
+      at resolveBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:139:39)
+      at resolveCurrentBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:158:12)
+      at createPublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication-plan.js:708:65)
+      at homePublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:856:60)
+      at G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:997:22
+      at withLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:158:16)
+      at withPublishLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:165:12) {
+    code: 'PUBLICATION_FAILED',
+    category: 'publication',
+    action: 'Repair the publication state before retrying.',
+    exitCode: 5,
+    detail: undefined
+  }
+
+test at tests\advisor-controller\node-launch.test.cjs:658:1
+✖ N12, N13: Launch failures and malformed/oversized inputs fail closed (999.7579ms)
+  Error [ControlPlaneError]: Publication failed
+      at fail (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:20:29)
+      at verifyOutputHashes (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:146:9)
+      at verifyBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:164:5)
+      at resolveBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:139:39)
+      at resolveCurrentBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:158:12)
+      at createPublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication-plan.js:708:65)
+      at homePublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:856:60)
+      at G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:997:22
+      at withLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:158:16)
+      at withPublishLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:165:12) {
+    code: 'PUBLICATION_FAILED',
+    category: 'publication',
+    action: 'Repair the publication state before retrying.',
+    exitCode: 5,
+    detail: undefined
+  }
+
+test at tests\advisor-controller\node-launch.test.cjs:715:1
+✖ N15: Unattended human-decision request fails closed with HUMAN_EVENT_REQUIRED (985.578ms)
+  Error [ControlPlaneError]: Publication failed
+      at fail (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:20:29)
+      at verifyOutputHashes (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:146:9)
+      at verifyBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\manifest.js:164:5)
+      at resolveBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:139:39)
+      at resolveCurrentBuild (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\build-resolution.js:158:12)
+      at createPublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication-plan.js:708:65)
+      at homePublicationPlan (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:856:60)
+      at G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\distribution\publication.js:997:22
+      at withLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:158:16)
+      at withPublishLock (G:\ws\sharing\evcrate\artifacts\extracted-candidate\package\dist\filesystem\locking.js:165:12) {
+    code: 'PUBLICATION_FAILED',
+    category: 'publication',
+    action: 'Repair the publication state before retrying.',
+    exitCode: 5,
+    detail: undefined
+  }
+
+--- STDERR ---
+

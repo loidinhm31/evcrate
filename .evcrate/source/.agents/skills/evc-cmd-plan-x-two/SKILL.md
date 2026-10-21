@@ -22,43 +22,23 @@ Delegation is blocking by default. The parent agent must wait for each delegated
 - Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
 - Every delegated prompt must define scope, file ownership, expected report, and validation signal.
 - A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
-Think harder.
-Activate `planning` skill.
+Activate `planning`.
 
 ## Your mission
-Use the `evc-planner` subagent to create 2 detailed implementation plans for this following task:
 <task>
- {{args}}
+{{args}}
 </task>
 
-## Workflow
-1. First: Create a directory using naming pattern from `## Naming` section in injected context.
-   Make sure you pass the directory path to every subagent during the process.
-2. Follow strictly to the "Plan Creation & Organization" rules of `planning` skill.
-3. Use multiple `evc-researcher` agents in parallel to research for this task, each agent research for a different aspect of the task and perform max 5 researches (max 5 tool calls).
-4. Use `evc-scout` agent to search the codebase for files needed to complete the task.
-5. Main agent gathers all research and scout report filepaths, and pass them to `evc-planner` subagent with the detailed instructions prompt to create an implementation plan of this task.
-  **Output:** Provide at least 2 implementation approaches with clear trade-offs, and explain the pros and cons of each approach, and provide a recommended approach.
-1. Main agent receives the implementation plan from `evc-planner` subagent, and ask user to review the plan
+## Two-approach policy
+Read the `evc-cmd-plan` command's **Process Flow (Authoritative)** and **Workflow Process** as the lifecycle specification, not a recursive router invocation. Execute it once with this two-approach policy; settle approach selection before full selected-plan authoring.
 
-## Plan File Specification
-- Every `plan.md` MUST start with YAML frontmatter:
-  ```yaml
-  ---
-  title: "{Brief title}"
-  description: "{One sentence for card preview}"
-  status: pending
-  priority: P2
-  effort: {sum of phases, e.g., 4h}
-  branch: {current git branch}
-  tags: [relevant, tags]
-  created: {YYYY-MM-DD}
-  ---
-  ```
+- Select/reuse one canonical plan location under shared rules; preserve explicit path/caller provenance.
+- Collect one sufficient evidence set. Research only consequential external gaps under shared maximum-two/five-external-call/concise-report rules; no duplicate scouting or research for each alternative.
+- Ask `evc-planner` to compare two viable approaches with concrete tradeoffs, risks and recommendation. Do not produce two competing canonical overviews.
+- Obtain an actual user approach choice if unsettled; consume a choice already explicit in trusted intake instead of asking again.
+- Have the planner detail only the selected approach in `plan.md` and linked phases using shared organization/output standards. Keep the rejected alternative/rationale concise.
+- The route coordinates applicable independent risk review and triage of the selected plan, then actual final validation policy, including mandatory take requirements. Approach choice is not final validation or code authorization.
+- Material final answers return to affected planning/review gates; outer callers consume the terminal receipt rather than repeat interviews.
 
-## Important Notes
-**IMPORTANT:** Analyze the skills catalog and activate the skills that are needed for the task during the process.
-**IMPORTANT:** Sacrifice grammar for the sake of concision when writing reports.
-**IMPORTANT:** Ensure token efficiency while maintaining high quality.
-**IMPORTANT:** In reports, list any unresolved questions at the end, if any.
-**IMPORTANT**: **Do not** start implementing.
+## Output
+One absolute final `plan.md` path with required YAML and overview under 80 lines; complete selected phase files, accepted/rejected approach rationale, evidence/review/validation status and unresolved questions. No implementation, automatic journal or Git action.

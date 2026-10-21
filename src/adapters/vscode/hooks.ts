@@ -77,6 +77,15 @@ export function convertVscodeHooks(context: ProjectionBuildContext): VscodeHookA
     ...['scanner-layout.json', 'commands_data.yaml', 'skills_data.yaml'].map((file) => `evcrate/scripts/${file}`)
   ];
 
+  for (const file of context.resources.files) {
+    if (file.path === 'scripts/plan-tasks.cjs'
+      || (file.path.startsWith('scripts/plan-tasks/') && file.path.endsWith('.cjs'))) {
+      const destination = `evcrate/${file.path}`;
+      copyFile(context, file.path, destination);
+      scripts.push(destination);
+    }
+  }
+
   // 3. Copy .evcrateignore to root and evcrate/
   copyFile(context, '.evcrateignore', '.evcrateignore');
   copyFile(context, '.evcrateignore', 'evcrate/.evcrateignore');

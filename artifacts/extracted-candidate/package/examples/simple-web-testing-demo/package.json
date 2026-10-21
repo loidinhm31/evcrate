@@ -1,0 +1,25 @@
+{
+  "name": "simple-web-testing-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "vitest run",
+    "test:e2e": "npm run build && playwright test",
+    "test:lighthouse": "npm run build && node scripts/run-lighthouse-gate.mjs",
+    "test:k6": "npm run build && node scripts/run-k6-smoke.mjs",
+    "test:web-gate": "npm run test:e2e && npm run test:lighthouse && npm run test:k6"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.11.0",
+    "@playwright/test": "^1.61.1",
+    "chrome-launcher": "^1.1.2",
+    "lighthouse": "12.5.1",
+    "typescript": "5.9.3",
+    "vite": "8.1.4",
+    "vitest": "^4.1.10"
+  }
+}

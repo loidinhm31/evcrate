@@ -74,6 +74,8 @@ function installation(t, scope = 'project') {
     TMP: temp,
     TEMP: temp,
     NODE_PATH: join(repository, 'node_modules'),
+    // Informational Python probes must not provision runtimes inside this isolated fixture.
+    PYTHON_MANAGER_AUTOMATIC_INSTALL: 'false',
     USER: 'context-test',
   };
   return { root, home, workspace, resourceRoot, hooks, hookFile, env };

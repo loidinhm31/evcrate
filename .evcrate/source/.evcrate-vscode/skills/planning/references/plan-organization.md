@@ -36,9 +36,10 @@ Check the `## Plan Context` section injected by hooks:
 - **"Plan: none"** = No active plan
 
 **Pre-Creation Check:**
-1. If "Plan:" shows a path → ask "Continue with existing plan? [Y/n]"
-2. If "Suggested:" shows a path → inform user (hint only, do NOT auto-use)
-3. If "Plan: none" → create new plan using naming from `## Naming` section
+1. Explicit selected path wins; verify it and normalize a directory to `plan.md`. Missing explicit input is an error, not permission to create a replacement.
+2. Otherwise reuse the appropriate verified active plan. Ask only genuine resume/extend/new scope conflicts; do not repeat confirmation in nested routes.
+3. Suggested plans remain read-only until explicitly selected; no activation or writes from a branch hint.
+4. With no selected/active plan, use injected Naming for a concrete new request; empty intake asks for a target.
 
 **After Creating Plan:**
 ```bash
@@ -97,7 +98,7 @@ Brief description of what this plan accomplishes.
 - Key dependencies
 
 ### Phase Files (phase-XX-name.md)
-Fully respect the `./.evcrate-vscode/evcrate/workflows/development-rules.md` if present; otherwise read `~/.evcrate-vscode/evcrate/workflows/development-rules.md` (the published install) file.
+Respect the actual installed development rules and relevant repository standards.
 Each phase file should contain:
 
 **Context Links**
@@ -131,7 +132,7 @@ Each phase file should contain:
 - Specific instructions
 
 **Todo List**
-- Checkbox list for tracking
+- Load and satisfy the **Authoring contract** in `task-management.md`: one durable-task JSON fence per linked phase and matching stable task-marker checkboxes. Reuse its exact schema/limits/dependency rules; do not substitute an ordinary checklist or duplicate a schema here. Validate authored artifacts before return; authoring does not create/hydrate execution state.
 
 **Success Criteria**
 - Definition of done
