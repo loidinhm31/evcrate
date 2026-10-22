@@ -23,8 +23,8 @@ Think hard to describe the design based on this screenshot/video:
 <screenshot>$ARGUMENTS</screenshot>
 
 ## Required Skills (Priority Order)
-1. **`evc-ui-ux-pro-max`** - Design intelligence database (ALWAYS ACTIVATE FIRST)
-2. **`evc-frontend-design`** - Visual analysis
+1. **`evc-ui-ux-pro-max` skill** - Design intelligence database (ALWAYS ACTIVATE FIRST)
+2. **`evc-frontend-design` skill** - Visual analysis
 
 **Ensure token efficiency while maintaining high quality.**
 

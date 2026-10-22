@@ -299,7 +299,7 @@ Do not ask to commit or push automatically. Follow the repository's git workflow
 
 ## Important Notes
 
-- Activate only skills relevant to the current source and feature. Typical choices are `repomix`, `planning`, `research`, `docs-seeker`, `databases`, `backend-development`, `frontend-development`, `code-review`, `debugging`, and `sequential-thinking`.
+- Activate only skills relevant to the current source and feature. Typical choices are `repomix`, `planning`, `research`, `docs-seeker`, `databases`, `backend-development`, `frontend-development`, `code-review`, `debugging`, and `sequential-thinking` skills.
 - Report files belong under the configured `plans/reports/` or active plan directory and follow the injected naming convention. Do not create unrelated docs.
 - Sacrifice grammar for concise reports. Always list unresolved questions.
 - The command's goal is controlled adaptation, not maximum source-code reuse. `port` is the default because architecture fit matters more than a short initial diff.

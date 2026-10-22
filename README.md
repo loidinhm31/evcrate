@@ -81,6 +81,17 @@ evcrate changes preview|apply
 
 Before release, run `npm test`, `npm run release:check`, and `npm run distribute:check`. These repository gates do not replace live vendor qualification.
 
+
+### Canonical test commands and policy
+
+Canonical test commands coordinate existing project runners and browser tools without creating runtime daemons:
+- `/evc-cmd-test run <scope>`: validation only; executes scoped checks and reports observations (no product, test, or CI edits; ordinary runner artifacts permitted).
+- `/evc-cmd-test-x-ui <url>`: scoped browser journey validation and accessibility/visual evidence (no product, test, or CI edits; bounded environment and data).
+- `/evc-cmd-test create <scope>`: scoped test and fixture creation using existing project frameworks (no product changes).
+- `/evc-cmd-test audit <scope>`: evidence-backed oracle and test-quality inspection; scoped test repairs require explicit authorization; no product repairs.
+- `/evc-cmd-test optimize <scope>`: measured analysis first; scoped test or CI edits require explicit authorization; disabling required checks requires separate permission.
+
+Invocations without an explicit operation or scope ask clarifying questions before execution as a report design. Product repairs are never inferred from test failures and stay in `/evc-cmd-fix-x-test`. Across targets, invocations use qualified projection names: VS Code Local invokes `/evc:cmd-test` (and `/evc:cmd-test-x-ui`), while Copilot routes through skill identity `evc-test`. Testing principles, oracle independence, and defect sensitivity are governed by [test orchestration policy](./docs/system-architecture.md#test-orchestration-policy).
 ## Publication and recovery
 
 Harness publication and recovery (`evcrate publish` and `evcrate recover`) are Linux runtime commands. Publication defaults to HOME scope; project scope is explicit:

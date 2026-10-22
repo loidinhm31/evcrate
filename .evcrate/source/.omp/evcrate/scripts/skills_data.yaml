@@ -215,6 +215,13 @@
   category: other
   has_scripts: false
   has_references: false
+- source: test/SKILL.md
+  name: test
+  path: test/SKILL.md
+  description: Orchestrate code tests, browser/UI validation, test creation, test-quality audits, and suite/CI optimization. Use whenever asked to validate changes, run checks, test a URL, add regression coverage, inspect ineffective tests, or investigate slow/flaky suites—even when no test command is named. Select project-owned tools and report evidence without silently granting repair authority.
+  category: other
+  has_scripts: false
+  has_references: true
 - source: threejs/SKILL.md
   name: threejs
   path: threejs/SKILL.md
@@ -246,7 +253,7 @@
 - source: web-testing/SKILL.md
   name: web-testing
   path: web-testing/SKILL.md
-  description: Web testing release-gate workflow for browser-facing changes. Use this skill whenever the user works on frontend UI, browser flows, Playwright, Vitest, k6, axe/WCAG, Lighthouse/Core Web Vitals, visual regression, flaky tests, hard waits, CI browser tests, or asks if a web change is ready to release. It guides Claude to prove behavior in a real browser with evidence instead of relying only on diffs, unit tests, or confident summaries.
+  description: 'Browser testing expertise for scoped UI validation and web release evidence: Playwright, Vitest, accessibility, visual regression, Lighthouse/Core Web Vitals, k6, and flake investigation. Use when real browser behavior is at risk. Applies test operation authority; validation does not authorize test or product repair.'
   category: other
   has_scripts: false
   has_references: true

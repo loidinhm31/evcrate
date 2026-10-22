@@ -48,7 +48,7 @@ The Markdown body has no restrictions on it.
 
 # Additional Information
 
-For a minimal example, see the `evc-template-skill` example.
+For a minimal example, see the `evc-template-skill` skill example.
 
 # Version History
 

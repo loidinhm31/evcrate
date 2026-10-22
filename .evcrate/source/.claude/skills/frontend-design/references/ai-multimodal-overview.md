@@ -4,7 +4,7 @@ Entry point for using the `ai-multimodal` skill to generate and analyze visual a
 
 ## When to Use
 
-Use `ai-multimodal` in frontend design when you need to:
+Use `ai-multimodal` skill in frontend design when you need to:
 
 **Asset Generation**:
 - Generate hero images, background assets, decorative elements
@@ -95,10 +95,10 @@ Extract design systems systematically from high-quality references:
 ## Integration with Other Skills
 
 ### With `aesthetic` Skill
-Use `aesthetic` for overall design system guidance and quality evaluation framework. Then use `frontend-design` with `ai-multimodal` for asset generation and analysis that follows those guidelines.
+Use `aesthetic` skill for overall design system guidance and quality evaluation framework. Then use `frontend-design` skill with `ai-multimodal` skill for asset generation and analysis that follows those guidelines.
 
 ### With `chrome-devtools` Skill
-Use `chrome-devtools` to capture full-screen screenshots from inspiration websites for design extraction. Capture at actual viewport size, not full-page scrolls.
+Use `chrome-devtools` skill to capture full-screen screenshots from inspiration websites for design extraction. Capture at actual viewport size, not full-page scrolls.
 
 ### With `ui-styling` Skill
 Generate and analyze assets first, then implement using shadcn/ui + Tailwind with colors/styles that complement the generated imagery.

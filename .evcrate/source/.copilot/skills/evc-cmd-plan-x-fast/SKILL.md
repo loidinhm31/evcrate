@@ -19,7 +19,7 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 - `@evcrate/workflows/orchestration-protocol.md`
 - `@evcrate/workflows/primary-workflow.md`
 
-Activate `evc-planning`.
+Activate the `evc-planning` skill.
 
 ## Your mission
 <task>
@@ -37,6 +37,6 @@ Read the `evc-cmd-plan` command's **Process Flow (Authoritative)** and **Workflo
 - Propagate material decisions through the owning planner before readiness, re-entering affected evidence/design/review gates.
 
 ## Output
-Use `planning/references/plan-organization.md` and `output-standards.md`: canonical `{plan-dir}/plan.md`, required YAML, overview under 80 lines, linked complete phase files and exact changes/acceptance/verification. No alternate overview filename.
+Use `.copilot/skills/evc-planning/references/plan-organization.md` and `.copilot/skills/evc-planning/references/output-standards.md`: canonical `{plan-dir}/plan.md`, required YAML, overview under 80 lines, linked complete phase files and exact changes/acceptance/verification. No alternate overview filename.
 
 Return final absolute path, evidence/review/validation status and unresolved questions. No implementation, automatic journal or Git action.

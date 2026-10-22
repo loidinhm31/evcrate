@@ -149,7 +149,7 @@ A suite of strict, fail-closed utilities for scanning commands and skills, valid
 4. **Managed-Only Scanning**:
    - Target scanners discover resources using `scanner-layout.json` configuration (`format`, `root`, `output`, `authority`).
    - Scanners scan only EVCrate-managed resources bound by adapter maps and inventories. Unrelated user commands or skills sharing a target root are ignored.
-   - Template skills (`evc-template-skill`) are excluded.
+   - Template skills (`template-skill`) are excluded.
 
 5. **Tool Independence & Non-Integration**:
    - Scanners and catalog generators are decoupled from `ev-help.py`.

@@ -385,13 +385,13 @@
 - source: evc-cmd-test.md
   name: /evc-cmd-test
   path: evc-cmd-test/SKILL.md
-  description: Run tests locally and analyze the summary report.
+  description: Validate tests or route explicitly requested test creation, audit, and optimization.
   argument_hint: ''
   category: core
 - source: evc-cmd-test-x-ui.md
   name: /evc-cmd-test-x-ui
   path: evc-cmd-test-x-ui/SKILL.md
-  description: Run UI tests on a website & generate a detailed report.
+  description: Validate a scoped website flow in a browser and report evidence without fixes.
   argument_hint: '[url] [options]'
   category: test
 - source: evc-cmd-use-mcp.md

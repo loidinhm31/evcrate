@@ -23,8 +23,8 @@ Think hard to plan & start designing follow exactly this video:
 <video>$ARGUMENTS</video>
 
 ## Required Skills (Priority Order)
-1. **`evc-ui-ux-pro-max`** - Design intelligence database (ALWAYS ACTIVATE FIRST)
-2. **`evc-frontend-design`** - Video analysis and replication
+1. **`evc-ui-ux-pro-max` skill** - Design intelligence database (ALWAYS ACTIVATE FIRST)
+2. **`evc-frontend-design` skill** - Video analysis and replication
 
 **Ensure token efficiency while maintaining high quality.**
 

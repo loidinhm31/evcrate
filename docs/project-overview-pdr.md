@@ -58,8 +58,8 @@ on the matching hosted x64 matrix. Prior candidate results are not current accep
 
 **Requirement:** Canonical harness resources are authored only under
 `.evcrate/source/.claude/`. Target manifests and overlays select generated outputs.
-The canonical inventory is 140 resources: 17 agents, 70 commands, 13 hooks,
-34 skills, and 6 workflows.
+The canonical inventory is 138 resources: 17 agents, 69 commands, 13 hooks,
+35 skills, and 4 workflows.
 
 **Acceptance:** A build reads canonical `.claude/AGENTS.md` through the resource
 graph, registers every current fixed adapter, rejects missing/duplicate/unsupported
@@ -329,6 +329,16 @@ not qualification of the current source cutover or inline interview.
 
 **Cutover & qualification boundary:** Static actor registrations have been removed; immutable templates, companion provider runtime, runtime model bindings/picker commands, event-driven refresh/diagnostics, deterministic VSIX/overlay staging, and consented postpublish CLI installation (Phases 01–08) are implemented. User approval permits finalization with known review findings. Per the explicit 2026-10-12 user gate amendment ([interface-freeze.md](../plans/261011-2349-vscode-runtime-model-bindings/reports/interface-freeze.md)), native smoke, full live identity inspection, profile-specific qualification, and live native editor qualification (live selector emission, child subagent model inheritance, cross-source plugin hook attachment, and cached-selection race/reselection recovery) remain open and deferred to Phase 09 real-case environment verification. Packaging and installation do not imply editor proposed-API enablement, unperformed acceptance checks, or release authorization.
 
+### FR-27: Canonical test orchestrator skill and validation routing
+
+**Requirement:** Author one canonical `test` skill (`.evcrate/source/.claude/skills/test/`) consisting of 8 files (`SKILL.md`, `evals/evals.json`, and 6 procedure references) alongside canonical commands `/evc-cmd-test` and `/evc-cmd-test-x-ui`. The orchestrator coordinates existing project runners and browser tools without creating new runtime daemons, impact subsystems, or background brokers.
+
+**Acceptance:**
+- **Operation routing & authority boundaries:** Requests without scope or operation clarify before execution as a report design. Mode-specific authority strictly enforced: `run` and `ui` permit 0 product, test, or CI edits (runner output artifacts permitted); `create` authorizes scoped tests/fixtures (0 product edits); `audit` and `optimize` require findings/measurements first, with edits requiring separate explicit authorization. Product repair remains exclusively under `/evc-cmd-fix-x-test`.
+- **Sole policy path:** `.evcrate/source/.claude/skills/test/references/test-principles.md` defines the required seven-question risk gate, oracle independence, defect sensitivity, and evidence reporting across all operations.
+- **Target projection & naming:** Emits across all seven target projections (e.g. VS Code Local command invocation `/evc:cmd-test`, Copilot skill identity `evc-test`).
+- **Qualification & evidence boundary:** Evaluated on 17 decision scenarios (34 expectations: 33/34 with-skill vs 30/34 baseline; scenario 16 reporting omission noted). Real action smoke verifies audit (0 edits), create (scoped test authoring), and mutation spot-check (defect detection and exact byte restoration). Native Claude probe blocked on expired OAuth; no live native discovery/auth browser qualification or publication claimed.
+
 ## Non-functional requirements
 
 | Area | Requirement |
@@ -345,7 +355,7 @@ not qualification of the current source cutover or inline interview.
 Repository build, regeneration, Linux installer, and automated test gates are exercised
 for this cutover; live vendor/GUI and native Windows host acceptance remain separate.
 
-1. Seven schema-2 target definitions and the 140-resource registry validate.
+1. Seven schema-2 target definitions and the 138-resource registry validate.
 2. Clean build, deterministic projections/catalogs, and strict aggregate/per-target
    BuildManifest v3 pass current provenance/owner/hash checks.
 3. Fresh HOME/project and repeated/subset publication affect only scoped harness

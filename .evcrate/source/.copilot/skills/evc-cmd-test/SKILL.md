@@ -1,6 +1,6 @@
 ---
 name: "evc-cmd-test"
-description: "Run tests locally and analyze the summary report."
+description: "Validate tests or route explicitly requested test creation, audit, and optimization."
 argument-hint: ""
 user-invocable: true
 disable-model-invocation: true
@@ -19,7 +19,12 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 - `@evcrate/workflows/orchestration-protocol.md`
 - `@evcrate/workflows/primary-workflow.md`
 
-Use the `evc-tester` subagent to run tests locally and analyze the summary report.
+## Request
+<request>$ARGUMENTS</request>
 
-**IMPORTANT**: **Do not** start implementing.
-**IMPORTANT:** Analyze the skills catalog and activate the skills that are needed for the task during the process.
+Activate the `evc-test` skill by reading `.copilot/skills/evc-test/SKILL.md` from the active installation, then follow its required common principles and operation procedure.
+
+- Preserve `$ARGUMENTS` exactly, including scope, options, paths, and explicit operation.
+- A clear request to run or validate tests selects `run`; this is validation only, not permission to edit source, tests, or CI.
+- Route explicit `ui`, `create`, `audit`, or `optimize` intent through the skill without expanding that operation's authority. If intent or scope is missing or ambiguous, clarify before execution.
+- Let the skill bound any tester/browser delegation and collect terminal evidence. Do not start product implementation or infer repair permission from failures.

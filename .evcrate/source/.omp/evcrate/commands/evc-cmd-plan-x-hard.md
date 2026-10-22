@@ -4,7 +4,7 @@ description: "Research, analyze, and create an implementation plan"
 ---
 
 
-Activate `planning`.
+Activate the `planning` skill.
 
 ## Your mission
 <task>
@@ -22,6 +22,6 @@ Read the `evc-cmd-plan` command's **Process Flow (Authoritative)** and **Workflo
 - Apply shared validation policy and mandatory trusted caller requirements (including take), once for the final plan. Material answers return to the planner and affected gates before readiness.
 
 ## Output
-Use `planning/references/plan-organization.md` and `output-standards.md`: canonical `{plan-dir}/plan.md`, required YAML, overview under 80 lines, linked complete phases. Research/review artifacts belong to the selected plan and remain concise.
+Use `.omp/skills/planning/references/plan-organization.md` and `.omp/skills/planning/references/output-standards.md`: canonical `{plan-dir}/plan.md`, required YAML, overview under 80 lines, linked complete phases. Research/review artifacts belong to the selected plan and remain concise.
 
 Return absolute final plan path, evidence/review/validation status, blockers and unresolved questions. No implementation or automatic Git/journal action.

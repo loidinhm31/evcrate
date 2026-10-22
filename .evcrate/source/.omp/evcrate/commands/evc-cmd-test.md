@@ -1,11 +1,14 @@
 ---
-description: "Run tests locally and analyze the summary report."
+description: "Validate tests or route explicitly requested test creation, audit, and optimization."
 ---
 
 
-Use the `evc-tester` subagent to run tests locally and analyze the summary report.
+## Request
+<request>$ARGUMENTS</request>
 
-**IMPORTANT**: **Do not** start implementing.
-**IMPORTANT:** Analyze the skills catalog and activate the skills that are needed for the task during the process.
+Activate the `test` skill by reading `.omp/skills/test/SKILL.md` from the active installation, then follow its required common principles and operation procedure.
 
-**OMP skill loading (runtime):** `omp --no-skills` disables skill discovery and loading. When that flag is active, do not claim automatic skill activation: read each required migrated `SKILL.md` directly with the read tool from `./.omp/skills/<skill-name>/SKILL.md`, falling back to `~/.omp/agent/skills/<skill-name>/SKILL.md`. If the native file is absent, consult `./.omp/evcrate/skill-map.json` or `~/.omp/agent/evcrate/skill-map.json`, then read the archived package under `./.omp/evcrate/skills/` (or the published `~/.omp/agent/evcrate/skills/` path), then follow the instructions. Without `--no-skills`, use OMP's normal skill discovery.
+- Preserve `$ARGUMENTS` exactly, including scope, options, paths, and explicit operation.
+- A clear request to run or validate tests selects `run`; this is validation only, not permission to edit source, tests, or CI.
+- Route explicit `ui`, `create`, `audit`, or `optimize` intent through the skill without expanding that operation's authority. If intent or scope is missing or ambiguous, clarify before execution.
+- Let the skill bound any tester/browser delegation and collect terminal evidence. Do not start product implementation or infer repair permission from failures.

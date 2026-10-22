@@ -158,8 +158,7 @@ test('vscode-projection: complete end-to-end build and validation', () => {
     const skillsDataPath = join(stageRoot, 'evcrate/scripts/skills_data.yaml');
     assert.ok(existsSync(skillsDataPath), 'skills_data.yaml must exist');
     const skillsData = parseCatalogYaml(readFileSync(skillsDataPath, 'utf8'));
-    // Canonical skills_data.yaml has 37 skills; all 37 are mapped and projected
-    assert.equal(skillsData.length, 37, 'All 37 catalog skills must be in skills_data.yaml');
+    assert.equal(skillsData.length, 38, 'All 38 catalog skills must be in skills_data.yaml');
     assert.equal(
       skillsData.some((s) => s.name === 'template-skill'),
       false,
@@ -204,7 +203,7 @@ test('vscode-projection: complete end-to-end build and validation', () => {
     const skillMapPath = join(stageRoot, 'evcrate/skill-map.json');
     assert.ok(existsSync(skillMapPath));
     const skillMapJson = JSON.parse(readFileSync(skillMapPath, 'utf8'));
-    assert.equal(skillMapJson.skills.length, 39);
+    assert.equal(skillMapJson.skills.length, 40, 'All 40 skills must be in skillMapJson');
 
     const resourceMapPath = join(stageRoot, 'evcrate/resource-name-map.json');
     assert.ok(existsSync(resourceMapPath));

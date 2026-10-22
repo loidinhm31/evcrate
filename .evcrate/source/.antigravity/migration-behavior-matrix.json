@@ -877,6 +877,14 @@
     },
     {
       "kind": "skill-package",
+      "source": "test/SKILL.md",
+      "classification": "skill-package",
+      "status": "migrated",
+      "target": "test/SKILL.md",
+      "target_name": "test"
+    },
+    {
+      "kind": "skill-package",
       "source": "threejs/SKILL.md",
       "classification": "skill-package",
       "status": "migrated",

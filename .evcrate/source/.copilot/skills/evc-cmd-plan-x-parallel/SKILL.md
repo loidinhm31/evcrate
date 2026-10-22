@@ -19,7 +19,7 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 - `@evcrate/workflows/orchestration-protocol.md`
 - `@evcrate/workflows/primary-workflow.md`
 
-Activate `evc-planning`.
+Activate the `evc-planning` skill.
 
 ## Your mission
 <task>

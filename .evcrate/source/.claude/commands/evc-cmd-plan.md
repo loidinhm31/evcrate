@@ -10,7 +10,7 @@ argument-hint: "[task]"
 $ARGUMENTS
 </task>
 
-Turn the requested outcome into a researched, codebase-grounded implementation plan: clear design decisions, ordered phases, exact ownership and observable acceptance. Activate `planning` for the supporting references and authoring contract. **Create plans, not implementation.**
+Turn the requested outcome into a researched, codebase-grounded implementation plan: clear design decisions, ordered phases, exact ownership and observable acceptance. Activate the `planning` skill for the supporting references and authoring contract. **Create plans, not implementation.**
 
 ## When to Use
 
@@ -37,7 +37,7 @@ Honor **YAGNI**, **KISS** and **DRY**. Be honest, direct and specific about weak
 
 ### 1. Research & Analysis
 
-Use `planning/references/research-phase.md` for the research procedure.
+Use `.claude/skills/planning/references/research-phase.md` for the research procedure.
 
 - Identify the questions that external evidence must answer: technology/version support, API behavior, dependencies, licensing, security constraints or competing approaches.
 - Reuse supplied research only when it answers the actual question, matches the relevant context/version, cites traceable evidence and has no material changed/contradictory claim.
@@ -47,7 +47,7 @@ Use `planning/references/research-phase.md` for the research procedure.
 
 ### 2. Codebase Understanding
 
-Use `planning/references/codebase-understanding.md`.
+Use `.claude/skills/planning/references/codebase-understanding.md`.
 
 - Read relevant project documentation, actual installed development rules and the current source at the affected boundary.
 - Locate entrypoints, callers, existing abstractions, interfaces, configuration and test conventions. Understand how the proposed behavior joins the current system.
@@ -57,7 +57,7 @@ Use `planning/references/codebase-understanding.md`.
 
 ### 3. Solution Design
 
-Use `planning/references/solution-design.md` and the existing `architecture-first-design.md` gate, including its documented skips and missing-document gap.
+Use `.claude/skills/planning/references/solution-design.md` and the existing `architecture-first-design.md` gate, including its documented skips and missing-document gap.
 
 - Compare viable designs against the requested outcome and local architecture; explain why the recommendation fits and why alternatives were rejected.
 - Define affected contracts, state transitions, data flow, ownership and dependencies before breaking the solution into phases.
@@ -67,7 +67,7 @@ Use `planning/references/solution-design.md` and the existing `architecture-firs
 
 ### 4. Plan Creation & Organization
 
-Use `planning/references/plan-organization.md`.
+Use `.claude/skills/planning/references/plan-organization.md`.
 
 - Resolve explicit, active and suggested plans before creating a directory. An explicit selected path wins; suggestions remain read-only until chosen.
 - Use injected Naming for new artifacts and carry the selected absolute path into every handoff. Report failed session persistence rather than claiming activation.
@@ -77,7 +77,7 @@ Use `planning/references/plan-organization.md`.
 
 ### 5. Task Breakdown & Output Standards
 
-Use `planning/references/output-standards.md` and load the **Authoring contract** in `planning/references/task-management.md`.
+Use `.claude/skills/planning/references/output-standards.md` and load the **Authoring contract** in `.claude/skills/planning/references/task-management.md`.
 
 - Break work into coherent tasks with exact writable files, dependencies, constraints, consumer-visible acceptance and verification commands.
 - Every linked phase must satisfy that existing single-fence/schema/stable-ID/marker contract. Ordinary checkbox prose alone is insufficient.
@@ -87,7 +87,7 @@ Use `planning/references/output-standards.md` and load the **Authoring contract*
 
 ### 6. Independent Challenge & Final Validation
 
-Use `planning/references/plan-review.md`; validation uses `/evc-cmd-plan-x-validate`.
+Use `.claude/skills/planning/references/plan-review.md`; validation uses `/evc-cmd-plan-x-validate`.
 
 - Require an independent plan reviewer for material security/trust, destructive migration/recovery, concurrency/lifecycle or consequential cross-system assumptions. Record a reason when low-risk, well-evidenced work skips review.
 - Assign the existing `evc-code-reviewer` **plan-only, read-only** work. Require evidence, a concrete failure scenario, impact, confidence and the smallest correction; zero findings is valid.
