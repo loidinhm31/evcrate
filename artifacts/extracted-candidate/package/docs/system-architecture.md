@@ -1,0 +1,795 @@
+# System Architecture
+
+**Status:** Current EVCrate core implementation reference; filesystem-policy cutover Phases 01–02, Hook Materialization Scope Distribution through Phase 09, and Windows release qualification through Phase 10 remain documented milestones.
+**Advisor metrics explorer:** Historical Phases 01–10 completed 2026-09-19; standalone picker/reader source was later removed.
+**DamHopper Advisor integration:** The former plugin runtime and paired host integration were retired on 2026-10-02. EVCrate core CLI/controller and shared viewer source remain; historical plugin-era qualification below does not qualify the native DamHopper integration.
+**Windows support:** The qualified Windows release boundary remains standalone installer lifecycle and clean-install `version --json`; native advisor evidence does not establish broad Windows runtime parity.
+**Native Windows advisor:** Phases 01–04 complete. Phase 03 observed live OMP `ADVICE_READY`; Phase 04 qualified OMP/Codex diagnostics, while Claude/Pi remain unverified. Readiness Repairs 01–04 are also complete; general Linux qualification passed 400/400. Production rollout remains operator-gated.
+**Updated:** 2026-10-04
+
+**Authority:** TypeScript control plane and canonical Advisor controller. The former DamHopper plugin integration pages are historical.
+
+This document is the central authority for distribution, advisor supervision, wire
+contracts, isolation, and publication. The [codebase summary](./codebase-summary.md)
+provides the source map; the [project overview and PDR](./project-overview-pdr.md)
+turns these contracts into requirements.
+
+## 1. System shape
+
+EVCrate is a private npm package (`evcrate`, version `2.6.0`) for building and
+publishing one canonical agent-harness source tree into eight persisted target
+projections (`claude`, `codex`, `gemini`, `antigravity`, `pi`, `omp`, `copilot`,
+and `vscode`). Node `>=22.19.0` is the package engine. The package exposes:
+
+- `evcrate` → `dist/cli/evcrate.js`, the one-shot TypeScript control-plane CLI.
+- `evcrate-advisor` → `.evcrate/source/.evcrate/bin/evcrate-advisor`, the shared
+  CommonJS checkpoint controller. The approved Phase 01 target contract requires
+  maintained callers to launch supported Node (`>=22.19.0`), pass the absolute
+  HOME-owned script as `argv[0]`, send exact UTF-8 JSON on stdin, and use canonical
+  project cwd (`packageRoot` for health diagnostics). Direct POSIX execution and
+  retry/fallback are prohibited; baseline direct-exec sites remain for Phase 02
+  migration.
+The control plane resolves an immutable invocation context, validates one request,
+dispatches one operation, writes one result, and exits. It does not run a daemon,
+listener, background broker, or provider router.
+
+```mermaid
+flowchart TD
+  Canonical[.evcrate/source/.claude\ncanonical authoring] --> Build[TypeScript build/check]
+  Overlays[.evcrate/targets/*\nmanifest and overlay policy] --> Build
+  Build --> Snapshot[VerifiedCurrentBuild snapshot\nand build digest]
+  Snapshot --> SharedPhase[Ordered Phase 1: Shared\n.evcrate/bin closure]
+  Snapshot --> HarnessPhase[Ordered Phase 2: Harness\nTarget projections]
+  SharedPhase --> HomeShared[Shared HOME commit\n~/.evcrate/bin]
+  HarnessPhase --> ScopeHome[--scope home\nHOME harness targets]
+  HarnessPhase --> ScopeProject[--scope project\nProject workspace targets]
+  Checkpoint[Versioned checkpoint v2\n(v1 compatibility)] --> AdvisorLaunch[node ~/.evcrate/bin/evcrate-advisor\nExplicit Node launch]
+  AdvisorLaunch --> Advisor[~/.evcrate/bin/evcrate-advisor]
+  Policy[$HOME/.evcrate/advisor-routing.json] --> Advisor
+  Advisor --> Envelope[One terminal controller envelope]
+```
+## 2. Ownership and generated boundaries
+
+| Area | Owner | Editing rule |
+|---|---|---|
+| Canonical harness resources | `.evcrate/source/.claude/` | Author here; do not hand-edit projections. |
+| Shared advisor controller | `.evcrate/source/.evcrate/bin/` | Author the controller closure here. |
+| Target policy | `.evcrate/targets/*/manifest.json` and declared overlays | Change policy/overlays, then rebuild. |
+| Generated projections | `.evcrate/source/.agents`, `.codex`, `.gemini`, `.antigravity`, `.pi`, `.omp`, `.copilot`, `.evcrate-vscode` | Generated output; never hand-edit. |
+| Controller publication | `$HOME/.evcrate/bin/` | Publisher owns one shared copy; no target owns a copy. |
+| Advisor routing policy | `$HOME/.evcrate/advisor-routing.json` | User-owned input; never generated, published, replaced, or chmodded by EVCrate. |
+| Resource registry | `.evcrate/registry.json` | Schema-1 resource records; separate from schema-2 target/build manifests. |
+
+The target registry persists eight targets: `claude`, `codex`, `gemini`, `antigravity`,
+`pi`, `omp`, `copilot`, and `vscode`. `agy` is accepted only as an input alias for
+`antigravity`; it is not persisted. Projection registration is fixed and exhaustive:
+Claude, Gemini, Antigravity, Codex, Pi, OMP, Copilot, and VS Code Local each register
+one real adapter. There is no discovery or fallback adapter.
+
+Legacy schema-1 registries perform exact-seven read-only normalization for backward
+compatibility, while schema-2 writes persist all eight targets under original-byte CAS.
+Wire version 1 is additive, requiring older strict clients to upgrade when encountering
+the eighth target.
+
+`vscode` projects an isolated Agent Plugins 1.0 bundle at `.evcrate/source/.evcrate-vscode/`,
+published to project/HOME `.evcrate-vscode/`, with plugin identity `evcrate-local`.
+Registration is strictly user-controlled via VS Code's `chat.pluginLocations` setting;
+EVCrate publication never mutates user editor settings. Copilot CLI (`copilot`) and
+VS Code Local (`vscode`) remain distinct targets with separate formats, hook protocols,
+and runtime lifecycles. Neither target is a controller backend; both direct advisor workflows
+to the shared controller at `$HOME/.evcrate/bin/evcrate-advisor`. Standalone `--agent` relay
+on `vscode` is rejected with `ADVISE_AGENT_RELAY_UNSUPPORTED_VSCODE`.
+
+### Snyk specialist composition: local porting boundary
+
+Canonical `.claude/agents/snyk-expert.md` orchestrates two canonical task packages: `skills/snyk-fix/` and independently reusable read-only `skills/dependency-upgrade-review/`. Existing resource import, registry and projection adapters own integration; no second generator or routing mechanism is introduced. The sealed standalone `ext/snyk-expert/` authoring snapshot is retained unchanged.
+
+The parent supplies a canonical absolute installed resource root distinct from the target root. The consuming context explicitly reads both entrypoints and all five references; serialized preload metadata is not reference-consumption evidence. Approval stays main-owned and bound to exact proposal/intent, scope and complete current baseline. Missing execution authority stops mutation; prompt instructions and tool lists are not an OS sandbox.
+
+All seven local projections include both skill packages. Antigravity intentionally omits the general specialist agent. Codex, Pi, OMP and Copilot omit Claude agent preload/permission metadata; Gemini retains it without verified native semantics. Pi drops the requested web tools; OMP maps `WebFetch` to `read`; Codex tool lists remain migration comments. Copilot namespaces packages and rebases relative Markdown sibling skill links, preserving handoffs from entrypoints and nested references.
+
+Generation, resolved local links and constructed explicit-read procedure behavior are distinct from native child discovery, permission enforcement and live remediation. No all-target parity, production publication or fixed-finding claim follows from local porting. See the [qualification matrix](../plans/261001-0304-claude-snyk-agent-skill-pattern/reports/porting-qualification.md); Phase 05 live qualification remains incomplete.
+
+## 3. TypeScript control plane
+
+The source is organized around narrow contracts:
+
+- `src/protocol/`: bounded JSON, canonical JSON, resource, publication, scope,
+  diagnostic, advisor-settings, portable advisor-contract, and Phase E00 plugin
+  domain-data wire shapes.
+- `src/context/`: package, project, home, state, target, and immutable path context.
+- `src/manifests/`: schema-2 target manifests, resource roots, home bindings,
+  patch authorization, and manifest registry loading.
+- `src/adapters/`: eight target projection adapters (seven shared-registry adapters plus the
+  VS Code Local native adapter in `src/adapters/vscode/`), resource graph validation,
+  qualification, and target-specific transforms.
+- `src/registry/`: schema-1 canonical resource scan, compatibility records, and
+  deterministic queries.
+- `src/imports/`: bounded explicit-source preview/apply and single-use replay tokens.
+- `src/scopes/`: global/project assignments, inheritance, revisions, and CAS.
+- `src/advisor-settings/`: user policy get/preview/apply, locking, journal, and
+  recovery; this transaction is separate from target publication.
+- `src/distribution/`: local build/check, schema-2 build verification, staging,
+  publication, recovery, managed JSON/JSONC, Pi settings, and cutover gates.
+- `src/cli/`: argument parsing, request-file handling, dispatch, process runner,
+  output, health, and the executable wrapper.
+- `src/filesystem/` and `src/errors/`: bounded paths/I/O/hashes/locks/atomicity and
+  stable sanitized errors.
+
+The CLI accepts `version`, `health`, `resources list|get`, `imports preview|apply`,
+`scopes list|get|assign|remove|enable|disable`, `changes preview|apply`,
+`advisor settings get|preview|apply`, and distribution `build|check|publish|all|recover`.
+A complete bounded versioned request file is mutually exclusive with positional
+command construction. JSON and non-TTY output use the same validated result.
+
+### Host-native context paths
+
+Invocation context uses a strict host/portable path boundary:
+
+- `safePath` and `resolveSafePath` validate host-native absolute roots. On Windows,
+  `validateWindowsPath` accepts drive-rooted paths and emits native separators,
+  while rejecting drive-relative, UNC/device, traversal, duplicate, ADS, invalid
+  character, trailing dot/space, DOS-device, metadata, and sensitive segments.
+- `normalizeRelativePath` remains the authority for relative POSIX metadata in
+  manifests, archives, inventories, and receipts; Windows handling does not
+  broaden those identities.
+- `assertNoSymlinkAncestors` is the shared ancestor guard. It walks from
+  `parse(resolve(value)).root` with the host `sep`, stops only at missing
+  components, and fails closed for other filesystem errors. `path-resolution.ts`
+  reuses it instead of maintaining a private walker.
+- Context still resolves before request loading and dispatch; `version --json` has
+  no context bypass. Focused context/CLI fixtures derive roots from file URLs,
+  and package smoke uses ComSpec to invoke `.cmd` through Windows command dispatch.
+  Phase 09 integrated qualification plus Phase 10 support cutover qualify the
+  standalone installer lifecycle and clean-install verification across the
+  supported Windows matrix; broader Windows runtime equivalence remains excluded.
+
+## 4. Build, hash, and publication
+
+A local build stages canonical resources and selected projections outside the live
+roots, validates each projection, and verifies a schema-2 manifest recording source,
+adapter, controller, owner, output, and validation data. Resource file roots use a
+file-domain hash separate from directory-tree identity; generic `hashFile` remains raw
+bytes. A build is current only when validation and expected-file/hash/owner checks match.
+
+Build/check and publication are separate. One neutral verified build snapshot/digest
+feeds ordered shared and harness phases for scalar `--scope home|project` (default
+`home`). `publication-plan.ts` derives launch intent from published path roles and
+shebang bytes, not source mode; mode-only changes are not actions, and new/updated
+POSIX launcher writes receive additive execute bits.
+
+1. **Shared infrastructure**: `.evcrate/bin` is published unconditionally to
+   `<home>/.evcrate/bin` in both scopes; `--target` filters only harness output.
+   The controller is never materialized under a project root. Shebang, npm `bin`,
+   and execute bits remain packaging metadata, not a direct-execution fallback.
+   Darwin helpers are packaged for both architectures; Phase 05 source integration
+   does not authorize macOS execution or testing.
+2. **Harness destinations**:
+   - **HOME scope (`--scope home`)**: Target manifests specify `homePolicy.bindings`
+     beneath `--home`. Neutral source roots map to target HOME directories (`.claude`,
+     `.agents`, `.codex`, `.gemini`, `.pi`, `.omp`, `.copilot`, and `.evcrate-vscode`), with Antigravity
+     mapping to `<home>/.gemini/config`. Root documents (`AGENTS.md`, `GEMINI.md`) are
+     excluded from HOME.
+   - **Project scope (`--scope project`)**: Harness projections bind under
+     `--project-root`. Target manifests declare `output_roots`, `additional_roots`,
+     and `project_docs` in deterministic declaration order. Installed wrappers resolve
+     internal resources from their own installation location, while runtime environment
+     and `process.cwd()` remain active project workspace data. Explicit session context
+     uses atomic CAS v1 state with bounded retention (7d, 256/proj, 1024/user) and CLI
+     support scripts (`set-active-plan.cjs`).
+3. **Transaction models**:
+   - **HOME scope**: Executes as a single atomic transaction on the HOME destination volume.
+     Shared and harness records share a single `releaseId` and bounded retention cleanup.
+   - **Project scope**: Executes as a two-phase transaction:
+     - Phase 1: Commits the shared controller to `--home` under the HOME publication lock.
+     - Phase 2: Acquires the project workspace lock (holding HOME lock, never reversing locks)
+       and commits harness projections to `--project-root`.
+     - The shared HOME commit is never compensated or rolled back if project harness application fails.
+4. **Preflight and safety invariants**:
+   - Complete path validation, non-symlink ancestor/kind and containment checks, managed-resource ownership conflict checks, and intra-/cross-target overlap checks before destination reads or mutations.
+   - Both destinations must verify same-volume atomicity with their respective staging roots.
+5. **Partial failure semantics (exit code 5)**:
+   - Failure before shared commit fails closed as an ordinary resource error.
+   - Failure during project harness application rolls back only the project workspace.
+   - Successful rollback outputs status `'partial'` and sanitized error code `PUBLICATION_FAILED`.
+   - Rollback failure outputs status `'partial'`, error code `ROLLBACK_FAILED`, and preserves
+     the project journal for recovery. Exit category is 5.
+6. **Scope-isolated recovery**:
+   - `evcrate recover --scope home`: Reads only schema-2 HOME publication state under
+     `$HOME/.evcrate/publication/`.
+   - `evcrate recover --scope project --project-root <dir>`: Validates canonical
+     `projectIdentity` (lowercase SHA-256 over normalized absolute path) and reads
+     project harness state under `stateRoot/project-publication/<canonical SHA-256 identity>`.
+   - Recovery requires process quiescence and never crosses requested scope boundaries.
+
+Standalone unpack layouts differ by platform: Linux uses
+`<data-root>/snapshots/<snapshot>` plus a `<data-root>/current` symlink;
+Windows uses `<root>/versions/<snapshot>` plus a `<root>/current.json` pointer
+and `<root>/bin/evcrate.cmd`. Publication state is separate from either
+installer layout.
+
+The TypeScript engine is authoritative; no root `distribute.py` exists, and stale
+Python commands are not primary procedures. Publication and advisor state/history CAS
+bind kind, object, and bytes rather than permission or ctime metadata; advisor state
+and history also verify bytes and lock identity at final transitions. The Windows
+release candidate and publisher are separate; see [PDR FR-15](./project-overview-pdr.md#fr-15-canonical-semantic-release-candidate-and-verify-only-publisher).
+
+### 4.1 Release workflow trust boundary (Phases 07–10)
+`.github/workflows/release.yml` implements `release-candidate` →
+`windows-qualification` → `publish`.
+- The producer is read-only/non-canceling, keeps Ubuntu/Node 24.21.0 gates, uploads
+  only for `has_release=true`, and routes bytes by exact `artifact_id`.
+- The matrix is `windows-2025` x64, `fail-fast: false`, four PowerShell/Node rows
+  without checkout/npm; any non-success blocks publication.
+- `publish` is the sole writer after matrix success, checks out the producer SHA,
+  copies the release candidate assets, re-verifies receipt/hash/run identity, and
+  checks the exact seven core release files. It does not install the plugin SDK,
+  build a plugin package, or attach plugin tarballs.
+- Phase 09 proved integrated routing and final seven-file byte equality; Phase 10
+  completed the bounded documentation/support cutover.
+
+### 4.2 Unprivileged Windows PR smoke (Phase 08)
+`.github/workflows/windows-smoke.yml` triggers only `pull_request` and manual dispatch; `contents: read` plus canceling concurrency keep PR execution unprivileged.
+- On `windows-2025` x64 with Node `22.19.0`, it runs `npm ci` after pinned checkout/setup-node actions.
+- It reads the checked-in version and current 40-hex SHA, builds diagnostic fixture assets with `--allow-fixture-identity`, verifies exact-seven files, and invokes the same smoke harness with explicit `--powershell pwsh.exe`.
+- It has no secrets, write scope, upload, semantic-release, privileged follow-up, or release handoff; status is diagnostic only.
+- `.releaserc.json` uses exact post-qualification labels `Windows x64 Archive` and `Windows Installer Entrypoint (install.ps1)`; other asset paths/labels and prepare authority remain unchanged.
+- `tests/distribution/release-orchestration.test.mjs` covers WRQ-042 (workflow boundary), WRQ-043 (fixture/verify/smoke), and WRQ-044 (labels/preserved config).
+
+The controller build is a separate exact closure rooted at
+`.evcrate/source/.evcrate/bin`. Its current 44 entries are the 36 shared/Windows
+files below plus eight Darwin-specific entries:
+
+```text
+evcrate-advisor
+lib/advisor/adapter-contract.cjs
+lib/advisor/adapter-registry.cjs
+lib/advisor/adapters/claude.cjs
+lib/advisor/adapters/codex.cjs
+lib/advisor/adapters/omp.cjs
+lib/advisor/adapters/omp-parser.cjs
+lib/advisor/adapters/pi.cjs
+lib/advisor/checkpoint-contract.cjs
+lib/advisor/contracts-v2.cjs
+lib/advisor/controller-envelope.cjs
+lib/advisor/controller.cjs
+lib/advisor/errors.cjs
+lib/advisor/generated/advisor-contract-runtime.js
+lib/advisor/generated/advisor-metrics.js
+lib/advisor/generated/canonical-json.js
+lib/advisor/generated/json.js
+lib/advisor/history-contract.cjs
+lib/advisor/history-prune.cjs
+lib/advisor/history-query.cjs
+lib/advisor/history-store.cjs
+lib/advisor/isolated-workspace.cjs
+lib/advisor/json-document.cjs
+lib/advisor/managed-checkpoint.cjs
+lib/advisor/policy-schema.cjs
+lib/advisor/profile.cjs
+lib/advisor/runner.cjs
+lib/advisor/runtime-brief.generated.cjs
+lib/advisor/state-baseline.cjs
+lib/advisor/state-contract.cjs
+lib/advisor/state-human.cjs
+lib/advisor/state-io.cjs
+lib/advisor/task-state.cjs
+lib/advisor/windows-native.cs
+lib/advisor/windows-native.ps1
+lib/advisor/windows-platform.cjs
+```
+Darwin additions:
+
+```text
+lib/advisor/darwin-platform.cjs
+lib/advisor/native/darwin/advisor-native.c
+lib/advisor/native/darwin/advisor-native.h
+lib/advisor/native/darwin/prebuilt/artifacts.json
+lib/advisor/native/darwin/prebuilt/darwin-arm64/advisor-native.node
+lib/advisor/native/darwin/prebuilt/darwin-x64/advisor-native.node
+lib/advisor/native/darwin/process.c
+lib/advisor/native/darwin/storage.c
+```
+
+`runtime-brief.generated.cjs` is generated by
+`scripts/generate-runtime-brief.mjs` from the canonical
+`.claude/skills/advisor-strategy/references/brief-contract.md`. The artifact
+contains the instructions, SHA-256 digest, and `evcrate-advisor-v2-*` build
+identity; it is part of the closure and is not hand-edited.
+
+The controller closure permits only regular, non-symlink files; `evcrate-advisor` is
+checked for its canonical Node shebang. Closure hashes cover file bytes, not
+permission modes, and reject missing, extra, stale, or mismatched entries. Linux
+`install.sh` grants mandatory CLI/advisor roles execute bits regardless of archive
+mode and runs the staged CLI directly; required chmod failure aborts installation.
+
+Native Windows Phase 02 synchronized installer inventories at its then-current 36-file baseline. The generated controller closure now has 44 entries, including the eight Darwin files above; generated inventory and installer manifests must remain in parity.
+The Windows sandbox publication evidence below is historical 36-file verification, not macOS qualification. The current Darwin support boundary is in Sections 5.6 and 7.
+
+## 5. Shared advisor controller
+
+### 5.1 Policy and migration boundary
+
+The controller reads exactly one required user-owned policy:
+`$HOME/.evcrate/advisor-routing.json`. There is no repository-local fallback,
+default, partial merge, or host-route selection. Phase 01 freezes policy v2:
+
+```json
+{
+  "version": 2,
+  "advisor": {
+    "primary": {"backend": "codex", "model": "operator-selected", "effort": "high"},
+    "backup": {"backend": "omp", "model": "operator-selected", "effort": "high"}
+  },
+  "wait": {"mode": "until_terminal", "warn_after_ms": 120000, "warn_every_ms": 300000},
+  "history": {"retention_days": 30, "max_bytes": 104857600}
+}
+```
+
+The top level is exactly `version`/`advisor`/`wait`/`history`; routes are
+exactly `backend`/`model`/`effort`. Primary and backup triples must differ.
+Wait warnings are bounded to `1000..3600000` ms; history retention is
+`1..365` days and quota `1048576..1073741824` bytes. There is no v2
+`timeout_ms`; generation mode has no generation deadline while input, streams,
+output, termination, and adapter probes remain bounded. Policy bytes remain
+bounded to 16 KiB and use fatal-UTF-8/strict-JSON parsing,
+duplicate-key, control-character, credential, unknown-field, unsafe-path, and
+candidate-backend checks. The policy file is regular and user-managed input.
+`$HOME` and `.evcrate` ancestors must be real, path-safe directories; host
+permissions and umask are preserved without UID/SID/ACL or exact-mode checks.
+Candidate backends are `claude`, `codex`, `antigravity`, `pi`, and `omp`;
+enabled backends are `claude`, `codex`, `pi`, and `omp`. `antigravity` is an
+unavailable candidate; Gemini and Copilot are not controller backends.
+
+Legacy host-v1 and single-target-v1 documents are inspectable through the
+settings `get` path as read-only `migration_required` views, but runtime
+execution rejects them with distinct migration errors. Migration is explicit:
+`settings get` -> operator prepares v2 -> `preview` -> `apply`. Apply preserves
+the legacy revision for CAS, requires a complete backup route, and never
+rewrites HOME automatically. Settings request/result, preview, and journal
+wire schemas remain version 1; they carry a v2 policy payload. Old journals
+recover in their own byte/digest format before v2 mutation; old preview tokens
+cannot authorize v2 semantics.
+
+### 5.2 Phase 01 v2 contract freeze
+
+The standalone CJS validator remains separate from the TypeScript protocol
+runtime. They share exact schemas and parity fixtures; CJS cannot import `dist/`
+or projected resources. The TypeScript runtime has no `node:*` imports, process
+state, HOME access, filesystem access, or crypto dependency.
+
+Phase 01 prepares an exact four-file TypeScript protocol closure boundary:
+
+1. `src/protocol/advisor-contract-runtime.ts` owns portable advisor policy,
+   checkpoint, result, receipt, attempt, envelope, and history types/constants
+   plus deep-freezing and neutral code/path validators.
+2. `src/protocol/advisor-contracts.ts` retains state v1 contracts and re-exports
+   the portable runtime for existing state consumers.
+3. `src/protocol/advisor-settings.ts` delegates shared policy validators and maps
+   runtime violations to the settings <code>SETTINGS_INVALID</code> boundary.
+4. `src/protocol/index.ts` exports the runtime alongside the existing protocol
+   barrels; `src/index.ts` exposes it transitively.
+
+The Phase 01 four-file TypeScript boundary is source/export preparation only.
+Advisor-metrics Phase 02 added the four generated CommonJS modules under `lib/advisor/generated/`; native Windows advisor Phase 02 expands the exact controller closure to 36 files, while the dated 29-file release evidence remains unchanged.
+
+The following wire versions remain frozen:
+
+| Contract | Version | Boundary |
+|---|---:|---|
+| `advisor-routing.json` policy | 2 | User-owned HOME input; primary/backup, wait, history. |
+| `evcrate-advisor-checkpoint` | 2 | Managed caller to controller; identity, task, proposal, evidence, prior. |
+| `evcrate-advisor-result` | 2 | Controller-normalized structured counsel. |
+| `evcrate-advisor-controller` | 2 | Terminal envelope with attempts and audit status. |
+| Settings request/result, journal, preview | 1 | Existing TS transaction transport; policy payload is v2. |
+| Task state, execution history, outcome | 1 | Local records follow the cross-platform trusted-files policy; task state remains required gate authority, while history/outcome provide optional rich audit. |
+
+The v2 checkpoint requires `task_run_id`, `checkpoint_id`, `phase_id`,
+`task_revision`, `evidence_revision`, decision kind, task constraints,
+proposal, bounded evidence, and prior disposition. It is at most 32 KiB:
+question 4 KiB, task/proposal text 8 KiB, evidence text 16 KiB, four evidence
+files, and sixteen changed paths. Paths are normalized relative POSIX metadata;
+the controller does not read or mount them. Evidence digests bind selected
+content; they do not prove semantic correctness.
+
+The v2 result requires non-omittable `recommendation`, `rationale`,
+`must_fix`, `cautions`, `assumptions`, `success_checks`, and
+`unresolved_questions`; body limit is 16 KiB. The v2 envelope binds
+correlation/task/checkpoint/evidence identity, receipt/build identity,
+bounded ordered attempts, result or sanitized error, and `audit_status`.
+It allows at most five model-started attempts and eight summaries; successful
+counsel requires confirmed cleanup. Task state is capped at 64 KiB;
+execution and outcome records at 128 KiB and 64 KiB.
+
+Phase 01 freezes retry slots (`10/20/30` seconds for primary, one backup),
+cleanup classifications, gate statuses, and correction cap (`3`) for later
+phases. It does not itself activate indefinite generation, retry orchestration,
+task-state commands, or history tooling.
+
+#### Phase 02 checkpoint digest and history metrics
+
+The checkpoint digest is a compatibility byte contract, not canonical JSON:
+validate the v2 object without reconstruction or key sorting, preserve parsed
+property insertion order, UTF-8 encode `JSON.stringify(validatedCheckpoint)`,
+then SHA-256 those bytes and emit lowercase hex. The Node adapter uses
+`createHash('sha256')`; browser consumers hash the same `TextEncoder` bytes with
+Web Crypto. The non-lexicographic golden fixture protects retained history.
+
+`src/protocol/advisor-metrics.ts` is the portable, deterministic kernel. Its
+pure API is `normalizeHistoryRecord`, `normalizeHistoryFilter`,
+`filterHistoryRecords`, `nearestRankPercentile`, and `calculateHistoryMetrics`;
+callers supply `generated_at`, and the kernel performs no filesystem, crypto,
+DOM, process, or locale work. It lowercases identities, excludes invalid
+execution records, excludes every conflicting duplicate identity with a
+`DUPLICATE_IDENTITY` diagnostic, and deep-freezes returned values.
+
+The exact ten-key filter is null/unconstrained, OR-within and AND-across, with
+inclusive positive timestamp bounds. Ratios use numerator/denominator/excluded
+counts, six-decimal rounding, and `null` for zero denominators. Latency uses
+terminal `receipt.elapsed_ms` only and nearest-rank p50/p95; attempt, failure,
+and route groups use stored facts and deterministic code-point ordering. Results
+carry scan diagnostics, counts, missingness, completeness, and stable limitation
+codes so partial or unattested history is not presented as causal evidence.
+#### Phase 04 history metrics CLI integration
+
+`evcrate-advisor history metrics` is a read-only, current-project projection of
+the retained controller history. The request is one bounded
+`evcrate-advisor-history` v1 object with exact keys
+`protocol`, `version`, `operation`, `project_id`, `task_run_id`, and `filters`:
+
+```json
+{"protocol":"evcrate-advisor-history","version":1,"operation":"metrics","project_id":null,"task_run_id":null,"filters":null}
+```
+
+`project_id: null` selects the invocation project; an explicit ID must match it.
+An optional `task_run_id` is applied before the shared kernel's exact ten-key
+filters. Collection is unlocked and non-atomic, reuses bounded descriptor-safe
+history scanning, and never exposes absolute paths or HOME data. Valid execution
+records are normalized through the generated metrics runtime; invalid execution
+records are excluded with sorted relative-path diagnostics, while missing or
+invalid outcomes remain visible as distinct missingness. Scan bytes, accepted and
+invalid counts, completeness, and diagnostic suppression are returned.
+
+The result is the standard `evcrate-advisor-history` v1 envelope with
+`operation: "metrics"`, `status: "HISTORY_READY"`, metric-definition version,
+scope, normalized filters, counts, metrics, missingness, scan facts,
+completeness, and limitation codes. It exits zero only for `HISTORY_READY`;
+malformed requests remain sanitized `FAILED`/`REQUEST_INVALID` results. The
+operation does not claim complete audit coverage, task success, cost, saved
+time, or causal effectiveness, and does not alter list/show/export/prune.
+
+#### Historical standalone explorer milestones (Phases 05–10; 2026-09-18–19)
+
+Historical milestones recorded explicit-handle history traversal, React explorer builds, benchmarks (p95 scan 1,643 ms), and Chromium/Linux limits. These browser sources were subsequently removed; the dated records do not establish current standalone support or G4 qualification.
+
+### 5.3 Compatibility checkpoint wire contract
+
+The existing compatibility helper still accepts the v1 direct checkpoint. The
+executable receives it directly on stdin; no outer operation, active-host field,
+route override, executable, argv, credential, debug, or fallback field is
+accepted. Its ten keys are `protocol`, `version`, `checkpoint`, `question`,
+`kind`, `task_or_phase`, `evidence`, `changed_paths`, `prior_counsel`, and
+`owner_disposition`. New callers must use the v2 contract above.
+
+#### Durable v2 task gate
+
+The managed default entrypoint requires a prior `evcrate-advisor state checkpoint`
+reservation for v2 inference. State operations never launch a model. Run all
+operations from the same canonical project directory: its SHA-256 identity scopes
+`$HOME/.evcrate/advisor-state/<project-id>/<task-run-id>/state.json`.
+
+Each request is one strict JSON object on stdin with exact keys:
+`protocol: "evcrate-advisor-state"`, `version: 1`, `operation`, UUID `task_run_id`,
+UUID `operation_id`, `expected_revision`, and `payload`. `get` requires null
+operation/revision IDs. `init` expects revision zero; returned state starts at
+task revision one and evidence revision zero. Other mutations use the latest
+returned task revision; immutable checkpoint revisions remain bound to their
+reservation input while claim/attachment advance storage revisions.
+
+| CLI operation | Payload |
+|---|---|
+| `state init` | `phase_id`, checkpoint-shaped `task`, selected `baseline_paths` |
+| `state get` | Empty object; also returns pending process status |
+| `state checkpoint` | Validated v2 `checkpoint`; returns exact input and consultation ID |
+| `state disposition` | `consultation_id`, `evidence_revision`, `action`, `rationale`, `correction` |
+| `state outcome` | `consultation_id`, `action_id`, `episode_id`, `result`, `validation`, `actual_changed_paths` |
+| `state human-decision` | `action`, `rationale`, `authorized_paths` |
+| `state complete` | Empty object |
+
+Disposition actions: accept, reject-with-evidence, need-evidence, reconcile.
+Correction is null or `{action_id, episode_id, validation_command}`. Outcomes
+resolved/unresolved/regressed require terminal matching validation; unknown keeps
+the correction incomplete. Only failed unresolved/regressed corrections increment
+the episode count. A relevant verified resolution ends it. Three failures require
+human continuation, consumed by one correction without resetting that count.
+
+For concern-free advice (`action: 'accept'`, `correction: null`), `outcome`
+supports `action_id: null`, `episode_id: null`, `result: 'resolved'`, with empty
+`actual_changed_paths` and matching passed validation, advancing to
+`gate_status: 'open'` and enabling `complete` without invented edits. A final
+review consultation confirming clean state can likewise complete via this
+no-correction outcome path.
+
+End-to-end ledger headroom: accepting a checkpoint requires space for the entire
+minimal closure sequence (checkpoint + attach + disposition + outcome + complete = 5
+slots), failing closed (<code>STATE_GATE_BLOCKED</code>) before inference if the
+ledger cannot accommodate that path. While pending, `recover-pending` requires
+only 1 ledger slot as the terminal outcome of the reservation.
+
+A preflight replay check inspects `operation_ledger` before invoking
+`observeTerminalDecision`, ensuring exact matching replays return existing state
+idempotently without re-prompting the controlling terminal or failing if TTY is
+absent on replay.
+
+Git baseline records selected dirty/index/rename/deletion metadata, discovering
+staged rename identity (`git diff --cached --raw -z --find-renames`) even when
+only one rename endpoint is selected in scope. Outcome actual change attribution
+compares both content digests and Git status/identity metadata.
+
+Per-task locking (`state.lock`) covers bounded synchronous state read/write,
+file hashing (up to 64 MiB total), and bounded Git metadata commands (up to 5s
+per command). No model wait occurs under lock. Competing writers encounter
+<code>STATE_LOCKED</code>; inspect the current state and retry after the bounded
+transaction, which may be non-trivial when hashing or Git metadata is required.
+
+Offline operator recovery: in the event of a crash during atomic publication
+leaving a temporary file (`.state-*.tmp`) or hard-linked state (`nlink = 2`), or
+an uncertain recovery guard (`state-recovery.lock`), the store fails closed.
+Recovery is operator-only: stop every process accessing the task directory,
+verify owner/mode/type plus device/inode/link identity and recorded process
+death, then identify the exact `.state-*.tmp` link sharing `state.json`'s inode
+before unlinking it. Remove a recovery guard only after its recorded processes
+and lock identity are verified dead. Never use wildcard or age-based cleanup,
+blind reset, or replacement of the state file.
+
+Human actions are continue, revise-scope, abandon, recover-pending. The Linux CLI
+uses a separate controlling terminal and exact randomized confirmation; piped
+JSON cannot supply an attestation. This is a cooperative interaction, not proof
+against same-user automation. Per-host authentic event linkage remains Phase 08.
+Recovery preserves state/work, requires dead or never-started pending identity,
+and never kills or relaunches a process.
+
+State files follow the cross-platform trusted-files policy (no UID/SID/ACL/0700/0600 private-mode enforcement; preserving OS permissions/errors, kind/symlink/nlink/identity/path/schema/bounds/CAS/process locks, and human approval). State is strictly validated and bounded to 64 KiB. A 64-entry operation
+ledger and 16 human-decision limit fail closed rather than forget replay IDs.
+Selected baseline records retain initial user content digests plus relevant Git
+dirty/index/rename/deletion metadata; current evidence freshness ignores unrelated
+files. Selected exact file paths are bounded to 32 (16 proposed changes), reads
+to 16 MiB/file and 64 MiB total. Digests and declared validation identity do not
+authenticate executor claims or prove semantic/hunk attribution.
+
+Storage uses descriptor-pinned I/O, atomic fsync writes, and short
+process-start/token locks; no lock survives an inference wait. Windows and Linux
+state, baseline, and history paths operate under the trusted-files policy while
+retaining platform branches and schemas. Advisor filesystem UID/SID/DACL/mode
+restrictions were removed; the prior Phase 03/04 follow-up requiring path-threaded
+Windows ownership verification is superseded. Unknown process identity remains
+preserved for inspection. Optional rich audit is not required state authority.
+Legacy v1 callers remain outside this v2 durable state path; canonical advice-mode callers use it. This caller-side binding does not change controller API, freshness checks, or routing policy, and claims no universal mediated-write enforcement.
+#### Canonical caller lifecycle
+[Caller lifecycle binding](../.evcrate/source/.claude/workflows/advisor-mentoring.md#caller-lifecycle-binding) is the single caller-side authority for explicit advice mode and named checkpoints.
+- **Fresh first review:** Settle implementation, actual declared validation, terminal reviewer output, selected documentation/artifacts, and all relevant writers before the writer barrier; the parent initializes once immediately before the first checkpoint reservation.
+- **Active run/handoff:** Preserve advice mode, `task_run_id`, phase/project root, revisions, prior context, and correction accounting; the parent alone owns state. Accepted registered work must finish actual validation and its matching outcome before the next checkpoint, without duplicating an existing action. Disputed counsel without active work uses a supported disposition, read-only evidence/resolution, and fresh same-run counsel before corrective writes or a resolved outcome; never invent work/outcomes or replace the run to refresh evidence.
+- **Baseline and freeze:** Capture `task.authorized_paths ∪ evidence.files[*].path ∪ evidence.artifacts[*].path`; only `authorized_paths` grants write authority. Keep read-only evidence in the baseline, and freeze the full manifest plus selected Git index/status identity from evidence/baseline capture through reservation, inference, and disposition, and from final outcome through completion.
+- **Finalization:** Whole-phase scope includes planned documentation, reports, status, and selected Git index transitions. Authorize each in advance, record disposition, perform bounded changes, run declared validation, then record a truthful outcome with actual paths before `complete`; never mutate captured evidence after the final outcome or seal.
+- **No-change:** Require no file or selected index/status changes, passed declared validation, `accept`, and no `must_fix` items or unresolved questions. Cautions and assumptions alone require no invented edits. Advice completion requires successful durable completion; ordinary default completion retains normal approval/validation.
+- **Separate limits and recovery:** The three reviewer/advisor-cycle cap is distinct from `correction_count`, which tracks unsuccessful completed correction/validation attempts and reaches `needs_human` at three. A stale init-only run still requires authentic operator abandonment through the human gate; this separate path was not exercised by the fixture smoke.
+- **Current versus captured status:** [Plan progress and phase reconciliation](../.evcrate/source/.claude/workflows/advisor-mentoring.md#plan-progress-and-phase-reconciliation) makes `progress.md` a derived live overview for advice-controlled plans. Parent publishes immutable scope/run-specific receipts outside the snapshot after successful completion; captured plan/status wording stays historical. Ordinary plans still update `plan.md`. A later default phase in a protected plan uses approval/validation evidence explicitly distinguished from durable advice completion.
+- **Continuation:** Reconcile project/plan/phase/run/scope, completion operation and matching resolved outcome before each phase or dependency batch; `completed` alone also denotes abandonment. Preserve applicable active runs even without `--advice`; missing/conflicting/unavailable evidence blocks dependent execution, not permission to repeat completed work. Failed administrative publication is repaired from evidence without reopening implementation. Overview/receipt publication never authorizes captured-file or selected-index edits.
+
+### 5.4 Current v1 compatibility and v2 bounded transaction envelopes
+
+`runController` accepts both the v1 compatibility checkpoint and the v2
+checkpoint. The v1 compatibility path remains one target and one model attempt.
+For v2, Phase 05 runs a managed transaction with up to four sequential primary
+launches on transient failures, using cancellable 10/20/30-second backoff. After
+four primary failures or a route-local preflight skip, it qualifies and invokes
+the configured backup once. Backup failure is terminal; there is no provider or
+model substitution, parallel hedge, or local fallback.
+
+The controller generates a correlation UUID, parses the checkpoint, loads policy
+once, probes each selected adapter before its launch, creates one empty isolated workspace under the trusted-files policy, and cleans up after each child exits.
+
+For v2, the controller computes the checkpoint digest; `formatMentorPrompt` combines the canonical mentor brief with explicitly quoted checkpoint data.
+Its tool-less instructions require outcome follow-through, evidence/assumption separation, relevant boundary/error/interleaving analysis, plausible-cause discrimination with expected observations, adversarial review, and caller-owned verification.
+The same `context.prompt` reaches Claude, Codex, OMP (`omp-parser`), and Pi without adapter-specific mentor text; each extracts raw assistant text for shared seven-field `parseAdviceBody` validation before `normalizeResult` creates `evcrate-advisor-result` v2.
+
+`parseAdviceBody` accepts exactly one JSON object with seven fields:
+`recommendation`, `rationale`, `must_fix`, `cautions`, `assumptions`,
+`success_checks`, and `unresolved_questions`. It rejects markdown fences,
+leading/trailing prose, missing or unknown fields, malformed lists, control
+characters, sensitive material, and raw stack frames. The stack guard covers
+Node (`at ...:line:column` and `node:internal`), Python (`File "…", line N`),
+Go (`goroutine N` and multiline `.go:N` frames), and Rust (`stack backtrace`
+and hexadecimal frame forms). Ordinary prose in a field remains valid when it
+does not match those frame shapes.
+
+Public V2 envelope validation recomputes the checkpoint digest with
+`computeCheckpointDigestV2` and compares it with the supplied envelope value;
+it also checks task/checkpoint identity and revisions. When validation receives
+`expected_build_identity`, it must equal `receipt.build_identity`; the builder
+and `receiptV2` additionally require the generated **ADVISOR_BUILD_IDENTITY**.
+For success, the selected attempt's route backend/model/effort must correspond
+to the receipt, including exact effort equality. These checks prevent stale
+checkpoint, build, or route metadata from being treated as counsel.
+
+The v2 envelope preserves task/checkpoint/evidence identity, checkpoint digest,
+receipt/build identity, controller version 2, ordered attempt summaries, and
+audit status. Success requires a model attempt with confirmed cleanup.
+The v1 path keeps its compatibility result/envelope shape. Both paths emit one
+terminal JSON line with `status: "ADVICE_READY"` or `status: "FAILED"`.
+Failures expose only sanitized `code`, `category`, `action`, and `message`;
+stderr is empty; exit code is zero only for success.
+
+### 5.5 Adapter and process isolation
+
+Each enabled adapter owns credential-safe version/auth/capability probes, fixed
+arguments, and result parsing. Installed vendor CLIs retain their own credentials;
+EVCrate's adapter auth-key allowlists are empty. Version equality alone is not
+qualification: model/effort controls, authentication boundary, no-tool/session
+policy, output protocol, and lifecycle probes must pass.
+For v2, every primary retry and the one-shot backup repeats adapter qualification
+and qualification-to-spawn executable identity checks. At most one model process
+is active; cancellation, non-retryable failure, or unconfirmed cleanup prevents
+later launches.
+
+The runner uses `shell: false`, fixed allowlisted argv/environment, stdin-only
+prompt delivery, fatal UTF-8 decoding, bounded streams/results, and one
+monotonic deadline. POSIX detached process groups receive TERM, then KILL if
+needed, and descendants are reaped. The workspace is empty, isolated, outside
+the repository, checked against symlink/identity changes, and removed after
+child termination.
+
+### 5.6 Approved proposed Node-only launch contract & cross-platform runtime boundary
+
+Status: approved proposed architectural contract (Phase 01 baseline, 2026-10-04); Phase 02 caller migration remains pending.
+Standardizes advisor invocation on one cross-platform tuple across Linux, native
+Windows, and macOS, while defining the approved Darwin runtime enablement boundary:
+
+```text
+executable = supported Node executable (engine >=22.19.0)
+argv       = [absolute HOME-owned evcrate-advisor path, ...operation arguments]
+stdin      = exact request JSON encoded as UTF-8, then EOF
+cwd        = canonical caller project directory (packageRoot for health diagnostics)
+```
+
+1. **Invocation and executable resolution**:
+   - Programmatic Node callers running under Node use `process.execPath`.
+   - Shell and harness callers invoke the configured or available supported `node` executable.
+   - Bun-hosted harnesses must not assume Bun `process.execPath` is Node; select actual Node explicitly. No Bun support is added to the Node-only CLI.
+   - Executable resolution is performed once per invocation; launch failure is terminal transport failure, never an implicit fallback to direct execution or alternative interpreter.
+2. **Absolute HOME and controller path resolution**:
+   - The controller path must be an absolute native path under authoritative HOME: `<home>/.evcrate/bin/evcrate-advisor`.
+   - Explicit `HOME` when present must be non-empty, absolute, and safe; empty, invalid, or relative explicit HOME fails closed. Never use `HOME || os.homedir()`.
+   - Windows native-profile fallback (`USERPROFILE` / `UserProfile`) applies only when `HOME` is absent.
+   - Native path joining and argv arrays with `shell: false` are required; never pass unexpanded `~`, JSON in argv, or `node -e` interpolation.
+3. **Stdin and argument contracts**:
+   - Standard input streams exact UTF-8 request JSON followed immediately by EOF.
+   - Argument arrays preserve exact operations: `[]` for checkpoint inference, `['state', op]`, and `['history', op]`. Diagnostic requests use empty argv and their distinct envelope.
+   - Standard output framing, byte limits, cancellation signals, and terminal envelopes (`ADVICE_READY`, `QUALIFIED`, `STATE_READY`, `HISTORY_READY`, `FAILED`) are strictly preserved.
+4. **Platform support and Darwin boundary**:
+   - **Linux**: Primary implementation platform; qualified with real local smoke verification, focused regressions, and full package/projection gates.
+   - **Native Windows**: Qualified using the exact Linux-qualified candidate on PowerShell 5.1 and 7 with supported Node versions; no WSL substitution.
+   - **macOS (Darwin)**: Phase 05 integrates the packaged Node-API 8/ABI 1 bridge with state, baseline, history, export/prune, and workspace paths. The code is present but untested/unqualified; addon/controller/provider execution, tests, and CI remain prohibited.
+   - **Cycle 3 boundary**: Static review plus Linux results do not qualify native behavior. An outstanding static warning identifies `owns_parent` as uninitialized for `/var` and `/tmp` intermediate capabilities, a potential descriptor leak; no macOS behavior has been tested.
+
+### 5.7 Darwin native runtime architecture and capability model (Phase 05)
+
+Darwin runtime integration introduces a descriptor-relative capability architecture gated strictly by `process.platform === 'darwin'`:
+
+1. **Strict platform isolation**: All Darwin capability and process logic is isolated behind platform checks; Linux (procfs, kill-0, fd-pinning) and Windows (PowerShell/Job Objects) invariants are preserved without shared fallback paths.
+2. **Descriptor-relative capabilities**: Pinned capabilities replace logical path mutations across runtime modules:
+   - `state-io.cjs`: Traverses roots via `openRoot`, performs transactional mutations and locks via `openDirectory`, `openRegular`, and `removeOwned`.
+   - `state-baseline.cjs`: Captures baseline and rehashes files using descriptor-relative capabilities and stat comparisons; safely rewalks missing paths without pathname traversal.
+   - `history-store.cjs`: Manages history roots and consultation directories via capability descriptors; enforces sync and bounds.
+   - `history-query.cjs` & `history-prune.cjs`: Safely re-pins parents for post-scan reads; performs capability-scoped pruning of owned leaves and empty directories.
+   - `isolated-workspace.cjs`: Resolves temp roots and creates workspaces via `openDirectory(..., true)` requiring `created=true` provenance, followed by recursive capability cleanup.
+3. **Scoped parent capability ownership (`owns_parent`)**: In `AdvisorCap` (`storage.c`, `advisor-native.c`, `advisor-native.h`), intermediate directory descriptors opened during `openRoot` set `owns_parent = true` so leaf closure reclaims the ancestor descriptor chain. Child capabilities from `openDirectory` set `owns_parent = false` to preserve the caller's shared parent capability.
+4. **Process identity & self-token verification**: Darwin process status is evaluated from monotonic start tokens (`getDarwinProcessIdentity`, `checkDarwinProcessStatus`). A valid non-null self token is mandatory before writing state locks (`state.lock`), history locks (`history.lock`), recovery guards (`state-recovery.lock`), or persisting pending consultations (`claimCheckpoint`).
+5. **Cycle 3 static review & status boundary**: An outstanding static review warning flags uninitialized `owns_parent` for `/var` and `/tmp` intermediate capabilities. Darwin implementation is present but untested/unqualified; addon loading, controller/provider execution, automated tests, and CI on macOS remain prohibited.
+
+## 6. Advisor supervision and command projections
+
+A final standalone `--advice` enables explicit checkpoint mentoring for bootstrap, code, cook, and fix. Parsing is case-sensitive and whitespace-delimited: only a final token activates; duplicate tokens reject.
+Quoted, embedded, suffixed, differently-cased, or non-final forms remain work text. See the [canonical argument-mode and caller lifecycle](../.evcrate/source/.claude/workflows/advisor-mentoring.md#argument-mode).
+Handoffs preserve explicit mode, `WORK_ARGUMENTS`, and active run identity/context; default mode carries no token, and `@advisor` is never recreated.
+An outer <code>ADVICE_READY</code> envelope satisfies the inference step only; disposition, required work and validation, outcome, and successful `state complete` remain mandatory before `DONE`.
+
+Under the approved Phase 01 target, maintained canonical workflows (`.claude/workflows/advisor-mentoring.md`), skills (`advisor-strategy`), and command projections must invoke the controller via explicit Node, with no direct POSIX execution or fallback. At this baseline, direct-exec instructions remain pending Phase 02 migration; preserve the tool-less counsel boundary and exact JSON streaming.
+The inline advice workflow is a separate main-session feature. It interviews the
+user and writes its own report; it does not use checkpoint routing policy or act as
+an alternate controller path. Copilot, Pi, Gemini, and Codex projections may expose
+an inline capability but do not gain controller relay authority.
+
+### Documented command naming convention
+
+Documentation and target-facing examples use a literal `cmd` prefix for every slash
+command/resource name, including canonical `.claude` resources:
+
+- `/cmd-code`, `/cmd-cook`, `/cmd-fix`, and `/cmd-advise` are the documented root forms.
+- OMP nested names flatten path separators to `__`, for example `/cmd-fix__hard`.
+- Copilot projects the same resource as the user-invocable skill
+  `/evcrate-cmd-fix-hard` and passes raw arguments through `$ARGUMENTS`.
+
+This is the documentation/target convention for this cutover. The current canonical
+scanner derives names from paths and the TypeScript parser accepts bare operational
+actions; those enforcement gaps remain a follow-up. This documentation change does
+not rename `.claude` source files or change command implementation. The generated
+`evcrate/command-name-map.json` is authoritative for OMP and Copilot translation;
+do not invent a second alias. Shell commands such as `npm`, `node`, `python3`, `cp`,
+and `export` are executable shell syntax, not slash command-resource names.
+
+## 7. Verification and support boundary
+
+Automated contracts cover strict policy/checkpoint parsing, fixed argv, sanitized environment, isolated cwd, output lifecycle, timeout/cancellation, descendant cleanup, workspace removal, envelope immutability, stale-hash blocking, atomic recovery, and selected-target publication. These contracts do not authenticate a vendor CLI.
+
+### Phase 06 package and Linux qualification
+Phase 06 package and Linux qualification work produced an internal immutable transfer bundle for Phase 07. Controller seal remains pending; this is not a sealed phase result, release, or publication artifact.
+- The [current parent terminal report](../plans/reports/project-manager-261004-2248-phase-06-terminal-status.md) states 758 tests passed, `release:check` and `distribute:check` passed, and the bundle/archive/extracted-root checks passed. Its exact test command, Node version/architecture, and logs still need binding to the final receipt.
+- The earlier review separately reports Linux x64 on Node `v24.16.0`, 778 total (753 passed, 25 expected Win32 skips), passing release/distribution checks, and a 31-second fake-backed smoke; its planned `22.19.0` and `24.21.0` Linux rows were not run then. Keep the counts distinct and do not attribute that earlier Node version or pin caveat to the current 758 result.
+- `tests/advisor-controller/qualification-bundle.cjs` provides the CLI commands freeze, verify-archive, and verify, reusing canonical JSON, release path policy, and the existing ZIP writer/verifier. Freeze emits `candidate.zip` plus an external manifest, receipt, and SHA-256 sidecar; verification compares archive/extracted files against manifest paths, sizes, and hashes and rejects unexpected files.
+- The earlier reviewed archive round trip verified 7,410 files and 132,964,705 expanded bytes. The receipt is marked unsigned; hashes establish byte integrity, not producer authentication.
+- `tests/advisor-controller/native-windows-qualification.cjs` was authored for Phase 07. It requires native Windows x64, uses the running Node executable and an absolute PowerShell executable, copies the controller into an isolated HOME, and can run bundled suites plus installed-lifecycle and PowerShell-pipeline exercises. Phase 06 did not execute it on Windows.
+- **Runner limitation:** Console mode currently returns `skipped` without a TTY or a `completed` marker with one; it does not exercise the human-decision flow. Failed suite exits are logged but do not prevent a `passed` receipt, and unknown modes are not rejected. Do not treat that receipt alone as qualification evidence.
+- Publishable docs are in the qualification payload. These documentation edits change its bytes; any pre-edit frozen candidate must be re-frozen and Linux-requalified before Phase 07 transfer.
+
+### Current cross-platform advisor boundary
+- **Linux x64** has package test evidence, but Phase 06 remains pending controller seal.
+- **Native Windows x64** still requires Phase 07 execution against the same final frozen candidate. Windows release support remains limited to installer lifecycle and `version --json`; broad advisor/runtime equivalence is not qualified.
+- **macOS (Darwin)** source integration and packaged `arm64`/`x64` assets are present, but native behavior remains untested and unqualified. Addon/controller/provider execution, tests, and CI remain prohibited.
+
+### Historical Advisor Metrics Explorer support boundary (Phases 01–10; completed 2026-09-19)
+Historical standalone explorer testing covered Chromium >=120 on Linux with File System Access; picker/reader sources are removed and do not establish current support.
+
+### Deterministic Windows fixture and predecessor resolver (Phase 04)
+Historical fixture and predecessor details remain recorded in the [code standards](./code-standards.md); they do not widen Windows support.
+
+### Native Windows advisor supervision and console repair
+The fixed PowerShell/C# bridge, Job cleanup, launch identity, environment handling, and console rules are implementation evidence only. Windows support remains the installer/version boundary above; see the [codebase summary](./codebase-summary.md) for the current source map.
+
+## 8. Historical advisor mentoring and release qualification (Phases 01–10)
+
+This section preserves historical acceptance context; current contracts are
+defined in Sections 3–7. The advisor mentoring milestone froze policy, checkpoint,
+result, controller, retry, durable-state, history, workflow, and projection
+boundaries. Its deterministic Phase 10 acceptance (2026-09-08) recorded 272/272
+tests, 29/29 controller-closure files, and a 9/9 sanitized mentoring baseline.
+It did not qualify live vendors or authorize production HOME publication.
+
+The separate Windows release milestone completed Phases 01–10 on 2026-09-15.
+Phase 09 proved the immutable candidate, four-row native matrix, failure routing,
+predecessor transition, rerun boundaries, and final seven-file byte identity.
+Phase 10 completed this documentation/support cutover. Windows support remains
+limited to the installer/version subset described in Section 7.
+
+### 8.1 Sanitized history and outcome review
+
+Phase 07 history is optional audit, distinct from task-state authority:
+- Version-1 `execution.json` (128 KiB) and `outcome.json` (64 KiB) are bounded, linked records under the project/task/consultation hierarchy.
+- A started record precedes model launch; terminal settlement uses identity/byte CAS. Outcomes link disposition, evidence revision, changed paths, validation, and correction number.
+- Default retention is 30 days/100 MiB; active records remain protected. `history list|show|export|prune` provides bounded, project-scoped review and cleanup.
+- Keep data sanitized; audit degradation must not retry inference or discard otherwise usable advice. Phase 07's 19/19 targeted and 204/204 suite results are historical evidence.
+
+### 8.2 Generated projections, installers, and publication runbook
+
+The Advisor mentoring Phase 09 baseline had a dated 33-file controller closure; later 29-, 36-, and 44-file counts refer to separate inventories. The current 44-entry source authority is described in Section 4 and the [codebase summary](./codebase-summary.md).
+
+Current builds generate and verify all eight projections and schema-2 manifests. Publication/recovery boundaries are in Section 4; Linux and Windows installer layouts remain separate. Windows lifecycle evidence applies only to the Section 7 installer/version matrix.
+
+Generated projections, controller files, manifests, journals, and installer state are managed artifacts. User policy, unmanaged HOME/project files, and vendor credentials remain outside publication authority.
+## 9. Historical DamHopper Advisor plugin integration (retired 2026-10-02)
+
+> E00–E05 and Workspace Advisor Phase 00–09 records describe the former plugin integration, not current runtime or qualification.
+
+The 2026-10-02 cutover removed the plugin runtime/backend, package, worker, and plugin release artifacts. EVCrate's CLI, controller, and shared viewer source remain. DamHopper owns its current Native Advisor API and Workspace integration; the retired runner, package, bridge, and picker are not dependencies.
+
+Historical requirements and evidence remain in the [Workspace Advisor PDR](./workspace-advisor-pdr.md), [host contract](./workspace-advisor-host-contract.md), and [all-project advisor history record](./all-project-advisor-history.md).
+
+## Related documents
+
+- [Project overview and PDR](./project-overview-pdr.md)
+- [Workspace Advisor Product Requirements](./workspace-advisor-pdr.md) — historical plugin-era requirements.
+- [Code standards](./code-standards.md)
+- [Codebase summary](./codebase-summary.md)
+- [Project roadmap](./project-roadmap.md)
+- [Project changelog](./project-changelog.md)
+- [Historical Workspace Advisor host contract](./workspace-advisor-host-contract.md)

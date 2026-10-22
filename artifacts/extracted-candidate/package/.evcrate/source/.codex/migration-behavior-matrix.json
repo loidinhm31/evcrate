@@ -1,0 +1,901 @@
+{
+  "behaviors": [
+    {
+      "classification": "memory-file",
+      "kind": "memory-file",
+      "source": "CLAUDE.md",
+      "status": "materialized-copy",
+      "target": "AGENTS.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "advise.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_advise/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "ask.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_ask/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "bootstrap.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_bootstrap/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "bootstrap/auto.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_bootstrap_auto/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "bootstrap/auto/fast.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_bootstrap_auto_fast/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "bootstrap/auto/parallel.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_bootstrap_auto_parallel/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "brainstorm.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_brainstorm/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "code.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_code/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "code/auto.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_code_auto/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "code/no-test.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_code_no-test/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "code/parallel.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_code_parallel/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "coding-level.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_coding-level/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "content/cro.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_content_cro/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "content/enhance.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_content_enhance/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "content/fast.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_content_fast/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "content/good.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_content_good/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "cook.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_cook/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "cook/auto.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_cook_auto/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "cook/auto/fast.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_cook_auto_fast/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "cook/auto/parallel.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_cook_auto_parallel/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "debug.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_debug/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "design/3d.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_design_3d/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "design/describe.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_design_describe/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "design/fast.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_design_fast/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "design/good.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_design_good/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "design/screenshot.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_design_screenshot/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "design/video.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_design_video/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "docs/init.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_docs_init/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "docs/summarize.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_docs_summarize/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "docs/update.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_docs_update/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "evcrate-help.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_evcrate-help/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "fix.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_fix/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "fix/ci.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_fix_ci/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "fix/fast.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_fix_fast/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "fix/hard.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_fix_hard/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "fix/logs.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_fix_logs/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "fix/parallel.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_fix_parallel/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "fix/test.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_fix_test/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "fix/types.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_fix_types/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "fix/ui.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_fix_ui/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "git/cm.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_git_cm/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "git/cp.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_git_cp/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "git/merge.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_git_merge/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "git/pr.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_git_pr/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "journal.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_journal/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "plan.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_plan/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "plan/archive.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_plan_archive/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "plan/ci.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_plan_ci/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "plan/cro.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_plan_cro/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "plan/fast.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_plan_fast/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "plan/hard.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_plan_hard/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "plan/parallel.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_plan_parallel/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "plan/two.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_plan_two/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "plan/validate.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_plan_validate/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "review/codebase.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_review_codebase/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "review/codebase/parallel.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_review_codebase_parallel/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "scout.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_scout/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "scout/ext.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_scout_ext/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "skill/add.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_skill_add/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "skill/create.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_skill_create/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "skill/fix-logs.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_skill_fix-logs/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "skill/optimize.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_skill_optimize/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "skill/optimize/auto.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_skill_optimize_auto/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "skill/plan.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_skill_plan/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "take.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_take/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "test.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_test/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "test/ui.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_test_ui/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "use-mcp.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_use-mcp/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "watzup.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_watzup/SKILL.md"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
+      "source": "worktree.md",
+      "status": "migrated",
+      "target": ".agents/skills/cmd_worktree/SKILL.md"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "advisor-strategy/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/advisor-strategy/SKILL.md",
+      "target_name": "advisor-strategy"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "aesthetic/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/aesthetic/SKILL.md",
+      "target_name": "aesthetic"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "ai-artist/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/ai-artist/SKILL.md",
+      "target_name": "ai-artist"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "ai-multimodal/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/ai-multimodal/SKILL.md",
+      "target_name": "ai-multimodal"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "backend-development/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/backend-development/SKILL.md",
+      "target_name": "backend-development"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "better-auth/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/better-auth/SKILL.md",
+      "target_name": "better-auth"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "chrome-devtools/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/chrome-devtools/SKILL.md",
+      "target_name": "chrome-devtools"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "code-review/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/code-review/SKILL.md",
+      "target_name": "code-review"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "context-engineering/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/context-engineering/SKILL.md",
+      "target_name": "context-engineering"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "databases/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/databases/SKILL.md",
+      "target_name": "databases"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "debugging/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/debugging/SKILL.md",
+      "target_name": "debugging"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "dependency-upgrade-review/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/dependency-upgrade-review/SKILL.md",
+      "target_name": "dependency-upgrade-review"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "devops/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/devops/SKILL.md",
+      "target_name": "devops"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "docs-seeker/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/docs-seeker/SKILL.md",
+      "target_name": "docs-seeker"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "document-skills/docx/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/document-skills/docx/SKILL.md",
+      "target_name": "document-skills"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "document-skills/pdf/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/document-skills/pdf/SKILL.md",
+      "target_name": "document-skills"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "document-skills/pptx/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/document-skills/pptx/SKILL.md",
+      "target_name": "document-skills"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "document-skills/xlsx/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/document-skills/xlsx/SKILL.md",
+      "target_name": "document-skills"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "frontend-design/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/frontend-design/SKILL.md",
+      "target_name": "frontend-design"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "frontend-development/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/frontend-development/SKILL.md",
+      "target_name": "frontend-development"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "google-adk-python/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/google-adk-python/SKILL.md",
+      "target_name": "google-adk-python"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "mcp-builder/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/mcp-builder/SKILL.md",
+      "target_name": "mcp-builder"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "mcp-management/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/mcp-management/SKILL.md",
+      "target_name": "mcp-management"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "media-processing/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/media-processing/SKILL.md",
+      "target_name": "media-processing"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "mermaidjs-v11/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/mermaidjs-v11/SKILL.md",
+      "target_name": "mermaidjs-v11"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "mobile-development/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/mobile-development/SKILL.md",
+      "target_name": "mobile-development"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "planning/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/planning/SKILL.md",
+      "target_name": "planning"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "problem-solving/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/problem-solving/SKILL.md",
+      "target_name": "problem-solving"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "repomix/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/repomix/SKILL.md",
+      "target_name": "repomix"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "research/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/research/SKILL.md",
+      "target_name": "research"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "sequential-thinking/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/sequential-thinking/SKILL.md",
+      "target_name": "sequential-thinking"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "snyk-fix/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/snyk-fix/SKILL.md",
+      "target_name": "snyk-fix"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "svg-icon-generator/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/svg-icon-generator/SKILL.md",
+      "target_name": "svg-icon-generator"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "threejs/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/threejs/SKILL.md",
+      "target_name": "threejs"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "ui-styling/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/ui-styling/SKILL.md",
+      "target_name": "ui-styling"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "ui-ux-pro-max/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/ui-ux-pro-max/SKILL.md",
+      "target_name": "ui-ux-pro-max"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "web-frameworks/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/web-frameworks/SKILL.md",
+      "target_name": "web-frameworks"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "web-testing/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/web-testing/SKILL.md",
+      "target_name": "web-testing"
+    },
+    {
+      "checkpoint": "supported",
+      "classification": "target-native",
+      "inline": "supported",
+      "kind": "advisory-capability",
+      "relay": "unsupported",
+      "relay_error": "ADVISE_AGENT_RELAY_UNSUPPORTED_CODEX"
+    },
+    {
+      "classification": "hook-driven",
+      "kind": "hook-driven",
+      "source_command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-init.cjs",
+      "source_event": "SessionStart",
+      "source_matcher": "startup|resume|clear|compact",
+      "status": "migrated",
+      "target_event": "SessionStart"
+    },
+    {
+      "classification": "unsupported",
+      "kind": "hook-driven",
+      "reason": "No Codex hook targets subagent startup; behavior is intentionally dropped.",
+      "source_command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/subagent-init.cjs",
+      "source_event": "SubagentStart",
+      "source_matcher": "*",
+      "status": "dropped"
+    },
+    {
+      "classification": "hook-driven",
+      "kind": "hook-driven",
+      "source_command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/dev-rules-reminder.cjs",
+      "source_event": "UserPromptSubmit",
+      "source_matcher": "*",
+      "status": "migrated",
+      "target_event": "UserPromptSubmit"
+    },
+    {
+      "classification": "hook-driven",
+      "kind": "hook-driven",
+      "source_command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/scout-block.cjs",
+      "source_event": "PreToolUse",
+      "source_matcher": "Bash|Glob|Grep|Read|Edit|Write",
+      "status": "migrated",
+      "target_event": "PreToolUse",
+      "target_followups": [
+        "PermissionRequest"
+      ]
+    },
+    {
+      "classification": "hook-driven",
+      "kind": "hook-driven",
+      "source_command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/privacy-block.cjs",
+      "source_event": "PreToolUse",
+      "source_matcher": "Bash|Glob|Grep|Read|Edit|Write",
+      "status": "migrated",
+      "target_event": "PreToolUse",
+      "target_followups": [
+        "PermissionRequest"
+      ]
+    },
+    {
+      "classification": "unsupported",
+      "kind": "hook-driven",
+      "reason": "No Codex hook mapping was defined for this Claude event.",
+      "source_command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/modularization-hook.js",
+      "source_event": "PostToolUse",
+      "source_matcher": "Write|Edit",
+      "status": "dropped"
+    },
+    {
+      "classification": "unsupported",
+      "kind": "hook-driven",
+      "reason": "No clean Codex analog for Claude PreCompact; behavior is intentionally dropped.",
+      "source_command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/write-compact-marker.cjs",
+      "source_event": "PreCompact",
+      "source_matcher": "manual|auto",
+      "status": "dropped"
+    },
+    {
+      "classification": "unsupported",
+      "kind": "hook-driven",
+      "reason": "Codex exposes no SessionEnd hook in the documented hook set; cleanup is intentionally omitted.",
+      "source_command": "node \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-end.cjs",
+      "source_event": "SessionEnd",
+      "source_matcher": "clear",
+      "status": "dropped"
+    }
+  ],
+  "project_doc_fallback_filenames": [
+    "CLAUDE.md",
+    "GEMINI.md"
+  ],
+  "target": "codex",
+  "unsupported_events": {
+    "PreCompact": "No clean Codex analog for Claude PreCompact; behavior is intentionally dropped.",
+    "SessionEnd": "Codex exposes no SessionEnd hook in the documented hook set; cleanup is intentionally omitted.",
+    "SubagentStart": "No Codex hook targets subagent startup; behavior is intentionally dropped."
+  }
+}

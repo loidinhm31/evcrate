@@ -1,0 +1,56 @@
+--- STDOUT ---
+✔ direct checkpoint accepts shared policy and succeeds through exactly one final Codex process (5414.4536ms)
+✔ Codex accepts a terminal item completion without item.started (5283.9911ms)
+✔ Codex preserves the maximum checkpoint size with its fixed instruction (5333.9696ms)
+✔ Codex rejects a checkpoint over the envelope limit before probing (75.5297ms)
+✔ OMP backend succeeds through one final no-tool process (6027.6634ms)
+✔ OMP capability probes fail closed before any final process (41326.7263ms)
+✔ old host policy fails migration before any final process (2168.6983ms)
+✔ old version 1 policy fails migration before any final process (2102.017ms)
+✔ missing policy and disabled candidate fail closed (4297.7683ms)
+✔ strict request validation rejects extras, credentials, invalid UTF-8, and oversized input (283.2431ms)
+✔ oversized open stdin fails closed without waiting for EOF (71.8345ms)
+✔ partial open stdin reaches one bounded timeout envelope (2092.6538ms)
+✔ SIGTERM closes open stdin and emits one cancellation envelope (77.1382ms)
+✔ recursion is rejected before the final process (3133.5332ms)
+✔ final output failures remain one-attempt terminal failures (56146.1202ms)
+✔ checkpoint and policy contracts are exact and immutable (4.5072ms)
+✔ workspace cleanup failure surfaces CLEANUP_UNCONFIRMED on successful consultation (5561.4234ms)
+✔ controller generation waits indefinitely without 30s deadline (5522.1055ms)
+✔ SIGINT during active generation cancels child and emits one cancellation envelope (3567.1764ms)
+✔ cleanupWorkspace returns unconfirmed when lstat throws EACCES (0.2758ms)
+✔ cancellation during async parseResult still settles as CANCELLED (5574.801ms)
+✔ qualification diagnostic probe environment preserves supplied isolated HOME and PATH (5.8534ms)
+✔ explicit empty HOME in environment fails with HOME_UNAVAILABLE (3.8505ms)
+✔ primary execution failure preserves unconfirmed workspace cleanup outcome (5611.537ms)
+✔ runner-to-controller failure preserves process cleanup uncertainty (5123.878ms)
+✔ probe failure with unconfirmed cleanup preserves primary probe error and unconfirmed cleanup without launching generation (2946.1824ms)
+✔ history CLI list returns empty list when no history exists (2025.4309ms)
+✔ history CLI list, show, and export work end-to-end through process execution (9549.2546ms)
+✔ history CLI prune supports dry-run preview and apply modes (8317.4855ms)
+✔ history CLI rejects malformed requests with exit 1 and failure envelope (154.8324ms)
+✔ history CLI metrics returns valid empty metrics when no history exists (1960.8919ms)
+✔ history CLI metrics with seeded records, outcomes, filters, and task scope (7183.1911ms)
+✔ history CLI metrics error handling and request validation (2072.6869ms)
+✔ successful consultation records history execution snapshot and sets audit_status = recorded (6744.6442ms)
+✔ failed consultation records terminal history snapshot and sets audit_status = recorded (5839.0301ms)
+✔ degraded history store marks audit_status = degraded without failing inference or retrying (5284.4114ms)
+✔ state outcome operation links and persists outcome.json in history directory (11415.4261ms)
+✔ state CLI reserves once, persists terminal linkage before advice, and never repeats inference on replay (14040.2377ms)
+✔ missing required state and relevant edits prevent any provider process (4961.4496ms)
+✔ terminal required-state write failure suppresses advice without retrying inference (14540.8947ms)
+✔ piped human decision JSON is not a human authorization event (8496.9199ms)
+✔ actual CLI completes concern-free review with no correction and no invented file change (19740.3221ms)
+✔ state checkpoint rejects string array evidence.files with REQUEST_INVALID without mutating state (2914.9739ms)
+✔ terminal human observer propagates cancellation instead of human-event-required (0.658ms)
+ℹ tests 44
+ℹ suites 0
+ℹ pass 44
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 167860.4083
+
+--- STDERR ---
+

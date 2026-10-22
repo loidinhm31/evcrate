@@ -1,0 +1,1 @@
+{"effortLevel":"high","includeCoAuthoredBy":false,"statusLine":{"command":"node -e \"const path=require('node:path');const root=process.env.COPILOT_PROJECT_DIR||process.cwd();const statusline=path.resolve(root,'.copilot','evcrate','statusline.cjs');require(statusline);\"","type":"command"}}

@@ -9,6 +9,8 @@ import { publishFile } from '../../dist/distribution/publication-rules.js';
 
 // File/runtime bridge evidence only: this suite does not launch a native Antigravity binary.
 const repository = process.cwd();
+// Published HOME commands use POSIX quoting; Windows verification requires Git Bash on PATH.
+const hookShell = process.platform === 'win32' ? 'bash' : '/bin/sh';
 const manifest = loadTargetManifestRegistry(join(repository, '.evcrate/targets/manifest.json')).targets.get('antigravity');
 const maxBytes = 256 * 1024;
 const authority = 'Canonical graph instruction authority — 日本語';
@@ -45,7 +47,7 @@ after(() => {
 function installation(t, scope = 'project') {
   const root = mkdtempSync(join(suiteRoot, 'installed-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const home = join(root, 'home with spaces');
+  const home = join(root, "home with spaces & % $ ' 日本");
   const workspace = join(root, 'workspace');
   const temp = join(root, 'tmp');
   for (const directory of [home, workspace, temp]) mkdirSync(directory, { recursive: true });
@@ -72,6 +74,8 @@ function installation(t, scope = 'project') {
     TMP: temp,
     TEMP: temp,
     NODE_PATH: join(repository, 'node_modules'),
+    // Informational Python probes must not provision runtimes inside this isolated fixture.
+    PYTHON_MANAGER_AUTOMATIC_INSTALL: 'false',
     USER: 'context-test',
   };
   return { root, home, workspace, resourceRoot, hooks, hookFile, env };
@@ -82,7 +86,7 @@ function run(fixture, extra = {}, command = fixture.hooks['evcrate-context'].Pre
     conversationId: 'context-session', workspacePaths: [fixture.workspace],
     transcriptPath: join(fixture.root, 'transcript.jsonl'), invocationNum: 0, initialNumSteps: 0, ...extra,
   });
-  return spawnSync(command, { shell: true, cwd: fixture.workspace, env: fixture.env, input, encoding: 'utf8' });
+  return spawnSync(command, { shell: hookShell, cwd: fixture.workspace, env: fixture.env, input, encoding: 'utf8' });
 }
 
 function contexts(result) {
@@ -276,7 +280,7 @@ setInterval(() => {}, 1000);
     initialNumSteps: 0,
   });
   const result = spawnSync(command, {
-    shell: true,
+    shell: hookShell,
     cwd: fixture.workspace,
     env: fixture.env,
     input,

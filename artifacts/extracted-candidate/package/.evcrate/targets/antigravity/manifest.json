@@ -1,0 +1,17 @@
+{
+  "schema_version": 2,
+  "name": "antigravity",
+  "adapter": "dist/adapters/antigravity.js",
+  "adapter_sources": [],
+  "output_root": ".antigravity",
+  "additional_roots": [],
+  "project_docs": [],
+  "overlay_root": ".evcrate/targets/antigravity/files",
+  "patches": [],
+  "home_policy": {
+    "bindings": {".antigravity": ".gemini/config"},
+    "preserve_paths": {},
+    "promotion_order": 30,
+    "publication_rules": ["antigravity-home-path-rewrite"]
+  }
+}
