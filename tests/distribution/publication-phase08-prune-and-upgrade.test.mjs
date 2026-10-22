@@ -203,7 +203,9 @@ for (const scope of ['home', 'project']) {
         ['non-null intended hash', (raw, op) => { op.intendedHash = 'a'.repeat(64); }],
         ['wrong backup', (raw, op) => { op.backup = 'backups/999999'; }],
         ['duplicate destination', (raw, op) => { raw.operations.push({ ...op, backup: `backups/${raw.operations.length}` }); }],
-        ['wrong workspace identity', (raw) => { raw.workspace_inode += 1; }],
+        ['wrong workspace identity', (raw) => {
+          raw.workspace_inode = raw.workspace_inode === 1 ? 2 : 1;
+        }],
         ['legacy schema cleanup', (raw) => { raw.schema_version = 2; }]
       ];
       if (scope === 'home') mutations.push(['project-only binding', (raw, op) => {
@@ -560,7 +562,9 @@ test('Phase 08: validatePublishApplyResultPayload and validatePublishDryRunResul
     );
   }
 });
-test('Phase 08: Pinned stable (v2.10.2) to candidate upgrade smoke scenario across scopes', () => {
+test('Phase 08: Pinned stable (v2.10.2) to candidate upgrade smoke scenario across scopes', {
+  skip: process.platform !== 'linux' ? 'Linux installer and HOME/project publication runtime contract' : false
+}, () => {
   const env = createIsolatedEnv();
   try {
     // 1. Build and install pinned stable release v2.10.2

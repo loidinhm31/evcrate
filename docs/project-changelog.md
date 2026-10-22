@@ -2,8 +2,14 @@
 
 ## Unreleased
 
-**Updated:** 2026-10-20
+**Updated:** 2026-10-22
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-10-22 — fix(tests): publication test portability and supported-platform boundary
+
+- Repaired `wrong workspace identity` forgery mutation in `tests/distribution/publication-phase08-prune-and-upgrade.test.mjs` to assign a guaranteed-different positive numeric identity (`raw.workspace_inode = raw.workspace_inode === 1 ? 2 : 1`), resolving allocation-dependent arithmetic no-op on NTFS large inode values while retaining recovery rejection and clean rollback assertions.
+- Declared the single Linux installer and HOME/project upgrade smoke scenario with an explicit supported-platform skip (`skip: process.platform !== 'linux' ? 'Linux installer and HOME/project publication runtime contract' : false`), preserving the complete installation, upgrade, collision, and leftover verification body without creating unsupported Windows publication abstractions.
+- Verification: on native Windows x64 Node 24.21.0, full test file passed (11 passed, 3 skipped: 2 pre-existing symlink skips, 1 Linux installer skip); full publication suite passed (119 passed, 4 skipped, 0 failed; duration 2,099s). On native Linux x86_64 Node 24.21.0 in WSL, full test file passed with zero skips (14/14 passed, including the real installer upgrade smoke in 8.4s); full publication suite executed with zero failures.
 
 ### 2026-10-20 — feat(commands): restore named brainstorm phases and journal completion
 
