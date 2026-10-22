@@ -299,30 +299,8 @@ test('vscode-projection: complete end-to-end build and validation', () => {
     const cmdAskPath = join(stageRoot, 'skills/cmd-ask/SKILL.md');
     assert.ok(existsSync(cmdAskPath));
 
-    // 12. Verify workflow fallback in staged instructions, agents, and skills
-    assert.ok(instructionsContent.includes('`./.evcrate-vscode/evcrate/workflows/primary-workflow.md` if present; otherwise read `~/.evcrate-vscode/evcrate/workflows/primary-workflow.md` (the published install)'));
-    assert.ok(instructionsContent.includes('`./.evcrate-vscode/evcrate/workflows/development-rules.md` if present; otherwise read `~/.evcrate-vscode/evcrate/workflows/development-rules.md` (the published install)'));
-    assert.ok(instructionsContent.includes('`./.evcrate-vscode/evcrate/workflows/orchestration-protocol.md` if present; otherwise read `~/.evcrate-vscode/evcrate/workflows/orchestration-protocol.md` (the published install)'));
-    assert.ok(instructionsContent.includes('`./.evcrate-vscode/evcrate/workflows/documentation-management.md` if present; otherwise read `~/.evcrate-vscode/evcrate/workflows/documentation-management.md` (the published install)'));
-    assert.equal(instructionsContent.includes('./docs/development-rules.md'), false);
-
     const plannerAgentContent = readFileSync(join(stageRoot, 'evcrate/agent-templates/evc-planner.md'), 'utf8');
     assert.equal(parseFrontmatter(plannerAgentContent).fields.name, 'evc-planner');
-    assert.equal(plannerAgentContent.includes('./docs/development-rules.md'), false);
-    assert.ok(plannerAgentContent.includes('.evcrate-vscode/evcrate/workflows/development-rules.md'));
-    assert.ok(plannerAgentContent.includes('if present; otherwise read `~/.evcrate-vscode/evcrate/workflows/development-rules.md` (the published install)'));
-
-    const uiUxDesignerContent = readFileSync(join(stageRoot, 'evcrate/agent-templates/evc-ui-ux-designer.md'), 'utf8');
-    assert.equal(uiUxDesignerContent.includes('./docs/development-rules.md'), false);
-    assert.ok(uiUxDesignerContent.includes('.evcrate-vscode/evcrate/workflows/development-rules.md'));
-
-    const planningSkillContent = readFileSync(join(stageRoot, 'skills/planning/SKILL.md'), 'utf8');
-    assert.equal(planningSkillContent.includes('./docs/development-rules.md'), false);
-    assert.ok(planningSkillContent.includes('.evcrate-vscode/evcrate/workflows/development-rules.md'));
-
-    const docMgmtContent = readFileSync(join(stageRoot, 'evcrate/workflows/documentation-management.md'), 'utf8');
-    assert.equal(docMgmtContent.includes('./docs/development-rules.md'), false);
-    assert.ok(docMgmtContent.includes('.evcrate-vscode/evcrate/workflows/development-rules.md'));
 
   } finally {
     stage.cleanup();

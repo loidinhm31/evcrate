@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { test } from 'node:test';
 import { createProjectionBuildContext, createStagedRoot, getProjectionAdapter, loadTargetManifestRegistry } from '../../dist/index.js';
 import { projectionExpectations } from '../../dist/adapters/types.js';
@@ -61,7 +61,7 @@ for (const target of targets) {
     const invocation = guidance.match(/python\s+(\S*ev-help\.py(?:\}\})?)/u)?.[1];
     assert.ok(invocation, 'Help procedure must document its executable helper');
     const helperReference = invocation.startsWith('{{evcrate:')
-      ? join(dirname(helper.path), '..', invocation.slice('{{evcrate:'.length, -2))
+      ? posix.join(posix.dirname(helper.path), '..', invocation.slice('{{evcrate:'.length, -2))
       : invocation;
     assert.equal(resolve(stage.path, helperReference), resolve(stage.path, helper.path));
 

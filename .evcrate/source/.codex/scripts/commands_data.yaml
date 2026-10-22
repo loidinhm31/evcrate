@@ -289,7 +289,7 @@
 - source: evc-cmd-plan-x-fast.md
   name: /evc-cmd-plan-x-fast
   path: evc-cmd-plan-x-fast/SKILL.md
-  description: No research. Only analyze and create an implementation plan
+  description: Plan familiar local work; escalate consequential unknowns
   argument_hint: ''
   category: plan
 - source: evc-cmd-plan-x-hard.md

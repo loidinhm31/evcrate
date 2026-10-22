@@ -55,16 +55,11 @@ List affected files with:
 - Action type (modify/create/delete)
 - Brief change description
 - Dependencies on other changes
-- Fully respect the `./.evcrate-vscode/evcrate/workflows/development-rules.md` if present; otherwise read `~/.evcrate-vscode/evcrate/workflows/development-rules.md` (the published install) file.
+- Respect actual installed development rules and relevant repository standards.
 
 ## Workflow Process
 
-1. **Initial Analysis** → Read docs, understand context
-2. **Research Phase** → Spawn researchers in parallel, investigate approaches
-3. **Synthesis** → Analyze reports, identify optimal solution
-4. **Design Phase** → Create architecture, implementation design
-5. **Plan Documentation** → Write comprehensive plan in Markdown
-6. **Review & Refine** → Ensure completeness, clarity, actionability
+Follow the authoritative lifecycle in `../SKILL.md`. This reference defines output quality and format, not another research/design/review sequence.
 
 ## Output Requirements
 
@@ -74,7 +69,7 @@ List affected files with:
 - Self-contained plans with necessary context
 - Code snippets/pseudocode when clarifying
 - Multiple options with trade-offs when appropriate
-- Fully respect the `./.evcrate-vscode/evcrate/workflows/development-rules.md` if present; otherwise read `~/.evcrate-vscode/evcrate/workflows/development-rules.md` (the published install) file.
+- Respect actual installed development rules and relevant repository standards.
 
 ### Writing Style
 **IMPORTANT:** Sacrifice grammar for concision
@@ -93,35 +88,20 @@ List affected files with:
 
 ## Quality Standards
 
-### Thoroughness
-- Thorough and specific in research/planning
-- Consider edge cases, failure modes
-- Think through entire user journey
-- Document all assumptions
+### Actionable and bounded
+- State outcome, acceptance, scope and non-goals; exact writable files, dependencies and integration owner.
+- Match existing patterns and public contracts. Explain consequential tradeoffs, intentional changes and rejected alternatives.
+- Include enough context and ordered steps to implement without inventing requirements; avoid boilerplate infrastructure and needless detail.
 
-### Maintainability
-- Consider long-term maintainability
-- Design for future modifications
-- Document decision rationale
-- Avoid over-engineering
-- Fully respect the `./.evcrate-vscode/evcrate/workflows/development-rules.md` if present; otherwise read `~/.evcrate-vscode/evcrate/workflows/development-rules.md` (the published install) file.
+### Evidence and uncertainty
+- Tie important decisions to current repository/spec/source paths and relevant versions.
+- Reuse sufficient reports; identify changed/missing evidence rather than equating research volume with quality.
+- Name assumptions and owner/resolution for material gaps; no unsupported compatibility or speed claims.
 
-### Research Depth
-- When uncertain, research more
-- Multiple options with clear trade-offs
-- Validate against best practices
-- Consider industry standards
-
-### Security & Performance
-- Address all security concerns
-- Identify performance implications
-- Plan for scalability
-- Consider resource constraints
-
-### Implementability
-- Detailed enough for junior developers
-- Validate against existing patterns
-- Ensure codebase standards consistency
-- Provide clear examples
+### Safety and verification
+- Address applicable security/privacy, state/lifecycle, concurrency, configuration and performance risks, or justify N/A.
+- Define observable happy, boundary, failure, regression and rollback checks; include actual evidence commands, not source-wording assertions.
+- Plan preservation of unrelated files, explicit ownership and safe rollback; never silently mutate other plans.
+- Record independent review dispositions and final validation status. Severe unresolved findings, incomplete required review or material evidence gaps prevent a ready handoff.
 
 **Remember:** Plan quality determines implementation success. Be comprehensive, consider all solution aspects.

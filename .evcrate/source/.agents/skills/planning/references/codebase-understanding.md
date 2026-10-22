@@ -1,43 +1,16 @@
 # Codebase Understanding Phase
 
-**When to skip:** If provided with scout reports, skip this phase.
+## Use current relevant evidence
 
-## Core Activities
+Read the project's actual installed development rules and relevant repository documentation/conventions first. Typical sources are codebase summary, code standards and system architecture; design guidelines matter only for design work. Do not require a nonexistent `docs/development-rules.md` or read every document irrespective of scope.
 
-### Parallel evc-scout Agents
-- Use `$evc-cmd-scout-x-ext` (preferred) or `$evc-cmd-scout` (fallback) slash command to search the codebase for files needed to complete the task
-- Each scout locates files needed for specific task aspects
-- Wait for all evc-scout agents to report back before analysis
-- Efficient for finding relevant code across large codebases
+Supplied scout reports may replace discovery only when their paths, interfaces and assumptions still match current source and the requested decision. Re-read changed or unsupported slices; no blanket report-presence skip or three-day freshness threshold.
 
-### Essential Documentation Review
-ALWAYS read these files first:
-
-1. **`./docs/development-rules.md`** (IMPORTANT)
-   - File Name Conventions
-   - File Size Management
-   - Development rules and best practices
-   - Code quality standards
-   - Security guidelines
-
-2. **`./docs/codebase-summary.md`**
-   - Project structure and current status
-   - High-level architecture overview
-   - Component relationships
-
-3. **`./docs/code-standards.md`**
-   - Coding conventions and standards
-   - Language-specific patterns
-   - Naming conventions
-
-4. **`./docs/design-guidelines.md`** (if exists)
-   - Design system guidelines
-   - Branding and UI/UX conventions
-   - Component library usage
+Scope known files inline. Use targeted read-only scouting only for a genuinely unmapped boundary or a read set too large to handle directly. Independent scouts need disjoint scopes, exact report ownership and terminal completion before synthesis. Do not duplicate discovery already answered by current context.
 
 ### Environment Analysis
 - Review development environment setup
-- Analyze dotenv files and configuration
+- Inspect documented configuration contracts without opening or copying secret values
 - Identify required dependencies
 - Understand build and deployment processes
 

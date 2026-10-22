@@ -7,7 +7,7 @@
 
 #### 1. Code Implementation
 - Before you start, delegate to `evc-planner` agent to create an implementation plan with TODO tasks in `./plans` directory, then wait for and verify its terminal report.
-- When in planning phase, use multiple `evc-researcher` agents in parallel to conduct research on different relevant technical topics; wait for all reports before passing the complete set to `evc-planner`.
+- During planning, follow the `planning` skill's authoritative lifecycle and evidence-sufficiency policy: research material external gaps only, with at most two independent researchers and bounded reports; verify every requested terminal result before planner synthesis.
 - Write clean, readable, and maintainable code
 - Follow established architectural patterns
 - Implement features according to specifications

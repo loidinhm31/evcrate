@@ -260,7 +260,7 @@
   name: '/evc:cmd-journal'
   path: cmd-journal/SKILL.md
   description: Write some journal entries.
-  argument_hint: ''
+  argument_hint: '[context or Mode: decision-summary]'
   category: core
 - source: evc-cmd-plan.md
   name: '/evc:cmd-plan'
@@ -289,7 +289,7 @@
 - source: evc-cmd-plan-x-fast.md
   name: '/evc:cmd-plan-x-fast'
   path: cmd-plan-x-fast/SKILL.md
-  description: No research. Only analyze and create an implementation plan
+  description: Plan familiar local work; escalate consequential unknowns
   argument_hint: '[task]'
   category: plan
 - source: evc-cmd-plan-x-hard.md

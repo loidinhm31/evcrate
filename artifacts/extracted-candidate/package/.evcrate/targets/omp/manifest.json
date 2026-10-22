@@ -1,0 +1,24 @@
+{
+  "schema_version": 2,
+  "name": "omp",
+  "adapter": "dist/adapters/omp/index.js",
+  "adapter_sources": [
+    "dist/adapters/omp/agents.js",
+    "dist/adapters/omp/commands.js",
+    "dist/adapters/omp/frontmatter.js",
+    "dist/adapters/omp/hooks.js",
+    "dist/adapters/omp/resources.js",
+    "dist/adapters/omp/skills.js",
+    "dist/adapters/omp/templates.js"
+  ],
+  "output_root": ".omp",
+  "additional_roots": [],
+  "project_docs": [],
+  "patches": [],
+  "home_policy": {
+    "bindings": {".omp": ".omp"},
+    "preserve_paths": {},
+    "promotion_order": 30,
+    "publication_rules": ["omp-agent-prefix"]
+  }
+}

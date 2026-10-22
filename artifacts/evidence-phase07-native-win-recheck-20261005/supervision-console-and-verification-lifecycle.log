@@ -1,0 +1,31 @@
+--- STDOUT ---
+✔ R1 reproduction: leader exit 0 with detached worker reaps descendant and confirms empty Job (776.0943ms)
+✔ leader nonzero exit with detached worker reaps descendant and confirms empty Job (776.4347ms)
+✔ probe timeout terminates Job Object and reaps long-running provider (762.5038ms)
+✔ signal abortion terminates Job Object and reports CANCELLED (436.8957ms)
+✔ output flood limit terminates Job Object and reports OUTPUT_LIMIT (485.5005ms)
+✔ lifetime EOF on supervisor stdin closes Job Object and terminates process (314.9332ms)
+✔ superviseWindowsInvocation emits spawn-time PID and creation token (379.9123ms)
+✔ console observation fails closed with HUMAN_EVENT_REQUIRED when unattended (470.231ms)
+✔ self-status query returns unknown when own birth token is missing (912.8555ms)
+✔ Native Boundary: Pinned file operations on Windows handle CAS conflicts and CAS integrity (1486.7876ms)
+✔ Native Boundary: Supervisor terminates on output flood limit and reports OUTPUT_LIMIT (488.147ms)
+✔ Native Boundary: Supervisor terminates on timeout and reports TIMEOUT with confirmed cleanup (754.0082ms)
+✔ Native Boundary: Supervisor terminates on AbortSignal cancellation (416.5456ms)
+✔ Native Boundary: Tampered launcher, script, or package.json invalidates launch record (318.0108ms)
+✔ Native Boundary: Case-insensitive conflicting environment variables throw INVOCATION_INVALID (1.184ms)
+✔ Isolated Source CLI: Complete V2 consultation lifecycle (init -> reserve -> consult -> disp -> outcome -> complete) with history (39415.3992ms)
+✔ Console Observation: Unattended observer fails closed with HUMAN_EVENT_REQUIRED (457.7603ms)
+✔ Console Observation: Abort signal cancellation immediately aborts and reports CANCELLED (0.7115ms)
+✔ Console Observation: Piped challenge text to stdin does not satisfy CONIN$ console requirement (579.2912ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 44007.3873
+
+--- STDERR ---
+

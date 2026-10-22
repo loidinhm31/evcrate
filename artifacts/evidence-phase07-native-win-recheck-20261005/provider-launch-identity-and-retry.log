@@ -1,0 +1,64 @@
+--- STDOUT ---
+▶ Step 3.1: Four-provider package layouts and sibling rejection
+  ✔ Layout 1: Scoped npm layout for Codex with CMD-only resolves JS entrypoint (129.4081ms)
+  ✔ Layout 2: Scoped npm layout for Codex with shell sibling rejects shell and resolves JS entrypoint (66.5017ms)
+  ✔ Layout 3: Scoped npm layout for Claude with native bin resolves native target (5.9377ms)
+  ✔ Layout 4: Native standalone executable in PATH takes precedence (2.7417ms)
+  ✔ Layout 5: Pi scoped layout with cli.js entrypoint resolves correctly (66.3604ms)
+  ✔ Layout 6: Deprecated Pi namespace (@mariozechner/pi-coding-agent) is supported (67.6588ms)
+  ✔ Layout 7: Local node_modules/.bin layout resolves package from parent node_modules (65.785ms)
+  ✔ Out-of-package bin path traversal is rejected (9.323ms)
+  ✔ Absolute path to non-executable is rejected (2.2484ms)
+  ✔ Paths with spaces and non-ASCII characters resolve safely (129.2828ms)
+✔ Step 3.1: Four-provider package layouts and sibling rejection (548.6233ms)
+▶ Step 3.2: Environment alias resolution, conflicts, and absent vs empty PATH
+  ✔ Plain-object with Path canonicalizes to PATH without ambient fallback (1.4371ms)
+  ✔ Conflicting aliases throw INVOCATION_INVALID (0.4844ms)
+  ✔ Identical alias values deduplicate without error (0.6052ms)
+  ✔ Explicitly empty PATH does not fallback to ambient PATH (0.446ms)
+  ✔ Absent PATH in custom object does not search ambient PATH (0.442ms)
+✔ Step 3.2: Environment alias resolution, conflicts, and absent vs empty PATH (5.262ms)
+▶ Step 3.3: Immutable identity binding and same-path replacement drift detection
+  ✔ File replacement at same path is detected and rejected (2.4332ms)
+  ✔ File deletion at path is detected and rejected (1.4193ms)
+  ✔ Package metadata replacement invalidates launch record (195.1137ms)
+  ✔ Runner rejects invocation when launch record identity drifts (201.0754ms)
+  ✔ Controller fails with EXECUTABLE_UNAVAILABLE when script is replaced on disk before generation (7067.0385ms)
+✔ Step 3.3: Immutable identity binding and same-path replacement drift detection (7468.1439ms)
+▶ Step 3.4: Codex tool guard under physical launch and actual launch smoke
+  ✔ Codex tool guard catches forbidden tool event under node-script physical prefix (481.0488ms)
+  ✔ Actual harmless Node execution through launch record succeeds with confirmed cleanup (504.7493ms)
+✔ Step 3.4: Codex tool guard under physical launch and actual launch smoke (986.364ms)
+✔ U02: primary initial success launches 1 model, 0 retries, 0 backup (3124.5905ms)
+✔ U02: primary transient error on attempt 1 retries after 10s and succeeds on attempt 2 (5064.3931ms)
+✔ U02: primary transient error on attempts 1-3 retries after 10s, 20s, 30s and succeeds on attempt 4 (5243.6534ms)
+✔ U02: 4 primary transient errors transition to backup; backup succeeds (5 total model launches) (6099.7461ms)
+✔ U02 & U03: 4 primary transient errors then backup transient error fails closed without backup retry (6105.6423ms)
+✔ U03: primary route-local preflight skip launches 0 primary models and executes backup model (4422.751ms)
+✔ U03: non-retryable fatal output failure (OUTPUT_INVALID) yields 1 model launch, 0 retries, 0 backup (4014.5174ms)
+✔ U03: cancellation during backoff halts consultation with zero subsequent launches (4329.4569ms)
+✔ trusted structured Retry-After cooldown enforces max(configured_backoff, provider_cooldown) (4753.2915ms)
+✔ excessive provider cooldown (> 1 hour) is rejected as fatal with zero subsequent launches (3885.4717ms)
+✔ concurrency invariant: exactly one model invocation active at a time (maxConcurrent <= 1) (4790.25ms)
+✔ unconfirmed process cleanup on transient failure blocks retry and halts consultation (4009.4051ms)
+✔ C2-W1 / R1: controller capability attestation validation catches mismatched adapter attestation (4392.528ms)
+✔ R2: cancellation at runner settlement records model attempt as cancelled with model_started: true (4340.5161ms)
+✔ R3: concurrency verification with active async boundary across retries and backup transition (5918.7183ms)
+✔ C2-R1: pre-spawn route-local skip on primary preserves primary error when backup qualification fails (4468.2313ms)
+✔ C2-W3: real CLI process execution emits exactly one terminal envelope and respects exit code (5657.4659ms)
+✔ C3-R1: backoff cancellation with unconfirmed workspace cleanup preserves transient attempt and propagates unconfirmed cleanup (4749.0893ms)
+✔ P0: primary transient attempt 1 followed by pre-spawn route loss before attempt 2 skips to backup and succeeds (5050.9739ms)
+✔ P0: pre-spawn build error fails closed and never budgets or reports started model (3964.0639ms)
+✔ P0: qualification cancellation emits preflight attempt and exposes unconfirmed cleanup in JSON (4394.6832ms)
+✔ P0: executable drift between qualification and spawn throws EXECUTABLE_UNAVAILABLE (4545.633ms)
+ℹ tests 48
+ℹ suites 0
+ℹ pass 48
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 103425.2467
+
+--- STDERR ---
+

@@ -11,6 +11,8 @@ argument-hint: "[plan-path]"
 
 Interview the user with critical questions to validate assumptions, confirm decisions, and surface potential issues in an implementation plan before coding begins.
 
+Use the `evc-cmd-plan` command's authoritative lifecycle as a specification, not a recursive router invocation. The selected route, or trusted caller explicitly retaining invocation, invokes final validation after applicable independent plan review/triage. Review is not this interview. Mandatory take validation overrides ordinary off policy. A caller that delegated invocation consumes a valid receipt for the same final plan, never a second interview.
+
 ## Plan Resolution
 
 1. If `$ARGUMENTS` provided → Use that path
@@ -104,7 +106,7 @@ After collecting answers, update the plan:
 - [ ] {any changes needed based on answers}
 ```
 
-2. If answers require plan changes, note them but **do not modify phase files** - just document what needs updating.
+2. If answers materially change scope, architecture, research/review policy, public contracts, ownership or acceptance: record **revision required**, not ready. Return the decisions and exact affected requirements to the owning planning route. Do not silently edit phase files in this interview; the route has its planner propagate decisions into every affected phase/task, dependency, writable file and check, then re-enter affected evidence/design/review gates and validate the revised material decisions before readiness. An answers appendix alone cannot validate stale phase contracts.
 
 ## Output
 
@@ -112,7 +114,7 @@ After validation completes, provide summary:
 - Number of questions asked
 - Key decisions confirmed
 - Any items flagged for plan revision
-- Recommendation: proceed to implementation or revise plan first
+- Readiness or revision-required status, tied to the exact final plan. Validation alone does not authorize implementation; unresolved material revisions or missing required review remain blockers.
 
 ## Important Notes
 

@@ -1,70 +1,30 @@
 ---
 name: cmd-plan-x-fast
-description: No research. Only analyze and create an implementation plan
+description: Plan familiar local work; escalate consequential unknowns
 user-invocable: true
 disable-model-invocation: true
 argument-hint: "[task]"
 ---
 
 
-Think.
-Activate `planning` skill.
+Activate `planning`.
 
 ## Your mission
 <task>
 $ARGUMENTS
 </task>
 
-## Pre-Creation Check (Active vs Suggested Plan)
+## Fast policy
+Read the `evc-cmd-plan` command's **Process Flow (Authoritative)** and **Workflow Process** as the lifecycle specification, not a recursive router invocation. Execute it once with this fast policy, including direct invocation. Favor current local evidence and supplied sufficient reports; no external research by default.
 
-Check the `## Plan Context` section in the injected context:
-- If "Plan:" shows a path → Active plan exists. Ask user: "Continue with this? [Y/n]"
-- If "Suggested:" shows a path → Branch-matched hint only. Ask if they want to activate or create new.
-- If "Plan: none" → Create new plan using naming from `## Naming` section.
+- Select/reuse the plan under shared rules; use injected Naming only for new artifacts. Pass the selected path and completed intake to `evc-planner`.
+- Keep scope challenge concise. Do not force extra questions or broad discovery when requirements and local patterns suffice.
+- Consequential external unknowns require hard-policy analysis or a precise blocker; fast is not permission to assume safety or bypass triggered plan review.
+- Delegate authoring only. The route coordinates applicable independent review and final validation; the planner does not repeat them.
+- Honor ordinary prompt/auto/off interview policy and trusted caller requirements, including mandatory take validation. Consume existing final-plan validation rather than interview twice.
+- Propagate material decisions through the owning planner before readiness, re-entering affected evidence/design/review gates.
 
-## Workflow
-Use `evc-planner` subagent to:
-1. If creating new: Create directory using `Plan dir:` from `## Naming` section, then run `node .evcrate-vscode/evcrate/scripts/set-active-plan.cjs {plan-dir}`
-   If reusing: Use the active plan path from Plan Context.
-   Make sure you pass the directory path to every subagent during the process.
-2. Follow strictly to the "Plan Creation & Organization" rules of `planning` skill.
-3. Analyze the codebase by reading `codebase-summary.md`, `code-standards.md`, `system-architecture.md` and `project-overview-pdr.md` file.
-4. Gathers all information and create an implementation plan of this task.
-5. Ask user to review the plan.
+## Output
+Use `planning/references/plan-organization.md` and `output-standards.md`: canonical `{plan-dir}/plan.md`, required YAML, overview under 80 lines, linked complete phase files and exact changes/acceptance/verification. No alternate overview filename.
 
-## Output Requirements
-
-**Plan Directory Structure** (use `Plan dir:` from `## Naming` section)
-```
-{plan-dir}/
-├── reports/
-│   ├── XX-report.md
-│   └── ...
-├── plan.md
-├── phase-XX-phase-name-here.md
-└── ...
-```
-
-**Plan File Specification**
-- Every `plan.md` MUST start with YAML frontmatter:
-  ```yaml
-  ---
-  title: "{Brief title}"
-  description: "{One sentence for card preview}"
-  status: pending
-  priority: P2
-  effort: {sum of phases, e.g., 4h}
-  branch: {current git branch}
-  tags: [relevant, tags]
-  created: {YYYY-MM-DD}
-  ---
-  ```
-- Save the overview access point at `{plan-dir}/evc:cmd-plan.md`. Keep it generic, under 80 lines, and list each implementation phase with status and progress plus links to phase files.
-- For each phase, create `{plan-dir}/phase-XX-phase-name-here.md` containing the following sections in order: Context links (reference parent plan, dependencies, docs), Overview (date, description, priority, implementation status, review status), Key Insights, Requirements, Architecture, Related code files, Implementation Steps, Todo list, Success Criteria, Risk Assessment, Security Considerations, Next steps.
-
-## Important Notes
-- **IMPORTANT:** Ensure token consumption efficiency while maintaining high quality.
-- **IMPORTANT:** Analyze the skills catalog and activate the skills that are needed for the task during the process.
-- **IMPORTANT:** Sacrifice grammar for the sake of concision when writing reports.
-- **IMPORTANT:** In reports, list any unresolved questions at the end, if any.
-- **IMPORTANT**: **Do not** start implementing.
+Return final absolute path, evidence/review/validation status and unresolved questions. No implementation, automatic journal or Git action.
