@@ -26,11 +26,11 @@ description: "Bootstrap project with parallel execution"
 ### 4. Wireframe & Design
 - Use `evc-ui-ux-designer` + `evc-researcher` agents in parallel
 - Research: style, trends, fonts, colors, spacing, positions
-- Describe assets for `ai-multimodal` generation
+- Describe assets for `ai-multimodal` skill generation
 - Create design guidelines at `./docs/design-guidelines.md`
 - Generate wireframes HTML at `./docs/wireframe`
-- Generate logo with `ai-multimodal` if needed
-- Screenshot with `chrome-devtools` → save to `./docs/wireframes/`
+- Generate logo with `ai-multimodal` skill if needed
+- Screenshot with `chrome-devtools` skill → save to `./docs/wireframes/`
 - Ask user to approve (repeat if rejected)
 
 ### 5. Parallel Planning & Implementation
@@ -38,7 +38,7 @@ description: "Bootstrap project with parallel execution"
 - Read `plan.md` for dependency graph and execution strategy
 - Launch multiple `evc-fullstack-developer` agents in PARALLEL for concurrent phases
   - Pass: phase file path, environment info
-- Use `evc-ui-ux-designer` for frontend (generate/analyze assets with `ai-multimodal`, edit with `imagemagick`)
+- Use `evc-ui-ux-designer` for frontend (generate/analyze assets with `ai-multimodal` skill, edit with `imagemagick` skill)
 - Run type checking after implementation
 
 ### 6. Testing

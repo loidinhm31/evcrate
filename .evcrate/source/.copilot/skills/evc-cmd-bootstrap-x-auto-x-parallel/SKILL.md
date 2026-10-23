@@ -41,11 +41,11 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 ### 4. Wireframe & Design
 - Use `evc-ui-ux-designer` + `evc-researcher` agents in parallel
 - Research: style, trends, fonts, colors, spacing, positions
-- Describe assets for `evc-ai-multimodal` generation
+- Describe assets for `evc-ai-multimodal` skill generation
 - Create design guidelines at `./docs/design-guidelines.md`
 - Generate wireframes HTML at `./docs/wireframe`
-- Generate logo with `evc-ai-multimodal` if needed
-- Screenshot with `evc-chrome-devtools` → save to `./docs/wireframes/`
+- Generate logo with `evc-ai-multimodal` skill if needed
+- Screenshot with `evc-chrome-devtools` skill → save to `./docs/wireframes/`
 - Ask user to approve (repeat if rejected)
 
 ### 5. Parallel Planning & Implementation
@@ -53,7 +53,7 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 - Read `plan.md` for dependency graph and execution strategy
 - Launch multiple `evc-fullstack-developer` agents in PARALLEL for concurrent phases
   - Pass: phase file path, environment info
-- Use `evc-ui-ux-designer` for frontend (generate/analyze assets with `evc-ai-multimodal`, edit with `imagemagick`)
+- Use `evc-ui-ux-designer` for frontend (generate/analyze assets with `evc-ai-multimodal` skill, edit with `imagemagick` skill)
 - Run type checking after implementation
 
 ### 6. Testing

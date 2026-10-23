@@ -8,15 +8,15 @@ argument-hint: "[issue]"
 
 
 ## Required Skills (Priority Order)
-1. **`ui-ux-pro-max`** - Design intelligence database (ALWAYS ACTIVATE FIRST)
-2. **`aesthetic`** - Design principles
-3. **`frontend-design`** - Implementation patterns
+1. **`ui-ux-pro-max` skill** - Design intelligence database (ALWAYS ACTIVATE FIRST)
+2. **`aesthetic` skill** - Design principles
+3. **`frontend-design` skill** - Implementation patterns
 
 Use `evc-ui-ux-designer` subagent to read and analyze `./docs/design-guidelines.md` then fix the following issues:
 <issue>$ARGUMENTS</issue>
 
 ## Workflow
-**FIRST**: Run `ui-ux-pro-max` searches to understand context and common issues:
+**FIRST**: Run `ui-ux-pro-max` skill searches to understand context and common issues:
 ```bash
 python3 $HOME/.evcrate-vscode/skills/ui-ux-pro-max/scripts/search.py "<product-type>" --domain product
 python3 $HOME/.evcrate-vscode/skills/ui-ux-pro-max/scripts/search.py "<style-keywords>" --domain style
@@ -27,7 +27,7 @@ python3 $HOME/.evcrate-vscode/skills/ui-ux-pro-max/scripts/search.py "z-index an
 If the user provides a screenshots or videos, use `ai-multimodal` skill to describe as detailed as possible the issue, make sure developers can predict the root causes easily based on the description.
 
 1. Use `evc-ui-ux-designer` subagent to implement the fix step by step.
-2. Use screenshot capture tools along with `ai-multimodal` skill to take screenshots of the implemented fix (at the exact parent container, don't take screenshot of the whole page) and use the appropriate Gemini analysis skills (`ai-multimodal`, `video-analysis`, or `document-extraction`) to analyze those outputs so the result matches the design guideline and addresses all issues.
+2. Use screenshot capture tools along with `ai-multimodal` skill to take screenshots of the implemented fix (at the exact parent container, don't take screenshot of the whole page) and use the appropriate Gemini analysis skills (`ai-multimodal` skill, `video-analysis`, or `document-extraction`) to analyze those outputs so the result matches the design guideline and addresses all issues.
   - If the issues are not addressed, repeat the process until all issues are addressed.
 3. Use `chrome-devtools` skill to analyze the implemented fix and make sure it matches the design guideline.
 4. Use `evc-tester` agent to test the fix and compile the code to make sure it works, then report back to main agent.

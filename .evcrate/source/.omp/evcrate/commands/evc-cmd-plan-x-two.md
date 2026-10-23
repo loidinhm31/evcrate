@@ -4,7 +4,7 @@ description: "Research & create an implementation plan with 2 approaches"
 ---
 
 
-Activate `planning`.
+Activate the `planning` skill.
 
 ## Your mission
 <task>

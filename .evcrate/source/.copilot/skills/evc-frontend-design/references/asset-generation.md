@@ -81,7 +81,7 @@ python scripts/gemini_batch_process.py \
 
 ### Step 4: Evaluate Against Design Standards
 
-Use `evc-ai-multimodal` to analyze the generated asset (see `visual-analysis.md` for complete workflow):
+Use `evc-ai-multimodal` skill to analyze the generated asset (see `visual-analysis.md` for complete workflow):
 
 ```bash
 python scripts/gemini_batch_process.py \

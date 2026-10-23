@@ -121,7 +121,7 @@ Before handoff, verify the plan accounts for:
 * Use `/evc-cmd-code <plan-path>` Slash Command to implement the plan step by step.
 * Pass the plan path and any unresolved questions to `/evc-cmd-code`.
 * If the plan includes frontend work, ensure the `/evc-cmd-code` handoff calls `evc-ui-ux-designer` and follows `./docs/design-guidelines.md`.
-* If the plan needs visual assets, include `evc-ai-multimodal` and `evc-media-processing` requirements in the plan.
+* If the plan needs visual assets, include `evc-ai-multimodal` skill and `evc-media-processing` skill requirements in the plan.
 
 ### 8. Quality Gates
 

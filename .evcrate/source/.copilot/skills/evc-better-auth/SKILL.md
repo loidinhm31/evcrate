@@ -162,13 +162,13 @@ const { data: session } = await authClient.getSession(); // Vanilla JS
 ## Core Architecture
 
 Better Auth uses client-server architecture:
-1. **Server** (`evc-better-auth`): Handles auth logic, database ops, API routes
+1. **Server** (`better-auth`): Handles auth logic, database ops, API routes
 2. **Client** (`better-auth/client`): Provides hooks/methods for frontend
 3. **Plugins**: Extend both server/client functionality
 
 ## Implementation Checklist
 
-- [ ] Install `evc-better-auth` package
+- [ ] Install `better-auth` package
 - [ ] Set environment variables (SECRET, URL)
 - [ ] Create auth server instance with database config
 - [ ] Run schema migration (`npx @better-auth/cli generate`)

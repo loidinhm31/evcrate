@@ -1,6 +1,6 @@
 # Codebase Summary
 
-**Maintained:** 2026-10-20
+**Maintained:** 2026-10-22
 **Source:** Canonical resources and TypeScript control-plane contracts for the 3.0.0 release on `main`, including completed advisor subsystem retirement cutover, VS Code `evc`/`cmd-*` container mapping, and Phase 09 integrated companion qualification; interactive Copilot Chat qualification remains blocked.
 **Package:** Private npm package `evcrate` 3.0.0; Node `>=22.19.0`.
 Single binary: `evcrate` (`dist/cli/evcrate.js`).
@@ -40,11 +40,11 @@ generation does not establish seven-host journal execution.
 
 | Path | Role | Editing rule |
 |---|---|---|
-| `.evcrate/source/.claude/` | Canonical harness resources | Author 138 resources: 17 agents, 69 commands, 13 hooks, 34 skills, 5 workflows. Do not hand-edit target copies. |
+| `.evcrate/source/.claude/` | Canonical harness resources | Author 138 resources: 17 agents, 69 commands, 13 hooks, 35 skills, 4 workflows. Do not hand-edit target copies. |
 | `.evcrate/targets/` | Schema-2 target manifests and overlay root (`.evcrate/targets/vscode/files/` containing generated companion VSIX/descriptor/receipt) | Change target policy; generated overlay companion artifacts update via build scripts, never hand-edited. |
 | `.evcrate/source/{.claude-projection,.agents/skills,.codex,.antigravity,.pi,.omp,.copilot}/` and declared native project documents | Generated target projections | Regenerate; never treat as authoring roots. |
 | `.evcrate/source/.evcrate-vscode/` | Generated VS Code Local plugin bundle | Regenerate from canonical resources and the `vscode` target manifest; do not hand-edit. |
-| `.evcrate/registry.json` | Schema-2 canonical resource records | Regenerate from the canonical 137-resource scan; distinct from target/build manifests. |
+| `.evcrate/registry.json` | Schema-2 canonical resource records | Regenerate from the canonical 138-resource scan; distinct from target/build manifests. |
 | `src/` | TypeScript control plane | Primary package implementation. |
 | `extensions/vscode-model-bindings/` | Standalone VS Code model-bindings companion extension package, runtime provider, renderer, staging storage, and pure contracts | Compiled in isolation from root `src/`; never import root `src/` or vice versa. |
 | `scripts/` | Generation, package, release, benchmark (`benchmark-build-generation.mjs`), companion extension packaging (`build-vscode-companion.mjs`, `verify-vscode-companion.mjs`), and TypeScript incremental build tooling (`build-typescript.mjs`, `typescript-build-cache.mjs`, `typescript-build-receipt.mjs`) | Follow each script's declared authority; generated outputs are not edited by hand. |
@@ -55,7 +55,14 @@ generation does not establish seven-host journal execution.
 
 The persisted target IDs are `claude`, `codex`, `antigravity`, `pi`, `omp`, `copilot`, and `vscode`. Standalone Gemini is retired, not Antigravity's vendor HOME directory. Codex owns `.agents/skills`; Antigravity owns exact `.agents` hook/rule leaves. `vscode` uses a separate local-build adapter route; generated outputs and manifests are build artifacts.
 
-The standalone extension package `ext/snyk-expert/` is a self-contained common `.agents` package distributed with a dedicated installer and test suite, completely distinct from EVCrate's canonical 137-resource registry and seven-target projections.
+The standalone extension package `ext/snyk-expert/` is a self-contained common `.agents` package distributed with a dedicated installer and test suite, completely distinct from EVCrate's canonical 138-resource registry and seven-target projections.
+
+### Canonical test orchestrator skill and validation routing
+
+The canonical `test` skill (`.evcrate/source/.claude/skills/test/`) orchestrates code test execution, browser/UI validation, test creation, quality auditing, and suite/CI optimization using project-native runners and browser tooling:
+- **Canonical skill package (8 files)**: `SKILL.md`, `evals/evals.json` (17 scenarios, 34 expectations), and six references under `references/`: `code-validation.md`, `ui-validation.md`, `create.md`, `audit.md`, `optimize.md`, and `test-principles.md` (authoritative testing policy).
+- **Canonical commands**: `/evc-cmd-test` (routes `run`, `create`, `audit`, `optimize`) and `/evc-cmd-test-x-ui` (scoped browser flow validation).
+- **Target projections**: Projections map to all seven targets, including Copilot skill identity `evc-test` and VS Code Local container-local manual command skill `/evc:cmd-test`.
 
 ## TypeScript module map and exact exported symbols
 

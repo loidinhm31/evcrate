@@ -24,13 +24,17 @@ Analyze the skills catalog and activate the skills that are needed for the task 
 ## Reported Issues:
 <issues>$ARGUMENTS</issues>
 
-## Workflow:
-1. Use `evc-tester` subagent to compile the code and fix all syntax errors if any.
-2. Use `evc-tester` subagent to run the tests and report back to main agent.
-3. If there are issues or failed tests, use `evc-debugger` subagent to find the root cause of the issues, then report back to main agent.
-4. Use `evc-planner` subagent to create an implementation plan based on the reports, then report back to main agent.
-5. Use main agent to implement the plan step by step.
-6. Use `evc-tester` agent to test the fix and make sure it works, then report back to main agent.
-6. Use `evc-code-reviewer` subagent to quickly review the code changes and make sure it meets requirements, then report back to main agent.
-7. If there are issues or failed tests, repeat from step 2.
-8. After finishing, respond back to user with a summary of the changes and explain everything briefly, guide user to get started and suggest the next steps.
+## Workflow
+Read `.copilot/skills/evc-test/references/test-principles.md` from the active installation before testing. This command requests repair of the reported issues; it does not authorize unrelated changes or weaker test gates. Tester invocations remain bounded validation workers, not product implementers.
+
+Each delegated step is blocking: receive its terminal response and verify the requested evidence before starting dependent work. Missing or partial evidence does not satisfy a gate.
+
+1. Delegate project compilation/typecheck diagnosis to `evc-tester` with operation `run`, reported scope, no source/test/CI edits, project gates, and evidence requirements. Have it report syntax/type errors, commands, and results; it must not repair them.
+2. Delegate the relevant project tests to `evc-tester` under the same read-only authority. Preserve compilation blockers and first failures; checks that cannot run remain blocked, not passed.
+3. If compilation or tests reveal issues, delegate root-cause investigation to `evc-debugger`; collect its terminal report before choosing repairs.
+4. Delegate to `evc-planner` to plan scoped repairs using the diagnosis and test reports; collect its terminal plan.
+5. Have the main agent implement that plan within the reported repair scope. Test changes must reflect a justified contract, not merely obtain a passing result; apply the shared principles.
+6. Delegate retesting to `evc-tester` with the repaired scope, required regression gates, and read-only `run` authority; collect fresh evidence without erasing earlier failures.
+7. Delegate to `evc-code-reviewer` and collect the review of the changes and requirements.
+8. For remaining failures, return to diagnosis and the scoped repair pipeline. If prerequisites or authorization block repair, report that limit instead of weakening checks or claiming success.
+9. Summarize actual changes, first failures and retests, per-check outcomes, remaining risks, and relevant next steps.

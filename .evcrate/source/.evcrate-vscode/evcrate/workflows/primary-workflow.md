@@ -16,14 +16,13 @@
 - **[IMPORTANT]** After creating or modifying code file, run compile command/script to check for any compile errors.
 
 #### 2. Testing
-- Delegate to `evc-tester` agent to run tests and analyze the summary report; wait for its terminal result before interpreting the gate.
-  - Write comprehensive unit tests
-  - Ensure high code coverage
-  - Test error scenarios
-  - Validate performance requirements
-- Tests are critical for ensuring code quality and reliability, **DO NOT** ignore failing tests just to pass the build or github actions.
-- **IMPORTANT:** make sure you don't use fake data, mocks, cheats, tricks, temporary solutions, just to pass the build or github actions.
-- **IMPORTANT:** Always fix failing tests following the recommendations, wait for the fix, then delegate to `evc-tester` again and wait for a fresh result; only finish when all tests pass.
+- Before selecting or executing checks, read `.evcrate-vscode/skills/test/references/test-principles.md` from the active installed skill location. This is the shared authority for test quality, failure integrity, safety, thresholds, and evidence; missing required policy blocks testing.
+- Use the `test` skill for operation selection and scoped orchestration. Delegate bounded execution to `evc-tester` with operation, exact scope/arguments, allowed edits, project gates, environment limits, and evidence requirements; the worker reads the common policy and operation procedure directly without redispatching the orchestrator.
+- Match meaningful behavior risks to existing coverage and the lowest reliable layer. Authorized implementation/fix scope includes justified regression-test authoring; standalone validation does not. Add permanent tests only for meaningful gaps within that scope. Use project thresholds; do not invent a coverage percentage.
+- Use legitimate boundary doubles where appropriate; never fabricate success, mock away the behavior being claimed, or accept circular/self-verifying assertions. Apply the common test-design gate rather than blanket-banning mocks.
+- Wait for each delegated terminal report and verify the evidence before interpreting the gate. Preserve per-check failures, retries, skips, blockers, and untested surfaces; focused success is not full-suite success.
+- Validation-only `run`/`ui` requests do not authorize source/test/CI edits or product repair. Report failures and hand off repair through the existing debug/fix workflow only when authorized; audit/optimization findings do not grant repair authority.
+- In authorized implementation/fix work, diagnose failures, implement scoped repairs, then collect fresh tester evidence before claiming the required gates pass. Do not suppress failures or weaken required checks. If blocked, report the unresolved gate rather than claim completion or broaden authority.
 
 #### 3. Code Quality
 - After finishing implementation, delegate to `evc-code-reviewer` agent and wait for its complete review before deciding whether work is acceptable.
@@ -44,4 +43,4 @@
 - When a user reports bugs or issues on the server or a CI/CD pipeline, delegate to `evc-debugger` agent and wait for its root-cause report.
 - Read and verify the complete `evc-debugger` report before implementing the fix.
 - Delegate to `evc-tester` agent and wait for its complete validation report.
-- If the `evc-tester` agent reports failed tests, fix them following the recommendations, wait for the fix, then delegate to `evc-tester` again and wait for a fresh result; only finish when all tests pass.
+- Failed validation is evidence, not repair permission. For an authorized bug fix, diagnose remaining failures, implement scoped repairs, then collect fresh `evc-tester` evidence before claiming success. For validation-only requests, return findings and the repair handoff without changing source, tests, or CI; retain blockers and partial results honestly under the shared testing policy.

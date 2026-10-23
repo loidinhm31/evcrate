@@ -110,9 +110,9 @@ Follow strictly these following steps:
 * Use `general agent (main agent)` to implement the plan step by step, follow the implementation plan in `./plans` directory.
 * Use `evc-ui-ux-designer` subagent to implement the frontend part follow the design guidelines at `./docs/design-guidelines.md` file.
   * Use `evc-ai-multimodal` skill to generate the assets.
-  * Use `evc-ai-multimodal` (`video-analysis`, or `document-extraction`) skills to analyze the generated assets based on their format.
+  * Use `evc-ai-multimodal` skill (`video-analysis`, or `document-extraction`) to analyze the generated assets based on their format.
   * Use `Background Removal Tool` to remove background from the assets if needed.
-  * Use `evc-ai-multimodal` (`image-generation`) skill to edit the assets if needed.
+  * Use `evc-ai-multimodal` skill (`image-generation`) to edit the assets if needed.
   * Use `imagemagick` skill to crop or resize the assets if needed.
 * Run type checking and compile the code command to make sure there are no syntax errors.
 

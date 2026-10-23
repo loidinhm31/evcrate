@@ -36,7 +36,16 @@ export function replaceKnownNames(value: string, skills: SimpleMap): string {
   let rendered = guarded.text;
   for (const [source, target] of Object.entries(skills).sort((a, b) => b[0].length - a[0].length)) {
     const escaped = escapeRegex(source);
-    rendered = rendered.replace(new RegExp(String.raw`(?<![A-Za-z0-9_-])\x60${escaped}\x60`, 'giu'), `\`${target}\``);
+    // Bare code identifiers may also name tasks, commit types, or branch prefixes.
+    // Rename prose only when it explicitly identifies a skill (including lists).
+    rendered = rendered.replace(
+      new RegExp(String.raw`(?<![A-Za-z0-9_-])\x60${escaped}\x60(?=(?:[ \t]*(?:,[ \t]*(?:(?:and|or)[ \t]+)?|(?:and|or)[ \t]+)\x60[^\x60\r\n]+\x60)*[ \t]+skills?(?![\w-]))`, 'giu'),
+      `\`${target}\``,
+    );
+    rendered = rendered.replace(
+      new RegExp(String.raw`(\bskills?[ \t]+(?:named[ \t]+)?)\x60${escaped}\x60`, 'giu'),
+      `$1\`${target}\``,
+    );
     rendered = rendered.replace(new RegExp(String.raw`(skills?/)${escaped}(?=[/\s\x60)]|$)`, 'giu'), `$1${target}`);
   }
   for (const [source, target] of Object.entries(skills)) {

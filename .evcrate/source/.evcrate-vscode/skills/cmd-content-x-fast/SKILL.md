@@ -13,5 +13,5 @@ Write creative & smart copy for this user request:
 ## Workflow
 
 - If the user provides screenshots, use `ai-multimodal` skill to analyze and describe the context.
-- If the user provides videos, use `ai-multimodal` (`video-analysis`) skill to analyze video content.
+- If the user provides videos, use `ai-multimodal` skill (`video-analysis`) to analyze video content.
 - Use `evc-copywriter` agent to write the copy, then report back to main agent.

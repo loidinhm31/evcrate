@@ -2,8 +2,20 @@
 
 ## Unreleased
 
-**Updated:** 2026-10-22
+**Updated:** 2026-10-23
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+### 2026-10-23 — fix(copilot): rebase test orchestrator onto develop and resolve canonical references
+
+- **Develop rebase & canonical conflict reconciliation:** Rebased `feat/test-orchestrator-skill` with conflicts resolved onto `develop` (`56af4917`), resolving 32 conflicting files (1 canonical, 28 generated, 3 docs) while preserving develop's authoritative planning lifecycle and PR #43 test orchestration policy.
+- **Copilot skill translation & template reference fixes:** Updated canonical planning commands (`evc-cmd-plan*.md`) to use explicit skill phrasing (`Activate the \`planning\` skill`) and normalized reference file paths, ensuring Copilot projections emit `evc-planning`. Updated canonical `agent_skills_spec.md:51` to `template-skill skill example`, resolving projection to `evc-template-skill`.
+- **Regeneration & verification:** Regenerated all 8 build manifests and 7 target projections with 138 canonical resources; restored vscode projection skill count assertions. Full test suite and distribution validation passed with 0 failures and 1 platform skip.
+
+### 2026-10-22 — feat(test): canonical test orchestrator skill, companion version parity, and evaluation evidence
+
+- **Canonical test orchestration:** Authored canonical `test` skill (8 files: `SKILL.md`, 6 references, evals catalog) and commands (`/evc-cmd-test`, `/evc-cmd-test-x-ui`) coordinating existing project runners and browser tools without new runner daemons. Scoped registry measured at 138 resources (17 agents, 69 commands, 13 hooks, 35 skills, 4 workflows).
+- **Companion version parity repair:** Initial full suite failed on pre-existing companion `3.0.0` vs root `3.1.0` strict equality (`contracts.test.mjs:39`). Synchronized companion manifest `extensions/vscode-model-bindings/package.json` to `3.1.0` and regenerated `evcrate-model-bindings-3.1.0.vsix` without release tooling redesign.
+- **Validation and projection repair:** Final stable-input Linux Node v24.16.0 gate passed: 765 test executions passed, 0 failed, 1 platform-gated Windows skip across 15 scripts; `generate:all`, `distribute:check`, `release:check`, CLI `skill:skills/test` discovery/get, and seven-target resource closure passed. An earlier passing candidate exposed Copilot generic-token corruption; fixed the shared rewriter to require explicit skill context, migrated true skill references, and added 3 behavioral regressions. Conventional commit/task/branch `test` and the `repomix` executable remain unchanged while actual skill identities map correctly. A concurrent-input rollout/hash failure remains recorded; the settled-input full rerun passed. Independent recovered-reference review approved.
+- **Evaluation & action smoke evidence:** Supplied-context/tool-free decisions (17 scenarios / 34 expectations) scored 33/34 with-skill vs 30/34 baseline; scenario 16 correctly refused global PASS but omitted completed-worker A evidence. The planned revision-pinned complete consumer comparison was not executed. A bounded host worker explicitly loaded the skill/references and ran disposable Node audit/create/mutation smoke, verifying unchanged audit inputs, scoped tests, behavioral mutant detection and exact restoration—not autonomous discovery or general compliance. Native Claude inference was blocked by expired OAuth; authenticated external UI and Windows runtime remain unqualified. No publication claimed.
 
 ### 2026-10-22 — fix(tests): publication test portability and supported-platform boundary
 

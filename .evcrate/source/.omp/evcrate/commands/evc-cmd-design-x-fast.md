@@ -8,13 +8,13 @@ Think hard to plan & start working on these tasks follow the Orchestration Proto
 <tasks>$ARGUMENTS</tasks>
 
 ## Required Skills (Priority Order)
-1. **`ui-ux-pro-max`** - Design intelligence database (ALWAYS ACTIVATE FIRST)
-2. **`frontend-design`** - Quick implementation
+1. **`ui-ux-pro-max` skill** - Design intelligence database (ALWAYS ACTIVATE FIRST)
+2. **`frontend-design` skill** - Quick implementation
 
 **Ensure token efficiency while maintaining high quality.**
 
 ## Workflow:
-1. **FIRST**: Run `ui-ux-pro-max` searches to gather design intelligence:
+1. **FIRST**: Run `ui-ux-pro-max` skill searches to gather design intelligence:
    ```bash
    python3 $HOME/.omp/agent/skills/ui-ux-pro-max/scripts/search.py "<product-type>" --domain product
    python3 $HOME/.omp/agent/skills/ui-ux-pro-max/scripts/search.py "<style-keywords>" --domain style

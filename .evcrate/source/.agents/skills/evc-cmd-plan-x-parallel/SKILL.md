@@ -22,7 +22,7 @@ Delegation is blocking by default. The parent agent must wait for each delegated
 - Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
 - Every delegated prompt must define scope, file ownership, expected report, and validation signal.
 - A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
-Activate `planning`.
+Activate the `planning` skill.
 
 ## Your mission
 <task>

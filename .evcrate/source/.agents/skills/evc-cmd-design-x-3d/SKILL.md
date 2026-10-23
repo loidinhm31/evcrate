@@ -26,14 +26,14 @@ Think hard to plan & start working on these tasks follow the Orchestration Proto
 <tasks>{{args}}</tasks>
 
 ## Required Skills (Priority Order)
-1. **`ui-ux-pro-max`** - Design intelligence database (ALWAYS ACTIVATE FIRST)
-2. **`threejs`** - Three.js/WebGL expertise
-3. **`frontend-design`** - Implementation patterns
+1. **`ui-ux-pro-max` skill** - Design intelligence database (ALWAYS ACTIVATE FIRST)
+2. **`threejs` skill** - Three.js/WebGL expertise
+3. **`frontend-design` skill** - Implementation patterns
 
 **Ensure token efficiency while maintaining high quality.**
 
 ## Workflow:
-0. **FIRST**: Run `ui-ux-pro-max` searches for 3D design context:
+0. **FIRST**: Run `ui-ux-pro-max` skill searches for 3D design context:
    ```bash
    python3 $HOME/.agents/skills/ui-ux-pro-max/scripts/search.py "<product-type>" --domain product
    python3 $HOME/.agents/skills/ui-ux-pro-max/scripts/search.py "immersive 3d" --domain style

@@ -13,7 +13,7 @@ description: "Create detailed plan with parallel-executable phases"
 argument-hint: "[task]"
 ---
 
-Activate `planning`.
+Activate the `planning` skill.
 
 ## Your mission
 <task>

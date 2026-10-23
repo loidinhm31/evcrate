@@ -4,7 +4,7 @@ description: "Create detailed plan with parallel-executable phases"
 ---
 
 
-Activate `planning`.
+Activate the `planning` skill.
 
 ## Your mission
 <task>

@@ -23,14 +23,14 @@ Think hard to plan & start working on these tasks follow the Orchestration Proto
 <tasks>$ARGUMENTS</tasks>
 
 ## Required Skills (Priority Order)
-1. **`evc-ui-ux-pro-max`** - Design intelligence database (ALWAYS ACTIVATE FIRST)
-2. **`evc-threejs`** - Three.js/WebGL expertise
-3. **`evc-frontend-design`** - Implementation patterns
+1. **`evc-ui-ux-pro-max` skill** - Design intelligence database (ALWAYS ACTIVATE FIRST)
+2. **`evc-threejs` skill** - Three.js/WebGL expertise
+3. **`evc-frontend-design` skill** - Implementation patterns
 
 **Ensure token efficiency while maintaining high quality.**
 
 ## Workflow:
-0. **FIRST**: Run `evc-ui-ux-pro-max` searches for 3D design context:
+0. **FIRST**: Run `evc-ui-ux-pro-max` skill searches for 3D design context:
    ```bash
    python3 $HOME/.copilot/skills/evc-ui-ux-pro-max/scripts/search.py "<product-type>" --domain product
    python3 $HOME/.copilot/skills/evc-ui-ux-pro-max/scripts/search.py "immersive 3d" --domain style

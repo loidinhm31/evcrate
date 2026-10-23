@@ -13,7 +13,7 @@ description: "Plan familiar local work; escalate consequential unknowns"
 argument-hint: "[task]"
 ---
 
-Activate `planning`.
+Activate the `planning` skill.
 
 ## Your mission
 <task>
@@ -31,6 +31,6 @@ Read the `evc-cmd-plan` command's **Process Flow (Authoritative)** and **Workflo
 - Propagate material decisions through the owning planner before readiness, re-entering affected evidence/design/review gates.
 
 ## Output
-Use `planning/references/plan-organization.md` and `output-standards.md`: canonical `{plan-dir}/plan.md`, required YAML, overview under 80 lines, linked complete phase files and exact changes/acceptance/verification. No alternate overview filename.
+Use `.antigravity/skills/planning/references/plan-organization.md` and `.antigravity/skills/planning/references/output-standards.md`: canonical `{plan-dir}/plan.md`, required YAML, overview under 80 lines, linked complete phase files and exact changes/acceptance/verification. No alternate overview filename.
 
 Return final absolute path, evidence/review/validation status and unresolved questions. No implementation, automatic journal or Git action.

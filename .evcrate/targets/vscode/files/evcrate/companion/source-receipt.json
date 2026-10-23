@@ -1,11 +1,11 @@
 {
   "schema": "evcrate-vscode-companion-source-receipt-v1",
   "extensionId": "eigencrate.evcrate-model-bindings",
-  "version": "3.0.0",
-  "buildIdentity": "880d7c61bc70fa577dc48c076d80e0d9f0ba063ac80ccc4024123df37fcebb69",
+  "version": "3.1.0",
+  "buildIdentity": "386b7f3aa6aafac87fe49b13e912198b44e4c5f95979e33a10f375b032478ab4",
   "inputs": {
     "extensions/vscode-model-bindings/media/evcrate-icon.svg": "a2f1b4489d24fb6e988627faddc820bcc722e772f5bac3880f0bab51d65779a4",
-    "extensions/vscode-model-bindings/package.json": "dfa5614c1fda0b95860bce31c108795d42a985390d657c41ddbf97cc61ed0438",
+    "extensions/vscode-model-bindings/package.json": "0746b3048bb4dadd26b1649f5ec49c29eec4cbf990c8bc65c2cc0977ca5e9c56",
     "extensions/vscode-model-bindings/src/agent-provider.ts": "0c0bbdffd98a9d624393174ec9122d604f014e47bc53636cb5c22f12a0590e93",
     "extensions/vscode-model-bindings/src/agent-renderer.ts": "904168506e01310cad7a866e82ba43a74cb0368eff0776c8268b47b856a55be3",
     "extensions/vscode-model-bindings/src/binding-contracts.ts": "cc4af00e44624f5711e36b899147de057a8e153410d5360e79107c5112a8a470",

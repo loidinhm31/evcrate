@@ -3,7 +3,7 @@ description: "Research & create an implementation plan with 2 approaches"
 argument-hint: "[task]"
 ---
 
-Activate `planning`.
+Activate the `planning` skill.
 
 ## Your mission
 <task>

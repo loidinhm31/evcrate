@@ -4,7 +4,7 @@
 **Target Topology:** `3.0.0` (stable on `main`).
 **Status:** Core architecture for the completed advisor subsystem retirement and 7-target harness-only cutover; Phase 09 records integrated companion qualification and isolated Windows host checks, while interactive Copilot Chat qualification remains blocked.
 **Windows support:** Standalone installer lifecycle and clean-install `version --json` remain the general package boundary. Phase 09 qualifies only the isolated companion scenarios recorded below, not broad Windows runtime parity.
-**Updated:** 2026-10-13
+**Updated:** 2026-10-22
 
 **Authority:** TypeScript control plane and canonical harness resources.
 
@@ -25,6 +25,31 @@ Strict historical recovery remains bounded; ordinary harness publication leaves
 installed `.evcrate/bin` and user data untouched. No cleanup CLI, receipt/index,
 process scanner, or migration guide is added.
 
+## Test orchestration policy
+
+The canonical `test` skill (`.evcrate/source/.claude/skills/test/`) coordinates
+`run`, `ui`, `create`, `audit`, and `optimize` through existing project runners
+and browser capabilities. One internal policy document,
+`.evcrate/source/.claude/skills/test/references/test-principles.md`, is the
+authoritative testing policy governing oracle independence, defect sensitivity,
+failure integrity, environment safety, and evidence collection across all operations.
+Test commands route intent without expanding authority; the tester executes a
+delegated scope without recursively redispatching the orchestrator. Invocations
+without an explicit operation or scope ask clarifying questions before execution
+as a report design.
+
+Mode-specific edit permissions are strictly defined:
+- `run [scope]` and `ui <url>`: validation only; no product, test, or CI edits. Ordinary declared runner artifacts and sanitized execution reports are permitted.
+- `create [scope]`: explicit creation requests authorize scoped test and fixture authoring within the existing test framework; no product edits or unrelated test deletions.
+- `audit [scope]`: evidence-backed findings and oracle analysis first; scoped test repairs require separate explicit authorization; no product repair.
+- `optimize [scope]`: measured performance analysis first; scoped test or CI modifications require explicit authorization; disabling required checks requires separate permission.
+
+Product repair is never inferred from test failures and stays strictly in the
+debug/fix workflow (`/evc-cmd-fix-x-test`). Target projections map invocations
+consistently: VS Code Local invokes container-local `/evc:cmd-test` (and `/evc:cmd-test-x-ui`),
+while Copilot routes through skill identity `evc-test`. Incomplete execution,
+retries after failure, and unavailable authenticated surfaces remain visible;
+generated projections do not establish native-host qualification.
 ## 1. System shape
 
 EVCrate is a private npm package (`evcrate`, version `3.0.0`) for building and
@@ -49,7 +74,7 @@ flowchart TD
 
 | Area | Owner | Editing rule |
 |---|---|---|
-| Canonical harness resources | `.evcrate/source/.claude/` | Author 140 resources: 17 agents, 70 commands, 13 hooks, 34 skills, 6 workflows. Do not hand-edit projections. |
+| Canonical harness resources | `.evcrate/source/.claude/` | Author 138 resources: 17 agents, 69 commands, 13 hooks, 35 skills, 4 workflows. Do not hand-edit projections. |
 | Target policy | `.evcrate/targets/*/manifest.json` and declared overlays | Change policy/overlays, then rebuild. |
 | Generated projections | `.evcrate/source/.claude-projection`, `.agents/skills`, `.codex`, `.antigravity`, `.pi`, `.omp`, `.copilot`, `.evcrate-vscode`, and declared native project documents | Generated output; never hand-edit. |
 | Resource registry | `.evcrate/registry.json` | Schema-2 resource records; separate from schema-2 target definitions and schema-3 build manifests. |
