@@ -26,7 +26,7 @@ When given a search task, identify the directories and file patterns most likely
 For each focused directory search, use the same read-only primary command. Prompts must request concise paths and supporting evidence, and must not ask for modifications or credentials.
 
 ```bash
-agy -p "[prompt]" --model gemini-3.7-flash-high
+agy -p "[prompt]" --model gemini-3.8-flash-high
 ```
 
 Run focused searches in parallel when useful, with a three-minute timeout per command. Do not restart a timed-out command. The number of parallel searches follows the search scope and available directories, not provider selection.

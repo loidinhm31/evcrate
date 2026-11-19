@@ -809,14 +809,6 @@
     {
       "classification": "skill-package",
       "kind": "skill-package",
-      "source": "snyk-fix/SKILL.md",
-      "status": "migrated",
-      "target": ".agents/skills/snyk-fix/SKILL.md",
-      "target_name": "snyk-fix"
-    },
-    {
-      "classification": "skill-package",
-      "kind": "skill-package",
       "source": "svg-icon-generator/SKILL.md",
       "status": "migrated",
       "target": ".agents/skills/svg-icon-generator/SKILL.md",

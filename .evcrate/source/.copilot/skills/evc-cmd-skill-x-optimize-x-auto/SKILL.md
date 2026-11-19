@@ -20,7 +20,7 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 - `@evcrate/workflows/primary-workflow.md`
 
 Think harder.
-Use `skill-creator` and `evc-claude-code` skills.
+Use `skill-creator` and `claude-code` skills.
 Use `evc-docs-seeker` skills to search for documentation if needed.
 
 ## Arguments

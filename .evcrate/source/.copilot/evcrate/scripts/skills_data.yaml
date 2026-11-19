@@ -201,13 +201,6 @@
   category: utilities
   has_scripts: true
   has_references: true
-- source: snyk-fix/SKILL.md
-  name: evc-snyk-fix
-  path: evc-snyk-fix/SKILL.md
-  description: Analyze Snyk HTML, JSON or SARIF findings losslessly, trace dependency owners, and remediate authorized Maven/Spring owner proposals with compatibility review, exact approval gates and graph/runtime/same-scope rescan evidence. Use for scoped Snyk dependency remediation; unsupported ecosystems and missing prerequisites stop explicitly.
-  category: other
-  has_scripts: false
-  has_references: true
 - source: svg-icon-generator/SKILL.md
   name: evc-svg-icon-generator
   path: evc-svg-icon-generator/SKILL.md

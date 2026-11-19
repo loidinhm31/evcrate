@@ -20,7 +20,7 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 - `@evcrate/workflows/primary-workflow.md`
 
 Think harder.
-First: Activate `skill-creator` and `evc-claude-code` skills.
+First: Activate `skill-creator` and `claude-code` skills.
 Use `evc-docs-seeker` skills to search for documentation if needed.
 Employ `evc-sequential-thinking` or `evc-problem-solving` skills for complex problem-solving that requires structured analysis
 Finally, when creating a plan, activate `evc-planning` skill.

@@ -2,7 +2,7 @@
   "schema": "evcrate-vscode-companion-source-receipt-v1",
   "extensionId": "eigencrate.evcrate-model-bindings",
   "version": "3.1.0",
-  "buildIdentity": "386b7f3aa6aafac87fe49b13e912198b44e4c5f95979e33a10f375b032478ab4",
+  "buildIdentity": "f7d2e287383731b5e7369163f95e9cc3d1aba2a02a9e994e2933353babee34d7",
   "inputs": {
     "extensions/vscode-model-bindings/media/evcrate-icon.svg": "a2f1b4489d24fb6e988627faddc820bcc722e772f5bac3880f0bab51d65779a4",
     "extensions/vscode-model-bindings/package.json": "0746b3048bb4dadd26b1649f5ec49c29eec4cbf990c8bc65c2cc0977ca5e9c56",
@@ -45,7 +45,7 @@
     "src/adapters/vscode/companion-package-contracts.ts": "29a536278547a27d9326cfa29e1ac0325acdbdcb69c3b8982f04a8100de3e8f3"
   },
   "toolIdentities": {
-    "node": "24",
+    "node": "26",
     "typescript": "5.9.3"
   }
 }

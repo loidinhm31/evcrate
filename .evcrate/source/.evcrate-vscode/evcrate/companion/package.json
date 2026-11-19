@@ -2,9 +2,9 @@
   "schema": "evcrate-vscode-companion-descriptor-v1",
   "extensionId": "eigencrate.evcrate-model-bindings",
   "version": "3.1.0",
-  "buildIdentity": "386b7f3aa6aafac87fe49b13e912198b44e4c5f95979e33a10f375b032478ab4",
+  "buildIdentity": "f7d2e287383731b5e7369163f95e9cc3d1aba2a02a9e994e2933353babee34d7",
   "vsixRelativePath": "evcrate/companion/evcrate-model-bindings-3.1.0.vsix",
-  "vsixSha256": "a5e460d81da8c9070b9d09d204d898c7ff5b4231a564bf58ba4e8f1ca8879188",
+  "vsixSha256": "ff46dcf93127e9c209075a4c7ba0f4631fc5a3207645d9444bd24f0e303fcda3",
   "supportedHost": {
     "vscodeVersion": "1.140.0",
     "vscodeCommit": "07f806f999227108933c2e30515b26eecc1fda74",

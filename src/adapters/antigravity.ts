@@ -26,6 +26,29 @@ const FILTERED_PARTS: Record<string, true> = Object.freeze({
 const RESOURCE_SUFFIXES = ['output-styles', 'workflows', 'scripts', 'hooks', 'skills', '.evcrate.json', '.mcp.json', '.env'];
 const HOOK_FILES = ['scout-block.cjs', 'privacy-block.cjs', 'pretool-scout-block.cjs', 'pretool-privacy-block.cjs'];
 const CONTEXT_HOOKS = ['session-init.cjs', 'dev-rules-reminder.cjs'];
+const AGENT_MODEL_MAP: Readonly<Record<string, string>> = Object.freeze({
+  opus: 'gemini-4-argon-high',
+  sonnet: 'gemini-4-hydrogen-high',
+  haiku: 'gemini-3.8-flash-high',
+  inherit: 'inherit'
+});
+const AGENT_TOOL_MAP: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  read: ['read_file', 'view_file'],
+  edit: ['edit_file', 'replace_file_content'],
+  multiedit: ['edit_file', 'multi_replace_file_content'],
+  write: ['write_file', 'write_to_file'],
+  bash: ['run_command'],
+  grep: ['grep_search'],
+  glob: ['find_by_name'],
+  ls: ['list_dir'],
+  websearch: ['search_web'],
+  webfetch: ['search_web'],
+  task: ['invoke_subagent'],
+  askuserquestion: ['ask_question'],
+  bashoutput: ['manage_task'],
+  killbash: ['manage_task'],
+  killshell: ['manage_task']
+});
 const URI = /(?<![A-Za-z0-9./])(?:[A-Za-z][A-Za-z0-9+.-]*:|\/\/)[^\s<>"']+/giu;
 
 function invalid(): never { throw new ControlPlaneError('VALIDATION_INVALID'); }
@@ -509,6 +532,67 @@ function assertManifest(context: ProjectionBuildContext): void {
   if (context.manifest.id !== 'antigravity' || context.manifest.outputRoots.length !== 1
     || context.manifest.outputRoots[0] !== '.antigravity' || context.manifest.sharedJson !== null) invalid();
 }
+function mapAgentModel(rawModel: unknown): string | undefined {
+  if (rawModel === undefined || rawModel === null) return undefined;
+  if (typeof rawModel !== 'string') invalid();
+  const normalized = rawModel.trim().toLowerCase();
+  if (!normalized) return undefined;
+  const mapped = AGENT_MODEL_MAP[normalized];
+  if (!mapped) invalid();
+  return mapped;
+}
+function mapAgentTools(rawTools: unknown): string[] | undefined {
+  if (rawTools === undefined || rawTools === null) return undefined;
+  let items: string[];
+  if (Array.isArray(rawTools)) {
+    items = rawTools.map((item) => {
+      if (typeof item !== 'string') invalid();
+      return item.trim();
+    }).filter(Boolean);
+  } else if (typeof rawTools === 'string') {
+    items = rawTools.split(/[,\n]/u).map((item) => item.trim().replace(/^-\s*/u, '').trim()).filter(Boolean);
+  } else {
+    return invalid();
+  }
+  const mapped: string[] = [];
+  for (const item of items) {
+    const targets = AGENT_TOOL_MAP[item.toLowerCase()];
+    if (!targets) continue;
+    for (const target of targets) {
+      if (!mapped.includes(target)) mapped.push(target);
+    }
+  }
+  return mapped;
+}
+function projectAgents(context: ProjectionBuildContext): Array<{ source: string; target: string; name: string }> {
+  const projected: Array<{ source: string; target: string; name: string }> = [];
+  const files = sourceFiles(context, 'agents')
+    .filter((file) => file.path.endsWith('.md') && !file.path.slice('agents/'.length).includes('/'))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  for (const file of files) {
+    const stem = file.path.slice('agents/'.length, -3);
+    const { data, body } = parseMarkdownFrontmatter(decode(file.bytes));
+    const name = assertAgentName(typeof data.name === 'string' ? data.name : stem, stem);
+    if (typeof data.description !== 'string' || !data.description.trim()) invalid();
+    const agentDescription = renderHarness(data.description.trim());
+    const model = mapAgentModel(data.model);
+    const tools = mapAgentTools(data.tools);
+    const lines = ['---', `name: ${name}`, `description: ${JSON.stringify(agentDescription)}`];
+    if (model !== undefined) lines.push(`model: ${model}`);
+    if (tools !== undefined) {
+      if (tools.length === 0) lines.push('tools: []');
+      else {
+        lines.push('tools:');
+        for (const tool of tools) lines.push(`  - ${tool}`);
+      }
+    }
+    lines.push('---', '', body);
+    const target = `agents/${stem}.md`;
+    writeProjectionFile(context, `.antigravity/${target}`, textBytes(lines.join('\n')));
+    projected.push({ source: `${stem}.md`, target, name });
+  }
+  return projected;
+}
 function build(context: ProjectionBuildContext): void {
   assertManifest(context);
   assertResourceNames(context);
@@ -516,6 +600,7 @@ function build(context: ProjectionBuildContext): void {
   writeProjectionFile(context, '.antigravity/AGENTS.md', textBytes(graphText(context, 'AGENTS.md')));
   for (const file of context.resources.files) if (shouldCopy(file.path)) writeProjectionFile(context, `.antigravity/${file.path}`, file.bytes, file.executable ?? false);
   const hookBehaviors = extractHooks(context);
+  const projectedAgents = projectAgents(context);
   for (const file of sourceFiles(context, 'commands')) {
     if (!file.path.endsWith('.md')) continue;
     const identity = commandNameFromSourcePath(file.path);
@@ -543,6 +628,9 @@ ${body}`;
   wrapHooks(context);
   const behaviors: Record<string, unknown>[] = [...hookBehaviors];
   behaviors.push({ kind: 'project-doc', source: 'AGENTS.md', classification: 'instruction-context', status: 'migrated', target: '.agents/rules/evcrate-antigravity.md', reason: 'Native always_on include; HOME standalone AGENTS.md. PreInvocation verifies, never reinjects instructions.' });
+  for (const agent of projectedAgents) {
+    behaviors.push({ kind: 'agent-actor', source: agent.source, classification: 'agent-actor', status: 'migrated', target: agent.target, target_name: agent.name });
+  }
   for (const file of sourceFiles(context, 'commands')) {
     if (!file.path.endsWith('.md')) continue;
     const identity = commandNameFromSourcePath(file.path);
