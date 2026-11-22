@@ -16,7 +16,7 @@ import type { ProjectionAdapter, ProjectionBuildContext, ProjectionValidation } 
 import { assertAgentName, assertUniqueNames, commandNameFromSourcePath } from './resource-naming.js';
 import { parseMarkdownFrontmatter } from './markdown-frontmatter.js';
 
-const PRETOOL_MATCHER = 'run_command|grep_search|find_by_name|list_dir|view_file|replace_file_content|multi_replace_file_content|write_to_file';
+const PRETOOL_MATCHER = 'run_command|read_file|edit_file|write_file|grep_search|find_by_name|list_dir|view_file|replace_file_content|multi_replace_file_content|write_to_file';
 const FILTERED_PARTS: Record<string, true> = Object.freeze({
   __tests__: true,
   tests: true,
@@ -27,20 +27,20 @@ const RESOURCE_SUFFIXES = ['output-styles', 'workflows', 'scripts', 'hooks', 'sk
 const HOOK_FILES = ['scout-block.cjs', 'privacy-block.cjs', 'pretool-scout-block.cjs', 'pretool-privacy-block.cjs'];
 const CONTEXT_HOOKS = ['session-init.cjs', 'dev-rules-reminder.cjs'];
 const AGENT_MODEL_MAP: Readonly<Record<string, string>> = Object.freeze({
-  opus: 'gemini-4-argon-high',
-  sonnet: 'gemini-4-hydrogen-high',
-  haiku: 'gemini-3.8-flash-high',
+  opus: 'pro',
+  sonnet: 'pro',
+  haiku: 'flash',
   inherit: 'inherit'
 });
 const AGENT_TOOL_MAP: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  read: ['read_file', 'view_file'],
-  edit: ['edit_file', 'replace_file_content'],
-  multiedit: ['edit_file', 'multi_replace_file_content'],
-  write: ['write_file', 'write_to_file'],
-  bash: ['run_command'],
-  grep: ['grep_search'],
-  glob: ['find_by_name'],
-  ls: ['list_dir'],
+  read: ['read_file'],
+  edit: ['edit_file'],
+  multiedit: ['edit_file'],
+  write: ['write_file'],
+  bash: ['run_command', 'manage_task'],
+  grep: ['read_file'],
+  glob: ['read_file'],
+  ls: ['read_file'],
   websearch: ['search_web'],
   webfetch: ['search_web'],
   task: ['invoke_subagent'],
@@ -48,6 +48,26 @@ const AGENT_TOOL_MAP: Readonly<Record<string, readonly string[]>> = Object.freez
   bashoutput: ['manage_task'],
   killbash: ['manage_task'],
   killshell: ['manage_task']
+});
+const FALLBACK_DEFAULT_AGENT_TOOLS: readonly string[] = Object.freeze([
+  'read_file', 'edit_file', 'write_file', 'run_command', 'manage_task', 'search_web'
+]);
+// AGY omits tools to a small read-only set; each defaulted canonical role receives
+// the least-privilege native capabilities needed for its documented command modes.
+const DEFAULT_ROLE_TOOLS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  'evc-brainstormer': ['read_file', 'write_file', 'run_command', 'manage_task', 'search_web'],
+  'evc-code-reviewer': ['read_file', 'edit_file', 'write_file', 'run_command', 'manage_task'],
+  'evc-copywriter': ['read_file', 'edit_file', 'write_file', 'search_web'],
+  'evc-database-admin': ['read_file', 'write_file', 'run_command', 'manage_task'],
+  'evc-debugger': ['read_file', 'write_file', 'run_command', 'manage_task'],
+  'evc-docs-manager': ['read_file', 'edit_file', 'write_file', 'run_command', 'manage_task'],
+  'evc-fullstack-developer': ['read_file', 'edit_file', 'write_file', 'run_command', 'manage_task'],
+  'evc-journal-writer': ['read_file', 'write_file'],
+  'evc-mcp-manager': ['read_file', 'run_command', 'manage_task'],
+  'evc-planner': ['read_file', 'edit_file', 'write_file', 'run_command', 'manage_task', 'search_web'],
+  'evc-researcher': ['read_file', 'write_file', 'run_command', 'manage_task', 'search_web'],
+  'evc-tester': ['read_file', 'run_command', 'manage_task'],
+  'evc-ui-ux-designer': ['read_file', 'edit_file', 'write_file', 'run_command', 'manage_task', 'search_web']
 });
 const URI = /(?<![A-Za-z0-9./])(?:[A-Za-z][A-Za-z0-9+.-]*:|\/\/)[^\s<>"']+/giu;
 
@@ -227,7 +247,8 @@ try {
   {
     const args = data.toolCall.args;
     const toolNames = {
-      run_command: 'Bash', grep_search: 'Grep', find_by_name: 'Glob', list_dir: 'Glob',
+      run_command: 'Bash', read_file: 'Read', edit_file: 'Edit', write_file: 'Write',
+      grep_search: 'Grep', find_by_name: 'Glob', list_dir: 'Glob',
       view_file: 'Read', replace_file_content: 'Edit', multi_replace_file_content: 'Edit', write_to_file: 'Write',
     };
     const toolName = toolNames[data.toolCall.name];
@@ -245,7 +266,7 @@ try {
         const newObj = {};
         for (const key of Object.keys(obj)) {
           let mappedKey = key;
-          if (key === 'AbsolutePath' || key === 'TargetFile') mappedKey = 'file_path';
+          if (key === 'Path' || key === 'AbsolutePath' || key === 'TargetFile') mappedKey = 'file_path';
           else if (key === 'SearchPath' || key === 'SearchDirectory' || key === 'DirectoryPath') mappedKey = 'path';
           else if (key === 'CommandLine') mappedKey = 'command';
           else if (key === 'Pattern') mappedKey = 'pattern';
@@ -541,8 +562,10 @@ function mapAgentModel(rawModel: unknown): string | undefined {
   if (!mapped) invalid();
   return mapped;
 }
-function mapAgentTools(rawTools: unknown): string[] | undefined {
-  if (rawTools === undefined || rawTools === null) return undefined;
+function mapAgentTools(rawTools: unknown, agentName: string): string[] {
+  if (rawTools === undefined || rawTools === null) {
+    return [...(DEFAULT_ROLE_TOOLS[agentName] ?? FALLBACK_DEFAULT_AGENT_TOOLS)];
+  }
   let items: string[];
   if (Array.isArray(rawTools)) {
     items = rawTools.map((item) => {
@@ -576,15 +599,13 @@ function projectAgents(context: ProjectionBuildContext): Array<{ source: string;
     if (typeof data.description !== 'string' || !data.description.trim()) invalid();
     const agentDescription = renderHarness(data.description.trim());
     const model = mapAgentModel(data.model);
-    const tools = mapAgentTools(data.tools);
+    const tools = mapAgentTools(data.tools, name);
     const lines = ['---', `name: ${name}`, `description: ${JSON.stringify(agentDescription)}`];
     if (model !== undefined) lines.push(`model: ${model}`);
-    if (tools !== undefined) {
-      if (tools.length === 0) lines.push('tools: []');
-      else {
-        lines.push('tools:');
-        for (const tool of tools) lines.push(`  - ${tool}`);
-      }
+    if (tools.length === 0) lines.push('tools: []');
+    else {
+      lines.push('tools:');
+      for (const tool of tools) lines.push(`  - ${tool}`);
     }
     lines.push('---', '', body);
     const target = `agents/${stem}.md`;
@@ -597,7 +618,16 @@ function build(context: ProjectionBuildContext): void {
   assertManifest(context);
   assertResourceNames(context);
   ensureProjectionDirectory(context, '.antigravity');
-  writeProjectionFile(context, '.antigravity/AGENTS.md', textBytes(graphText(context, 'AGENTS.md')));
+  const instructions = [
+    graphText(context, 'AGENTS.md').trimEnd(),
+    '',
+    '## Antigravity Subagent Model Selection',
+    '',
+    'When invoking a named subagent with `invoke_subagent`, omit `Subagents[].Model` unless the user explicitly requests an override. The selected agent’s `model:` frontmatter supplies its default tier; do not pass `Model: "inherit"` just because the tool schema describes inheritance as the default.',
+    'If you need to report the configured tier, check the selected agent’s definition. A tier is not a guarantee of the exact runtime model.',
+    '',
+  ].join('\n');
+  writeProjectionFile(context, '.antigravity/AGENTS.md', textBytes(instructions));
   for (const file of context.resources.files) if (shouldCopy(file.path)) writeProjectionFile(context, `.antigravity/${file.path}`, file.bytes, file.executable ?? false);
   const hookBehaviors = extractHooks(context);
   const projectedAgents = projectAgents(context);

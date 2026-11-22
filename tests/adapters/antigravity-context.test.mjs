@@ -310,6 +310,19 @@ for (const scope of ['project', 'home']) {
     const group = fixture.hooks['evcrate-policy'].PreToolUse[0];
     const matcher = new RegExp(`^(?:${group.matcher})$`, 'u');
     for (const [name, args, decision] of [
+      ['read_file', { Path: join(fixture.workspace, 'src/index.ts') }, 'allow'],
+      ['read_file', { Path: join(fixture.workspace, '.env') }, 'deny'],
+      ['read_file', { Path: 'APPROVED:.env' }, 'allow'],
+      ['read_file', { Path: join(fixture.workspace, '.env.example') }, 'allow'],
+      ['read_file', { Path: join(fixture.workspace, 'node_modules/pkg/index.js') }, 'deny'],
+      ['write_file', { Path: join(fixture.workspace, 'src/safe.ts'), Content: 'export const ok = true;\n' }, 'allow'],
+      ['write_file', { Path: join(fixture.workspace, '.env'), Content: 'MARKER=1\n' }, 'deny'],
+      ['edit_file', { Path: join(fixture.workspace, 'src/safe.ts'), Target: 'ok = true', Replacement: 'ok = false' }, 'allow'],
+      ['edit_file', { Path: join(fixture.workspace, '.env'), Target: 'MARKER=1', Replacement: 'MARKER=2' }, 'deny'],
+      ['edit_file', { Path: join(fixture.workspace, 'dist/bundle.js'), Target: 'a', Replacement: 'b' }, 'deny'],
+      ['run_command', { CommandLine: 'npm run build', WaitMsBeforeAsync: 5000, toolSummary: 'Run build' }, 'allow'],
+      ['run_command', { CommandLine: 'ls node_modules', WaitMsBeforeAsync: 5000, toolSummary: 'List deps' }, 'deny'],
+      ['run_command', { CommandLine: 'cat .env', WaitMsBeforeAsync: 5000, toolSummary: 'Read env' }, 'allow'],
       ['view_file', { AbsolutePath: join(fixture.workspace, 'src/index.ts') }, 'allow'],
       ['view_file', { AbsolutePath: join(fixture.workspace, '.env') }, 'deny'],
       ['write_to_file', { TargetFile: join(fixture.workspace, '.env') }, 'deny'],
@@ -323,7 +336,12 @@ for (const scope of ['project', 'home']) {
     ]) {
       assert.ok(matcher.test(name), name);
       const decisions = group.hooks.map(({ command }) => {
-        const result = run(fixture, { toolCall: { name, args } }, command);
+        const result = run(fixture, {
+          hookEventName: 'PreToolUse',
+          modelName: 'auto',
+          cwd: fixture.workspace,
+          toolCall: { name, args },
+        }, command);
         assert.equal(result.status, 0, result.stderr);
         const output = JSON.parse(result.stdout);
         assert.equal(output.hookSpecificOutput, undefined);

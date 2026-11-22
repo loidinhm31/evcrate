@@ -150,7 +150,7 @@ test('brainstormer model projects through each target contract', () => {
 
   const antigravity = materialize('antigravity').stage.path;
   assert.throws(() => lstatSync(join(antigravity, '.antigravity/agents/brainstormer.md')), { code: 'ENOENT' });
-  assert.match(readFileSync(join(antigravity, '.antigravity/agents/evc-brainstormer.md'), 'utf8'), /^model: gemini-4-argon-high$/mu);
+  assert.match(readFileSync(join(antigravity, '.antigravity/agents/evc-brainstormer.md'), 'utf8'), /^model: pro$/mu);
 });
 
 test('Copilot relative skill handoffs resolve across package and reference nesting', () => {
@@ -222,7 +222,8 @@ test('Codex and Antigravity project flat evc command and agent identities', () =
   for (const name of agentNames) {
     const projectedAgent = readFileSync(join(antigravity, `.antigravity/agents/${name}.md`), 'utf8');
     assert.match(projectedAgent, new RegExp(`^name: ${name}$`, 'mu'));
-    assert.match(projectedAgent, /^model: (?:gemini-4-argon-high|gemini-4-hydrogen-high|gemini-3\.8-flash-high|inherit)$/mu);
+    assert.match(projectedAgent.split('---')[1], /^model: (?:pro|flash|inherit)$/mu);
+    assert.match(projectedAgent.split('---')[1], /^tools:\n(?:  - [a-z_]+\n)+/mu);
   }
 
   const codexScout = readFileSync(join(codex, '.codex/agents/evc-scout-external.toml'), 'utf8');

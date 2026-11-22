@@ -131,6 +131,31 @@ instruction body. Resume/compact/clear, SubagentStart, SessionEnd, and canonical
 PostToolUse context semantics have no qualified native equivalent. HOME command
 relocation is structured; `~/.gemini` itself is never owned or deleted.
 
+The Antigravity instruction projection tells callers to omit
+`invoke_subagent`'s `Subagents[].Model` for named agents unless the user
+explicitly requests an override. This leaves the configured tier in control;
+passing `Model: "inherit"` requests a per-call override.
+
+Antigravity agent actors (`agents/evc-*.md`) map canonical Claude `model:`
+tiers via `AGENT_MODEL_MAP` (`opus`/`sonnet` -> `pro`, `haiku` -> `flash`,
+`inherit` -> `inherit`); omitted source `model:` stays omitted and unknown
+tiers fail validation. Tool allowlists map canonical Claude grants to single documented AGY
+CLI capabilities (`read_file`, `edit_file`, `write_file`, `run_command`,
+`manage_task`, `search_web`, `invoke_subagent`, `ask_question`) without mixing
+legacy IDE aliases (`view_file`, `grep_search`, `find_by_name`, `list_dir`,
+`replace_file_content`, `multi_replace_file_content`, `write_to_file`). Because
+omitted `tools:` defaults to a small read-only set in AGY, each omitted-tool
+canonical role receives a least-privilege explicit allowlist matching its
+documented obligations (e.g., `evc-tester` receives `read_file`, `run_command`,
+and `manage_task` without `edit_file`/`write_file`; `evc-docs-manager` receives
+`read_file`, `edit_file`, `write_file`, `run_command`, and `manage_task`;
+`evc-journal-writer` receives `read_file` and `write_file` only; `evc-copywriter`
+omits `run_command`/`manage_task`; `evc-mcp-manager` omits
+`edit_file`/`write_file`). Tool allowlists govern tool exposure only and are
+not filesystem path fences. `evcrate-policy` `PreToolUse` matching and wrapper
+argument translation cover both AGY CLI native file tools (`read_file`,
+`edit_file`, `write_file` with `Path`) and legacy IDE tool names.
+
 Mixed installs need user-controlled loader profiles. Claude's `claude-md`
 project-instructions profile keeps rules while skipping Codex root AGENTS;
 project `pluginConfigs` cannot set it. OMP can disable foreign context providers;

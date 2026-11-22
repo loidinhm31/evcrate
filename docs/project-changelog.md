@@ -2,8 +2,16 @@
 
 ## Unreleased
 
-**Updated:** 2026-10-23
+**Updated:** 2026-11-22
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-11-22 — fix(antigravity): map agent model tiers, deduplicate native tools, bound default roles, and normalize native file hooks
+
+- **Model tier mapping (`src/adapters/antigravity.ts`):** Mapped canonical Claude agent `model` tiers through `AGENT_MODEL_MAP` (`opus` and `sonnet` -> `model: pro`, `haiku` -> `model: flash`, `inherit` -> `model: inherit`), keeping omitted source `model` omitted and rejecting unsupported model tiers.
+- **Antigravity delegation guidance:** Both project and HOME `AGENTS.md` instruct callers to omit `invoke_subagent`'s `Subagents[].Model` for named agents unless the user requests an override, preserving the agent's configured tier.
+- **Single native tool capability mapping & least-privilege role defaults (`src/adapters/antigravity.ts`):** Removed mixed IDE aliases (`view_file`, `grep_search`, `find_by_name`, `list_dir`, `replace_file_content`, `multi_replace_file_content`, `write_to_file`) from `AGENT_TOOL_MAP`, projecting single documented native CLI capabilities (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, `invoke_subagent`, `ask_question`) for all explicit-tool agents (`evc-git-manager`, `evc-project-manager`, `evc-scout`, `evc-scout-external`). Added audited `DEFAULT_ROLE_TOOLS` for the 13 omitted-tool roles (granting `evc-tester` `read_file`/`run_command`/`manage_task` without file mutation, `evc-docs-manager` edit/write/validation, and bounded least-privilege grants across the remaining roles; tool allowlists remain capability filters, not filesystem path fences).
+- **Native `PreToolUse` hook compatibility (`src/adapters/antigravity.ts`):** Added `read_file`, `edit_file`, `write_file` and `Path` → `file_path` normalization to `PRETOOL_MATCHER` and the hook bridge wrapper alongside existing legacy IDE tool names and `run_command`, preserving `scout-block.cjs` and `privacy-block.cjs` routing.
+- **Tests, projections, and remaining qualification gaps:** Updated `tests/adapters/antigravity-agents.test.mjs`, `tests/adapters/contracts.test.mjs`, and `tests/adapters/antigravity-context.test.mjs`; regenerated `.evcrate/source/.antigravity/` and manifests. Live AGY 1.5.14 delegation in disposable HOME remains blocked on interactive OAuth, and project-local `.agents/agents/` discovery is unsupported in AGY 1.5.14 (`~/.gemini/config/agents/` discovers published HOME agents).
 ### 2026-10-23 — fix(copilot): rebase test orchestrator onto develop and resolve canonical references
 
 - **Develop rebase & canonical conflict reconciliation:** Rebased `feat/test-orchestrator-skill` with conflicts resolved onto `develop` (`56af4917`), resolving 32 conflicting files (1 canonical, 28 generated, 3 docs) while preserving develop's authoritative planning lifecycle and PR #43 test orchestration policy.

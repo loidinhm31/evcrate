@@ -52,3 +52,8 @@ We keep all important docs in `./docs` folder and keep updating them, structure 
 ```
 
 **IMPORTANT:** *MUST READ* and *MUST COMPLY* all *INSTRUCTIONS* in the active `.antigravity/AGENTS.md` if present; otherwise read `~/.gemini/config/AGENTS.md` (the published install) (or published `~/.gemini/config/AGENTS.md` for HOME-only installs), especially *WORKFLOWS* section is *CRITICALLY IMPORTANT*, this rule is *MANDATORY. NON-NEGOTIABLE. NO EXCEPTIONS. MUST REMEMBER AT ALL TIMES!!!*
+
+## Antigravity Subagent Model Selection
+
+When invoking a named subagent with `invoke_subagent`, omit `Subagents[].Model` unless the user explicitly requests an override. The selected agent’s `model:` frontmatter supplies its default tier; do not pass `Model: "inherit"` just because the tool schema describes inheritance as the default.
+If you need to report the configured tier, check the selected agent’s definition. A tier is not a guarantee of the exact runtime model.

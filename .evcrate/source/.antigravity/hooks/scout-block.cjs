@@ -65,7 +65,8 @@ try {
   {
     const args = data.toolCall.args;
     const toolNames = {
-      run_command: 'Bash', grep_search: 'Grep', find_by_name: 'Glob', list_dir: 'Glob',
+      run_command: 'Bash', read_file: 'Read', edit_file: 'Edit', write_file: 'Write',
+      grep_search: 'Grep', find_by_name: 'Glob', list_dir: 'Glob',
       view_file: 'Read', replace_file_content: 'Edit', multi_replace_file_content: 'Edit', write_to_file: 'Write',
     };
     const toolName = toolNames[data.toolCall.name];
@@ -83,7 +84,7 @@ try {
         const newObj = {};
         for (const key of Object.keys(obj)) {
           let mappedKey = key;
-          if (key === 'AbsolutePath' || key === 'TargetFile') mappedKey = 'file_path';
+          if (key === 'Path' || key === 'AbsolutePath' || key === 'TargetFile') mappedKey = 'file_path';
           else if (key === 'SearchPath' || key === 'SearchDirectory' || key === 'DirectoryPath') mappedKey = 'path';
           else if (key === 'CommandLine') mappedKey = 'command';
           else if (key === 'Pattern') mappedKey = 'pattern';

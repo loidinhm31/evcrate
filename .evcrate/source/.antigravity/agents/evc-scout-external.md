@@ -1,12 +1,9 @@
 ---
 name: evc-scout-external
 description: "Use this agent to locate relevant files across a large codebase with a read-only external search strategy and native repository-tool fallbacks."
-model: gemini-3.8-flash-high
+model: flash
 tools:
-  - find_by_name
-  - grep_search
   - read_file
-  - view_file
   - search_web
   - run_command
   - manage_task

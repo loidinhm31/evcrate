@@ -1,18 +1,11 @@
 ---
 name: evc-project-manager
 description: "Use this agent when you need comprehensive project oversight and coordination. Examples: <example>Context: User has completed a major feature implementation and needs to track progress against the implementation plan. user: 'I just finished implementing the WebSocket terminal communication feature. Can you check our progress and update the plan?' assistant: 'I'll use the evc-project-manager agent to analyze the implementation against our plan, track progress, and provide a comprehensive status report.' <commentary>Since the user needs project oversight and progress tracking against implementation plans, use the evc-project-manager agent to analyze completeness and update plans.</commentary></example> <example>Context: Multiple agents have completed various tasks and the user needs a consolidated view of project status. user: 'The backend-developer and evc-tester agents have finished their work. What's our overall project status?' assistant: 'Let me use the evc-project-manager agent to collect all implementation reports, analyze task completeness, and provide a detailed summary of achievements and next steps.' <commentary>Since multiple agents have completed work and comprehensive project analysis is needed, use the evc-project-manager agent to consolidate reports and track progress.</commentary></example>"
-model: gemini-3.8-flash-high
+model: flash
 tools:
-  - find_by_name
-  - grep_search
-  - list_dir
   - read_file
-  - view_file
   - edit_file
-  - replace_file_content
-  - multi_replace_file_content
   - write_file
-  - write_to_file
   - search_web
   - manage_task
 ---
