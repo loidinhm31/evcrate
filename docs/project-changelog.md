@@ -5,6 +5,12 @@
 **Updated:** 2026-11-22
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
 
+### 2026-11-23 — fix(publication): Windows-safe hook command path quoting
+
+- **Root cause:** HOME publication (`src/distribution/publication-rules.ts` `shellQuote`) wrapped unsafe paths in POSIX single quotes; on Windows `'` is a literal in argv, so `node 'C:\...\scout-block.cjs'` hit `MODULE_NOT_FOUND` and blocked every `PreToolUse` call.
+- **Fix:** `shellQuote(value, platform)` — win32 emits forward-slash paths, double-quoted only when containing unsafe chars (works in cmd.exe, PowerShell, Git Bash); POSIX output unchanged (single quotes). Applies to antigravity, claude and codex HOME hook rewrites. Test: `tests/distribution/publication-shell-quote.test.mjs`.
+- **Remaining:** already-published Windows installs must be republished (`~/.gemini/config/hooks.json`). Antigravity context tests fail on this Windows host with `node: command not found` under Git Bash (PATH in test env; not touched by this change).
+
 ### 2026-11-22 — fix(antigravity): map agent model tiers, deduplicate native tools, bound default roles, and normalize native file hooks
 
 - **Model tier mapping (`src/adapters/antigravity.ts`):** Mapped canonical Claude agent `model` tiers through `AGENT_MODEL_MAP` (`opus` and `sonnet` -> `model: pro`, `haiku` -> `model: flash`, `inherit` -> `model: inherit`), keeping omitted source `model` omitted and rejecting unsupported model tiers.

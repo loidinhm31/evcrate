@@ -33,7 +33,16 @@ export function assertPublicationRules(manifest: TargetManifest): void {
   for (const rule of rules) if (ownerByRule[rule] !== manifest.name) fail();
 }
 
-function shellQuote(value: string): string {
+/**
+ * Quote a filesystem path for embedding in a hook command line.
+ * POSIX: single quotes. Windows: cmd.exe/CommandLineToArgvW treat `'` as a literal, so use
+ * double quotes with forward slashes (accepted by node and by Git Bash; avoids `\` escape handling).
+ */
+export function shellQuote(value: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'win32') {
+    const normalized = value.replaceAll('\\', '/');
+    return /^[A-Za-z0-9_@%+=:,./-]+$/u.test(normalized) ? normalized : `"${normalized}"`;
+  }
   return /^[A-Za-z0-9_@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
