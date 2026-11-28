@@ -10,6 +10,12 @@
 - Added a read-only workspace selector and shared delegation policy for the seven existing targets. Native remains the default. The policy directs Orca-mode callers to supervised workers instead of native fallback; native model mappings remain unchanged.
 - Reinforced the policy through existing prompt-reminder events and told code/cook/take callers not to retry orchestration blockers as product failures. This is projected guidance, not tool interception. Live OMP/Claude persistence and writable recovery qualification remain deferred.
 
+### 2026-11-23 — fix(publication): Windows-safe hook command path quoting
+
+- **Root cause:** HOME publication (`src/distribution/publication-rules.ts` `shellQuote`) wrapped unsafe paths in POSIX single quotes; on Windows `'` is a literal in argv, so `node 'C:\...\scout-block.cjs'` hit `MODULE_NOT_FOUND` and blocked every `PreToolUse` call.
+- **Fix:** `shellQuote(value, platform)` — win32 emits forward-slash paths, double-quoted only when containing unsafe chars (works in cmd.exe, PowerShell, Git Bash); POSIX output unchanged (single quotes). Applies to antigravity, claude and codex HOME hook rewrites. Test: `tests/distribution/publication-shell-quote.test.mjs`.
+- **Remaining:** already-published Windows installs must be republished (`~/.gemini/config/hooks.json`). Antigravity context tests fail on this Windows host with `node: command not found` under Git Bash (PATH in test env; not touched by this change).
+
 ### 2026-11-22 — fix(antigravity): map agent model tiers, deduplicate native tools, bound default roles, and normalize native file hooks
 
 - **Model tier mapping (`src/adapters/antigravity.ts`):** Mapped canonical Claude agent `model` tiers through `AGENT_MODEL_MAP` (`opus` and `sonnet` -> `model: pro`, `haiku` -> `model: flash`, `inherit` -> `model: inherit`), keeping omitted source `model` omitted and rejecting unsupported model tiers.
