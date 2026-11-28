@@ -100,7 +100,7 @@ Wait for result before continuing.
 
 ### Planning Prompt
 ```
-evcrate_subagent: [Complex goal]
+Task: [Complex goal]
 
 Before acting:
 1. Break into subtasks

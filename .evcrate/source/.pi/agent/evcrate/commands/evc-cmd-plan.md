@@ -75,7 +75,7 @@ Use `.pi/agent/skills/planning/references/plan-organization.md`.
 - Put full implementation detail in linked `phase-NN-*.md` files: context, insights, requirements, architecture, exact changes, ordered steps, task contracts, success criteria, risks, security and next steps.
 - Record related-plan blockers/overlaps in the selected plan. Do not silently update both plans as the source workflow does; serialize conflicting writers and obtain decisions for unresolved dependencies.
 
-### 5. evcrate_subagent Breakdown & Output Standards
+### 5. Task Breakdown & Output Standards
 
 Use `.pi/agent/skills/planning/references/output-standards.md` and load the **Authoring contract** in `.pi/agent/skills/planning/references/task-management.md`.
 
@@ -112,7 +112,7 @@ flowchart TD
     H --> J[Architecture Gate and Solution Design]
     J --> K[Approach Selection if Needed]
     K --> L[Write Plan via Planner]
-    L --> M[Check Linked Phases and evcrate_subagent Contracts]
+    L --> M[Check Linked Phases and Task Contracts]
     M --> N{Risk Review Required?}
     N -->|Yes| O[Independent Red-Team Review]
     N -->|No| R[Final Validation Policy]
@@ -143,6 +143,8 @@ flowchart TD
 3. **Scope Challenge** → Establish outcome, minimum sufficient change, acceptance and non-goals. Resolve material ambiguity with the user; keep straightforward work brief without skipping requested requirements.
 4. **Mode Selection & Delegation** → Select the existing route below and give it the enhanced request, selected path, constraints, caller provenance, known evidence/reports and validation ownership. The chosen route executes the remaining lifecycle once. The outer router consumes its terminal artifacts and does not run a second planner, research pass, review or interview.
 
+   Before each delegated launch in any planner route, run the active installed orchestration protocol's preflight. Honor its terminal barrier and propagate any orchestration blocker without a replacement launch, route switch, downstream review, or interview.
+
    | Route | Use and required specialization |
    |---|---|
    | `/evc-cmd-plan-x-fast` | Familiar bounded local change with sufficient evidence; no external research by default. Escalate consequential unknowns or report blocked. |
@@ -157,7 +159,7 @@ flowchart TD
 7. **Design & Plan Documentation** → Apply the architecture gate, compare alternatives, settle approach choice where required and delegate selected-plan authoring to `evc-planner`. Pass bounded complete context and evidence paths. The planner authors/revises; the route owns staffing, review and interview. Verify overview links, complete phase detail and the existing durable authoring contract before accepting its terminal result.
 8. **Red-Team Review** → Evaluate the risk triggers across all modes. When triggered, run one independent report-only review, resolve findings and propagate corrections before final validation. Use at most one targeted follow-up; unresolved severe risks or missing coverage stop the handoff. Phase count alone does not create extra reviewers.
 9. **Post-Plan Validation** → Apply injected `prompt`/`auto`/`off` and genuine-question rules. Ordinarily the route invokes `/evc-cmd-plan-x-validate`; when a trusted caller explicitly retains invocation—as `/evc-cmd-take` does—return **pending-validation**, and the caller invokes it once. If invocation was delegated, consume the receipt for that same final plan instead of repeating the interview. Material answers require planner revision of all affected contracts and re-entry to relevant evidence/design/review gates.
-10. **Final Artifact & evcrate_subagent Check** → Confirm decisions reached the actual overview/phases/tasks and no required gate remains incomplete. Load existing task-management rules for any caller-required finalization; never substitute unsupported Claude-specific task hydration or treat a task board as design authority.
+10. **Final Artifact & Task Check** → Confirm decisions reached the actual overview/phases/tasks and no required gate remains incomplete. Load existing task-management rules for any caller-required finalization; never substitute unsupported Claude-specific task hydration or treat a task board as design authority.
 11. **Context Reminder & Handoff** → Return the absolute final `plan.md` path, concise decision/evidence summary, review/validation status and unresolved questions. Only after required gates settle, provide {{evcrate:commands/evc-cmd-code}} <absolute-plan-path> as the explicit next command. A pending-validation or blocked result is not ready-to-code. Do not implement, auto-commit/push, run a journal by default or claim native-host qualification.
 
 ## Quality Standards

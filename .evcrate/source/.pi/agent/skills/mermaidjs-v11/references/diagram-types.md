@@ -108,12 +108,12 @@ journey
 **Scores:** 1-5 satisfaction levels
 
 ### Kanban
-evcrate_subagent boards, workflow stages.
+Task boards, workflow stages.
 
 **Syntax:**
 ```
 kanban
-  Todo[evcrate_subagent Board]
+  Todo[Task Board]
     task1[Implement API]
     @{ assigned: "Dev1", priority: "High" }
   InProgress[In Progress]

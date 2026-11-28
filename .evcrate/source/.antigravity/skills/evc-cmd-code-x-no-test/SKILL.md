@@ -40,10 +40,7 @@ argument-hint: "[plan]"
 
 **Output:** `✓ Step 0: [Plan Name] - [Phase Name]`
 
-**Subagent Pattern (use throughout):**
-```
-Task(subagent_type="[type]", prompt="[task description]", description="[brief]")
-```
+**Delegation:** Run the active installed orchestration protocol's preflight before each role dispatch. Return orchestration blockers unchanged; do not retry or proceed to finalization.
 
 ---
 

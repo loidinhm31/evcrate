@@ -111,7 +111,7 @@ Do not hand off to a planner while this contract contains unbounded questions.
 
 ## Delegation Strategy
 
-The main agent orchestrates; subagents return report paths and short summaries. Spawn independent read-only work in parallel, then pass report paths to the next agent instead of copying their full output into context.
+Run the active installed orchestration protocol's preflight before every delegated call or wave, including reconnaissance, plan authoring, validation revisions and implementation handoffs. Return orchestration blockers unchanged; do not choose another route or start dependent work. The coordinator verifies each terminal report before passing its path to the next role.
 
 | Stage | Agent/command | When | Write boundary |
 | --- | --- | --- | --- |
@@ -284,7 +284,9 @@ After validation, route to `/evc-cmd-code <plan-path>` for sequential work or `/
 
 For parallel implementation, trust `/evc-cmd-code-x-parallel` to delegate phases to `evc-fullstack-developer` according to the plan's exclusive file-ownership matrix. No two agents may write the same file. `evc-database-admin` or `evc-ui-ux-designer` may be used only for conditional concerns identified in the plan.
 
-If any delegated gate fails: stop the success claim, preserve the failure evidence, return the failure to `/evc-cmd-code` for its debugger/evc-cmd-fix/retest loop, update the plan if scope or assumptions changed, and re-run the owning command. `take` must not patch implementation files directly.
+Return an orchestration blocker from the owning command unchanged, including configuration/preflight denial, unknown launch with or without IDs, and missing, failed, interrupted, or unverifiable worker results. Do not release ownership, dispatch a debugger or dependents, rerun code, or patch files. Only verified product/check failures from completed roles enter the owning command's authorized debugger/fix/retest flow.
+
+In native mode outside an unresolved ownership hold, preserve the existing path for native delegated gate failures: return to the owning code command's debugger/fix/retest flow and rerun that command; do not patch files from `take`. This does not apply to an orchestration blocker, including one raised before mode selection.
 
 ## Final Report
 

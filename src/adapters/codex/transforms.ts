@@ -26,18 +26,7 @@ export const MODEL_MAP: Readonly<Record<string, readonly [string, string]>> = {
   haiku: ['gpt-5.6-luna', 'low'], inherit: ['gpt-5.6-luna', 'high'], '': ['gpt-5.6-sol', 'high'],
 };
 
-export const SUBAGENT_WAIT_CONTRACT = `## Subagent Completion Contract
-
-Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
-
-- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
-- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
-- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
-- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
-- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
-- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
-- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
-`;
+export const DELEGATION_GUIDANCE = 'Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.';
 
 export interface Frontmatter { readonly metadata: Record<string, string | string[]>; readonly body: string; }
 

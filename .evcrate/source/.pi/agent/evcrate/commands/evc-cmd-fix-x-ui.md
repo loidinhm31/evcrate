@@ -12,6 +12,8 @@ Use `evc-ui-ux-designer` subagent to read and analyze `./docs/design-guidelines.
 <issue>$ARGUMENTS</issue>
 
 ## Workflow
+
+Run the active installed orchestration protocol's preflight before delegation. Return orchestration blockers unchanged instead of repeating implementation.
 **FIRST**: Run `ui-ux-pro-max` skill searches to understand context and common issues:
 ```bash
 python3 $HOME/.pi/agent/skills/ui-ux-pro-max/scripts/search.py "<product-type>" --domain product

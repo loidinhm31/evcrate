@@ -10,6 +10,8 @@ Analyze the skills catalog and activate the skills that are needed for the task 
 <issues>$ARGUMENTS</issues>
 
 ## Workflow
+
+Run the active installed orchestration protocol's preflight before delegation. Repeat only for verified product/check failures; return orchestration blockers unchanged.
 1. If the user provides a screenshots or videos, use `ai-multimodal` skill to describe as detailed as possible the issue, make sure developers can predict the root causes easily based on the description.
 2. Use `evc-debugger` subagent to find the root cause of the issues and report back to main agent.
 3. Activate `debugging` skills and `problem-solving` skills to tackle the issues.

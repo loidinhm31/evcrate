@@ -10,6 +10,8 @@ description: "Analyze logs and fix issues"
 <issue>$ARGUMENTS</issue>
 
 ## Workflow
+
+Run the active installed orchestration protocol's preflight before delegation. Repeat only for verified product/check failures; return orchestration blockers unchanged.
 1. Check if `./logs.txt` exists:
    - If missing, set up permanent log piping in project's script config (`package.json`, `Makefile`, `pyproject.toml`, etc.):
      - **Bash/Unix**: append `2>&1 | tee logs.txt`

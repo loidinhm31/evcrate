@@ -145,7 +145,7 @@ Review warnings and fix before considering task complete.
 ### Documentation Review Process
 1. Scan the entire `./docs` directory structure
 2. **IMPORTANT:** Run `repomix` bash command to generate/update a comprehensive codebase summary and create `./docs/codebase-summary.md` based on the compaction file `./repomix-output.xml`
-3. Use Glob/Grep tools OR Bash → Gemini CLI for large files (context should be pre-gathered by main orchestrator)
+3. Use bounded Read/Glob/Grep for large files. The Gemini CLI fallback applies only in native mode; an Orca worker reads/searches directly.
 4. Categorize documentation by type (API, guides, requirements, architecture)
 5. Check for completeness, accuracy, and clarity
 6. Verify all links, references, and code examples

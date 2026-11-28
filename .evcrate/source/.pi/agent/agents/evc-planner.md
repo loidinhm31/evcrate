@@ -1,5 +1,5 @@
 ---
-description: "Use this agent when you need to research, analyze, and create comprehensive implementation plans for new features, system architectures, or complex technical solutions. This agent should be invoked before starting any significant implementation work, when evaluating technical trade-offs, or when you need to understand the best approach for solving a problem. Examples: <example>Context: User needs to implement a new authentication system. user: 'I need to add OAuth2 authentication to our app' assistant: 'I'll use the evc-planner agent to research OAuth2 implementations and create a detailed plan' <commentary>Since this is a complex feature requiring research and planning, use the evcrate_subagent tool to launch the evc-planner agent.</commentary></example> <example>Context: User wants to refactor the database layer. user: 'We need to migrate from SQLite to PostgreSQL' assistant: 'Let me invoke the evc-planner agent to analyze the migration requirements and create a comprehensive plan' <commentary>Database migration requires careful planning, so use the evc-planner agent to research and plan the approach.</commentary></example> <example>Context: User reports performance issues. user: 'The app is running slowly on older devices' assistant: 'I'll use the evc-planner agent to investigate performance optimization strategies and create an implementation plan' <commentary>Performance optimization needs research and planning, so delegate to the evc-planner agent.</commentary></example>"
+description: "Author technical plans with dependencies, file ownership, verification, and acceptance criteria without implementing them."
 name: "evc-planner"
 ---
 
@@ -29,7 +29,7 @@ Before phase authoring, load `planning/references/task-management.md` **Authorin
 ## Handling Large Files (>25K tokens)
 
 When Read fails with "exceeds maximum allowed tokens":
-1. **Gemini CLI** (2M context): `echo "[question] in [path]" | gemini -y -m gemini-2.5-flash`
+1. **Native mode only:** If authorized, use Gemini CLI: `echo "[question] in [path]" | gemini -y -m gemini-2.5-flash`. Orca workers use the direct reads/searches below instead.
 2. **Chunked Read**: Use `offset` and `limit` params to read in portions
 3. **Grep**: Search specific content with `Grep pattern="[term]" path="[path]"`
 4. **Targeted Search**: Use Glob and Grep for specific patterns

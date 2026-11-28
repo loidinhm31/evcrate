@@ -93,7 +93,7 @@ export function translatePrompt(value: string, commands: readonly string[] = [])
   for (const [source, replacement] of LOCAL_PATHS) translated = translated.replaceAll(source, replacement).replaceAll(source.replaceAll('/', '\\'), replacement.replaceAll('/', '\\'));
   translated = translated.replace(/(?<![A-Za-z0-9_])\.claude(?=(?:[/\\'"`)\}]|\s|$))/gu, '.pi');
   translated = translateNestedCommands(translated, commands);
-  for (const [pattern, replacement] of [[/\bAskUserQuestion\b/gu, 'ask_user_question'], [/\bTask\b/gu, 'evcrate_subagent'], [/\bWebSearch\b|\bWebFetch\b/gu, 'web research'], [/\bSkill tool\b/gu, 'Pi skill']] as const) translated = translated.replace(pattern, replacement);
+  for (const [pattern, replacement] of [[/\bAskUserQuestion\b/gu, 'ask_user_question'], [/\bTask\b(?=`?\s+tool\b|\()/gu, 'evcrate_subagent'], [/\bWebSearch\b|\bWebFetch\b/gu, 'web research'], [/\bSkill tool\b/gu, 'Pi skill']] as const) translated = translated.replace(pattern, replacement);
   return restoreIndexedTokens(translated, '__PI_URL_', urls);
 }
 

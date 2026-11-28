@@ -47,6 +47,8 @@ argument-hint: "[user-requirements]"
 
 ## Workflow:
 
+Run the active installed orchestration protocol's preflight for all roles. Return orchestration blockers unchanged without retries, repair or follow-on dispatch.
+
 Follow strictly these following steps:
 
 **First thing first:** check if Git has been initialized, if not, ask the user if they want to initialize it, if yes, use `evc-git-manager` subagent to initialize it.

@@ -1,7 +1,7 @@
 import type { ProjectionAdapter, ProjectionBuildContext, ProjectionValidation } from '../types.js';
 import { ensureProjectionDirectory, graphText, validateProjection, writeProjectionFile, textBytes, isProductionArtifact } from '../projection-utils.js';
 import type { ResourceGraphFile } from '../resource-graph.js';
-import { applyReplacements, addWorkflowFallback, canonicalCommandPath, isBinary, markdownFrontmatter, MODEL_MAP, normalizeDescription, parseFrontmatter, renderHarnessScriptReferences, rewriteCommandGuidance, SUBAGENT_WAIT_CONTRACT, tomlValue, transformResourceText } from './transforms.js';
+import { applyReplacements, addWorkflowFallback, canonicalCommandPath, DELEGATION_GUIDANCE, isBinary, markdownFrontmatter, MODEL_MAP, normalizeDescription, parseFrontmatter, renderHarnessScriptReferences, rewriteCommandGuidance, tomlValue, transformResourceText } from './transforms.js';
 import { contextBridge, hooksJson, permissionHook, pretoolBridge, runMcpPackage, runNodeHook } from './hooks.js';
 import { ControlPlaneError } from '../../errors/control-plane-error.js';
 import { projectCatalogDataAndLayout } from '../catalog-data.js';
@@ -92,8 +92,8 @@ function renderAgent(context: ProjectionBuildContext, file: ResourceGraphFile, k
   const name = assertAgentName(applyReplacements(typeof parsed.metadata.name === 'string' ? parsed.metadata.name : stem), stem);
   const description = rewriteCommandGuidance(applyReplacements(typeof parsed.metadata.description === 'string' ? parsed.metadata.description : `Specialized Codex subagent for ${name}.`), known);
   let body = addWorkflowFallback(rewriteCommandGuidance(applyReplacements(parsed.body), known));
-  if (stem === 'evc-scout-external') body = body.replace(/<!-- EXTERNAL_SCOUT_STRATEGY_START -->[\s\S]*?<!-- EXTERNAL_SCOUT_STRATEGY_END -->/u, '<!-- EXTERNAL_SCOUT_STRATEGY_START -->\n## External command strategy\n\nFor each focused directory search, use the same read-only primary command. Prompts must request concise paths and supporting evidence, and must not ask for modifications or credentials.\n\n```bash\nagy -p "[prompt]" --model gemini-3.7-flash-high\n```\n\nRun focused searches in parallel when useful, with a three-minute timeout per command. Do not restart a timed-out command.\n<!-- EXTERNAL_SCOUT_STRATEGY_END -->');
-  body = `${body.trim()}\n\n${SUBAGENT_WAIT_CONTRACT}`;
+  if (stem === 'evc-scout-external') body = body.replace(/(<!-- EXTERNAL_SCOUT_STRATEGY_START -->[\s\S]*?)(gemini-3\.8-flash-high)([\s\S]*?<!-- EXTERNAL_SCOUT_STRATEGY_END -->)/u, '$1gemini-3.7-flash-high$3');
+  body = `${body.trim()}\n\n${DELEGATION_GUIDANCE}`;
   const lines = [tomlValue('name', name), tomlValue('description', description), tomlValue('developer_instructions', body)];
   const model = typeof parsed.metadata.model === 'string' ? MODEL_MAP[parsed.metadata.model.toLowerCase()] : undefined;
   if (model) lines.push(tomlValue('model', model[0]), tomlValue('model_reasoning_effort', model[1]));
@@ -137,7 +137,7 @@ function generatedHooks(context: ProjectionBuildContext): void {
   writeText(context, '.codex/hooks.json', hooksJson());
 }
 function globalGuidance(context: ProjectionBuildContext): void {
-  writeText(context, '.codex/global-guidance.md', `## Podman Docker Guidance\n\n- On Fedora hosts, treat \`podman\` with \`podman-docker\` as sufficient for Docker-compatible checks. Do not require Docker Engine if \`docker info\`, \`docker build\`, and \`docker run\` work.\n- Before concluding Docker is unavailable, ensure \`XDG_RUNTIME_DIR=/run/user/$(id -u)\` is exported in the shell running Codex.\n- If needed, start the user socket with \`systemctl --user start podman.socket\` and prefer keeping it enabled for future sessions.\n- When validating container availability, run both \`docker info\` and a real smoke check such as \`docker run --rm hello-world\` or a minimal \`docker build\`.\n- If \`docker\` resolves to the Podman compatibility CLI, that is acceptable. The common failure mode is missing runtime environment, not missing Docker Engine.\n\n${SUBAGENT_WAIT_CONTRACT}`);
+  writeText(context, '.codex/global-guidance.md', `## Podman Docker Guidance\n\n- On Fedora hosts, treat \`podman\` with \`podman-docker\` as sufficient for Docker-compatible checks. Do not require Docker Engine if \`docker info\`, \`docker build\`, and \`docker run\` work.\n- Before concluding Docker is unavailable, ensure \`XDG_RUNTIME_DIR=/run/user/$(id -u)\` is exported in the shell running Codex.\n- If needed, start the user socket with \`systemctl --user start podman.socket\` and prefer keeping it enabled for future sessions.\n- When validating container availability, run both \`docker info\` and a real smoke check such as \`docker run --rm hello-world\` or a minimal \`docker build\`.\n- If \`docker\` resolves to the Podman compatibility CLI, that is acceptable. The common failure mode is missing runtime environment, not missing Docker Engine.\n\n${DELEGATION_GUIDANCE}\n`);
 }
 function config(context: ProjectionBuildContext): void {
   const value = `# Generated from ".claude" by migrate_claude_to_codex.py
@@ -226,7 +226,7 @@ function commands(context: ProjectionBuildContext): void {
     }
     const tick = String.fromCharCode(96);
     const note = `Codex note: when this recipe says to run another ${tick}$evc-cmd-…${tick} command, invoke the matching ${tick}evc-cmd-*${tick} skill for that path.`;
-    const text = [markdownFrontmatter({ name: command.name, description }), '# ' + command.name, 'Command Path: ' + commandPath, 'Description: ' + description, note, SUBAGENT_WAIT_CONTRACT + body].join('\n\n') + '\n';
+    const text = [markdownFrontmatter({ name: command.name, description }), '# ' + command.name, 'Command Path: ' + commandPath, 'Description: ' + description, note, DELEGATION_GUIDANCE, body].join('\n\n') + '\n';
     writeText(context, `.agents/skills/${command.name}/SKILL.md`, text);
   }
 }

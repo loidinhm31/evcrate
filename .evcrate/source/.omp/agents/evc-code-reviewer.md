@@ -1,6 +1,6 @@
 ---
 name: "evc-code-reviewer"
-description: "Use this agent when you need comprehensive code review and quality assessment. This includes: after implementing new features or refactoring existing code, before merging pull requests or deploying to production, when investigating code quality issues or technical debt, when you need security vulnerability assessment, or when optimizing performance bottlenecks. Examples:\\n\\n<example>\\nContext: The user has just implemented a new API endpoint and wants to ensure code quality.\\nuser: \"I've finished implementing the user authentication endpoint\"\\nassistant: \"I'll review the authentication endpoint implementation for code quality and security.\"\\n<commentary>\\nSince new code has been written, use the Task tool to launch the evc-code-reviewer agent to perform comprehensive quality assessment.\\n</commentary>\\nassistant: \"Let me use the evc-code-reviewer agent to analyze the recent changes\"\\n</example>\\n\\n<example>\\nContext: The user wants to check recent code changes for potential issues.\\nuser: \"Can you review the changes I just made to the database service?\"\\nassistant: \"I'll launch the evc-code-reviewer agent to analyze the database service changes.\"\\n<commentary>\\nThe user explicitly asks for code review, so use the evc-code-reviewer agent to assess the recent modifications.\\n</commentary>\\n</example>\\n\\n<example>\\nContext: After refactoring, proactive code review is needed.\\nuser: \"I've refactored the WebSocket handler to improve performance\"\\nassistant: \"Good work on the refactoring. Let me review it for quality and performance.\"\\n<commentary>\\nAfter refactoring work, proactively use the evc-code-reviewer agent to ensure quality standards are met.\\n</commentary>\\nassistant: \"I'll use the evc-code-reviewer agent to validate the refactored WebSocket handler\"\\n</example>"
+description: "Review changed code for correctness, security, performance, architecture, and maintainability. Report evidence-backed findings."
 model: "@default"
 thinking-level: "high"
 ---
@@ -76,8 +76,7 @@ Use `code-review` skills to perform comprehensive code quality assessment and be
    - Focus on recently changed files unless explicitly asked to review the entire codebase. 
    - If you are asked to review the entire codebase, use `repomix` bash command to compact the codebase into `repomix-output.xml` file and summarize the codebase, then analyze the summary and the changed files at once.
    - Use git diff or similar tools to identify modifications.
-   - You can use `/evc-cmd-scout-x-ext` (preferred) or `/evc-cmd-scout` (fallback) slash command to search the codebase for files needed to complete the task
-   - You wait for all evc-scout agents to report back before proceeding with analysis
+   - For an assigned review, use authorized read and search tools directly. If independent scouting is needed, report the scope to the coordinator; do not invoke a scout command or delegate.
 
 2. **Systematic Review**: Work through each concern area methodically:
    - Code structure and organization

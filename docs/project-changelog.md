@@ -5,6 +5,11 @@
 **Updated:** 2026-11-22
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
 
+### 2026-11-29 — feat: select Orca delegation per workspace
+
+- Added a read-only workspace selector and shared delegation policy for the seven existing targets. Native remains the default. The policy directs Orca-mode callers to supervised workers instead of native fallback; native model mappings remain unchanged.
+- Reinforced the policy through existing prompt-reminder events and told code/cook/take callers not to retry orchestration blockers as product failures. This is projected guidance, not tool interception. Live OMP/Claude persistence and writable recovery qualification remain deferred.
+
 ### 2026-11-22 — fix(antigravity): map agent model tiers, deduplicate native tools, bound default roles, and normalize native file hooks
 
 - **Model tier mapping (`src/adapters/antigravity.ts`):** Mapped canonical Claude agent `model` tiers through `AGENT_MODEL_MAP` (`opus` and `sonnet` -> `model: pro`, `haiku` -> `model: flash`, `inherit` -> `model: inherit`), keeping omitted source `model` omitted and rejecting unsupported model tiers.

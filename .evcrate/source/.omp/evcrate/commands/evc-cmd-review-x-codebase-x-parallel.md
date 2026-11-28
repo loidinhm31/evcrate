@@ -10,6 +10,8 @@ description: "Ultrathink edge cases, then parallel verify with code-reviewers"
 
 ## Workflow
 
+Before every delegated review wave and any approved fix or Git handoff, run the active installed orchestration protocol's delegation preflight. Return orchestration blockers unchanged; do not enter aggregation, repair or finalization until the required results are verified.
+
 ### 1. Ultrathink Edge Cases
 
 Main agent deeply analyzes the scope to LIST all potential edge cases FIRST:
@@ -46,7 +48,7 @@ Group edge cases by similar scope for parallel verification:
 
 ### 3. Parallel Verification
 
-Launch N `evc-code-reviewer` subagents simultaneously:
+Assign N concurrent `evc-code-reviewer` roles using the selected backend and its terminal completion barrier:
 - Pass: category name, list of edge cases, relevant files
 - Task: **VERIFY** if each edge case is properly handled in code
 - Report: which edge cases are handled vs unhandled

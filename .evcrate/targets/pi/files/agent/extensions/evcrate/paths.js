@@ -104,7 +104,7 @@ export function readInstalledAgentsDocument(agentRoot = getAgentRoot()) {
     if (!final.isFile() || final.isSymbolicLink() || final.dev !== initial.dev || final.ino !== initial.ino || final.size !== initial.size) throw new Error("payload changed");
     const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes).trim();
     if (!content || content.includes("\0")) throw new Error("invalid payload");
-    return resolveEvcrateMarkers(content, agentRoot);
+    return resolveEvcrateMarkers(content, agentRoot) + "\n\nActive installed EVCrate resource root: " + JSON.stringify(root);
   } catch {
     throw new Error("Required EVCrate AGENTS payload is unsafe or unavailable");
   } finally {

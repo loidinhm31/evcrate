@@ -10,6 +10,7 @@ import {
   writeProjectionFile,
 } from '../../dist/index.js';
 import { projectionExpectations, registerProjectionExpectation } from '../../dist/adapters/types.js';
+import { vscodeAdapter } from '../../dist/adapters/vscode/index.js';
 import { replaceKnownNames } from '../../dist/adapters/copilot/prompts.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
@@ -227,6 +228,7 @@ test('Codex and Antigravity project flat evc command and agent identities', () =
   }
 
   const codexScout = readFileSync(join(codex, '.codex/agents/evc-scout-external.toml'), 'utf8');
+  assert.match(codexScout, /External command strategy \(native mode only\)/u);
   assert.match(codexScout, /agy -p \\"\[prompt\]\\" --model gemini-3\.7-flash-high/u);
 });
 
@@ -403,6 +405,53 @@ test('installed runtime entrypoints resolve children from their own roots and ke
   ));
   assert.equal(pi.agentRoot, join(installed, '.pi/agent'));
   assert.equal(pi.resourceRoot, join(installed, '.pi/agent/evcrate'));
+});
+
+test('installed runtime entrypoints resolve the workspace orchestration switch in all seven projections', () => {
+  const workspace = temporaryDirectory();
+  const foreignCwd = temporaryDirectory();
+  const switchPath = join(workspace, '.evcrate', 'orchestration.json');
+  mkdirSync(dirname(switchPath));
+  writeFileSync(switchPath, '{"mode":"orca"}');
+  const vscode = createStagedRoot(fixtureRoot, '.orchestration-vscode-');
+  stages.push(vscode);
+  vscodeAdapter.build(createProjectionBuildContext(registry.targets.get('vscode'), canonicalRoot, vscode));
+  const roots = {
+    antigravity: '.antigravity', claude: '.claude', codex: '.codex',
+    copilot: '.copilot/evcrate', omp: '.omp/evcrate', pi: '.pi/agent/evcrate',
+    vscode: '.evcrate-vscode/evcrate',
+  };
+  for (const [target, root] of Object.entries(roots)) {
+    const stage = target === 'vscode' ? vscode : materialize(target).stage;
+    const resourceRoot = join(stage.path, root);
+    const protocol = readFileSync(join(resourceRoot, 'workflows', 'orchestration-protocol.md'), 'utf8');
+    const primary = readFileSync(join(resourceRoot, 'workflows', 'primary-workflow.md'), 'utf8');
+    // A raw installed workflow must not depend on a command-expansion marker or a CWD-first fallback.
+    assert.match(primary, /active installed EVCrate resource root.*`workflows\/orchestration-protocol\.md`/u, target);
+    const relativeSelector = /Resolve `(scripts\/[^`]+)` relative to/u.exec(protocol)?.[1];
+    assert.equal(relativeSelector, 'scripts/orchestration-mode.cjs', target);
+    if (target === 'pi') {
+      assert.match(protocol, /Run\/Task\/Dispatch/u);
+      assert.ok(!protocol.includes('{{evcrate:scripts/orchestration-mode'));
+    }
+    const selector = join(resourceRoot, relativeSelector);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace], foreignCwd, {})), { ok: true, mode: 'orca' }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', foreignCwd], workspace, {})), { ok: true, mode: 'native' }, target);
+  }
+});
+
+test('take propagates delegation blockers through projected code and cook handoffs', () => {
+  for (const [target, root] of [['claude', '.claude/commands'], ['omp', '.omp/evcrate/commands']]) {
+    const stage = materialize(target).stage.path;
+    const command = (name) => readFileSync(join(stage, root, `evc-cmd-${name}.md`), 'utf8');
+    const take = command('take');
+    assert.match(take, /Return an orchestration blocker from the owning command unchanged.*unknown launch with or without IDs/u);
+    assert.match(take, /Do not release ownership, dispatch a debugger or dependents, rerun code/u);
+    assert.match(take, /Only verified product\/check failures from completed roles/u);
+    assert.match(take, /In native mode outside an unresolved ownership hold.*native delegated gate failures/u);
+    assert.match(command('cook'), /Return orchestration blockers unchanged before starting repair/u);
+    assert.match(command('code'), /Return orchestration blockers unchanged.*without debugger\/fix, retries or finalization/u);
+  }
 });
 
 test('installed runtime wrappers deny missing and symlinked child hooks', () => {

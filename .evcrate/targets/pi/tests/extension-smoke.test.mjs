@@ -227,12 +227,13 @@ test("installed AGENTS payload is rooted at the extension installation and fails
     mkdirSync(resourceRoot, { recursive: true });
     const payload = join(resourceRoot, "AGENTS.md");
     writeFileSync(payload, "# Installed instructions\n");
-    assert.equal(readInstalledAgentsDocument(agentRoot), "# Installed instructions");
+    const expected = "# Installed instructions\n\nActive installed EVCrate resource root: " + JSON.stringify(resourceRoot);
+    assert.equal(readInstalledAgentsDocument(agentRoot), expected);
     const foreignCwd = join(root, "foreign-cwd");
     mkdirSync(foreignCwd);
     execFileSync(process.execPath, ["--input-type=module", "-e", [
       `const { readInstalledAgentsDocument } = await import(${JSON.stringify(pathToFileURL(overlayPathsPath).href)});`,
-      `if (readInstalledAgentsDocument(${JSON.stringify(agentRoot)}) !== "# Installed instructions") process.exit(1);`,
+      `if (readInstalledAgentsDocument(${JSON.stringify(agentRoot)}) !== ${JSON.stringify(expected)}) process.exit(1);`,
     ].join("\n")], { cwd: foreignCwd, stdio: "pipe" });
     rmSync(payload);
     assert.throws(() => readInstalledAgentsDocument(agentRoot), /Required EVCrate AGENTS payload/);

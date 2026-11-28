@@ -8,6 +8,8 @@ description: "Analyze Github Actions logs and fix issues"
 <url>$ARGUMENTS</url>
 
 ## Workflow
+
+Run the active installed orchestration protocol's preflight before delegation. Repeat only for verified check failures from completed work; return orchestration blockers unchanged.
 1. Use `evc-debugger` subagent to read the github actions logs with `gh` command, analyze and find the root cause of the issues and report back to main agent.
 2. Start implementing the fix based the reports and solutions.
 3. Use `evc-tester` agent to test the fix and make sure it works, then report back to main agent.

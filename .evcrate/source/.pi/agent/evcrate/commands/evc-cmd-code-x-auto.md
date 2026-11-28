@@ -34,10 +34,7 @@ argument-hint: "[plan] [all-phases-yes-or-no] (default: yes)"
 
 **Output:** `✓ Step 0: [Plan Name] - [Phase Name]`
 
-**Subagent Pattern (use throughout):**
-```
-evcrate_subagent(subagent_type="[type]", prompt="[task description]", description="[brief]")
-```
+**Delegation:** Run the active installed orchestration protocol's preflight before each role dispatch. Return orchestration blockers unchanged without retries, repair, or finalization.
 
 ---
 
@@ -47,10 +44,10 @@ evcrate_subagent(subagent_type="[type]", prompt="[task description]", descriptio
 
 ---
 
-## Step 1: Analysis & evcrate_subagent Extraction
+## Step 1: Analysis & Task Extraction
 Use `evc-project-manager` agent to read plan file completely. Map dependencies between tasks. List ambiguities or blockers. Identify required skills/tools and activate from catalog. Parse phase file and extract actionable tasks.
 
-**TodoWrite Initialization & evcrate_subagent Extraction:**
+**TodoWrite Initialization & Task Extraction:**
 `evc-project-manager` agent must respond back with:
 - Initialize `TodoWrite` with `Step 0: [Plan Name] - [Phase Name]` and all command steps (Step 1 through Step 5)
 - Read phase file (e.g., phase-01-preparation.md)
@@ -80,7 +77,7 @@ Mark Step 2 complete in `TodoWrite`, mark Step 3 in_progress.
 
 ## Step 3: Testing
 
-Write tests covering happy path, edge cases, and error cases. Call `evc-tester` subagent: "Run test suite for plan phase [phase-name]". If ANY tests fail: STOP, call `evc-debugger` subagent: "Analyze failures: [details]", fix all issues, re-run `evc-tester`. Repeat until 100% pass.
+Write tests covering happy path, edge cases and error cases. Assign `evc-tester` to run the scoped checks. Only verified check failure from a completed role enters the debugger, repair and retest cycle.
 
 **Testing standards:** Unit tests may use mocks for external dependencies (APIs, DB). Integration tests use test environment. E2E tests use real but isolated data. Forbidden: commenting out tests, changing assertions to pass, TODO/FIXME to defer fixes.
 

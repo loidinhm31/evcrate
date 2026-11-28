@@ -30,14 +30,7 @@ argument-hint: "[plan]"
 
 **Output:** `✓ Step 0: [Plan Name] - [Phase Name]`
 
-**Subagent Pattern (use throughout):**
-```
-Task(subagent_type="[type]", prompt="[task description]", description="[brief]")
-```
-
-**Blocking delegation rule:** Every Task/subagent call is synchronous. The parent must wait for the terminal response, verify the requested report/artifact and validation status, and only then continue. For parallel calls, explicitly say **wait for all agents**, collect one terminal result per call, and stop on any interrupted, timed-out, missing, or partial result.
-
-**Wait-loop protocol:** After each Task call, record the returned agent identity and use the native wait operation for that same agent. A response such as **"No agents completed yet"** is expected polling feedback, not a timeout: immediately wait again. Do not use shell `sleep`, start another task, ask for approval, synthesize a score, restart, or interrupt the agent while it is active. Polling intervals and the three-review-cycle limit do not end the gate; the cycle counter advances only after a terminal review result and a user fix decision. If the parent runtime terminates first, report the review gate incomplete with the agent identity and no fabricated result.
+**Delegation:** Run the active installed orchestration protocol's preflight before each role dispatch. Verify terminal evidence using the selected backend. Return orchestration blockers unchanged, including known identities, without debugger/fix, retries or finalization.
 
 ---
 
@@ -80,7 +73,7 @@ Mark Step 2 complete in TodoWrite, mark Step 3 in_progress.
 
 ## Step 3: Testing
 
-Write tests covering happy path, edge cases, and error cases. Call `evc-tester` subagent: "Run test suite for plan phase [phase-name]". If ANY tests fail: STOP, call `evc-debugger` subagent: "Analyze failures: [details]", fix all issues, re-run `evc-tester`. Repeat until 100% pass.
+Write tests covering happy path, edge cases, and error cases. Assign `evc-tester` to run the scoped checks. Only a completed role with verified test failure goes to `evc-debugger`, repair, and retest.
 
 **Testing standards:** Unit tests may use mocks for external dependencies (APIs, DB). Integration tests use test environment. E2E tests use real but isolated data. Forbidden: commenting out tests, changing assertions to pass, TODO/FIXME to defer fixes.
 
@@ -96,7 +89,7 @@ Mark Step 3 complete in TodoWrite, mark Step 4 in_progress.
 
 Call exactly one `evc-code-reviewer` subagent per review cycle: "Review changes for plan phase [phase-name]. Check security, performance, architecture, YAGNI/KISS/DRY. Return a terminal report with score (X/10), critical issues list, warnings list, suggestions list, reviewed files, validation commands/results, and unresolved questions. Do not return a progress-only response."
 
-**Review completion gate:** Stay in the wait loop for the same reviewer until its terminal result arrives. Only then display findings and request approval. A terminal failure, interruption, cancellation, or parent-runtime termination fails the gate; do not invent a score or silently launch a replacement. If the user says to keep waiting, continue polling the same reviewer identity.
+**Review completion gate:** Verify the assigned reviewer's terminal result before displaying findings and asking for approval. A failed, interrupted, missing, or unverifiable review is a blocker, not a score or permission to replace the reviewer.
 
 **Interactive Review-Fix Cycle (max 3 cycles):**
 

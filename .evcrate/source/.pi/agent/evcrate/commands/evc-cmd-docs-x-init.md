@@ -6,7 +6,7 @@ description: "Analyze the codebase and create initial documentation"
 
 1. Scan the codebase and calculate the number of files with LOC in each directory (skip credentials, cache or external modules directories, such as `.pi`, `.opencode`, `.git`, `tests`, `node_modules`, `__pycache__`, `secrets`, etc.)
 2. Target directories **that actually exist** - adapt to project structure, don't hardcode paths
-3. Main agent spawns multiple `evc-scout` subagents via evcrate_subagent tool:
+3. Run the active installed orchestration protocol's preflight and assign `evc-scout` roles through the selected backend:
    - Write a detailed instructions prompt for each scout subagent with exact directories or files it should read
    - Each scout subagent has less than 200K tokens of context window
    - Amount of scouts depends on the current system resources available and project size in step 1

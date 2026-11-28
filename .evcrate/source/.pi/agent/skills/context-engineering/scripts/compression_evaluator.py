@@ -18,7 +18,7 @@ from typing import Optional
 class ProbeType(Enum):
     RECALL = "recall"           # Factual retention
     ARTIFACT = "artifact"       # File tracking
-    CONTINUATION = "continuation"  # evcrate_subagent planning
+    CONTINUATION = "continuation"  # Task planning
     DECISION = "decision"       # Reasoning chains
 
 

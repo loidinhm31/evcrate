@@ -27,7 +27,7 @@ Search pattern: "Figma Design System + [style name]"
 
 ### Prompt Structure
 Include in prompts:
-- evcrate_subagent description
+- Task description
 - Preferred design style
 - Color palette
 - Typography preferences

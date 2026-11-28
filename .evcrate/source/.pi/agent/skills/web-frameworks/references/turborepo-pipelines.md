@@ -1,6 +1,6 @@
-# Turborepo evcrate_subagent Pipelines
+# Turborepo Task Pipelines
 
-evcrate_subagent orchestration, dependencies, and parallel execution strategies.
+Task orchestration, dependencies, and parallel execution strategies.
 
 ## Pipeline Configuration
 
@@ -27,7 +27,7 @@ Define tasks in `turbo.json`:
 }
 ```
 
-## evcrate_subagent Dependencies
+## Task Dependencies
 
 ### Topological Dependencies (^)
 
@@ -89,7 +89,7 @@ Execution order:
 2. Lint current package (`lint`)
 3. Run tests (`test`)
 
-## evcrate_subagent Configuration Options
+## Task Configuration Options
 
 ### outputs
 
@@ -304,7 +304,7 @@ turbo run build --concurrency=1
 turbo run test --continue
 ```
 
-## evcrate_subagent Execution Order
+## Task Execution Order
 
 Example monorepo:
 ```

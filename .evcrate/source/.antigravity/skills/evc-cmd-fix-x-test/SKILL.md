@@ -21,7 +21,7 @@ Analyze the skills catalog and activate the skills that are needed for the task 
 ## Workflow
 Read `.antigravity/skills/test/references/test-principles.md` from the active installation before testing. This command requests repair of the reported issues; it does not authorize unrelated changes or weaker test gates. Tester invocations remain bounded validation workers, not product implementers.
 
-Each delegated step is blocking: receive its terminal response and verify the requested evidence before starting dependent work. Missing or partial evidence does not satisfy a gate.
+Before each delegated step, run the active installed orchestration protocol's preflight and verify the selected backend's terminal evidence. Return orchestration blockers unchanged without debugger, retry, or dependent work. Only verified finish-and-fail check results enter the repair loop.
 
 1. Delegate project compilation/typecheck diagnosis to `evc-tester` with operation `run`, reported scope, no source/test/CI edits, project gates, and evidence requirements. Have it report syntax/type errors, commands, and results; it must not repair them.
 2. Delegate the relevant project tests to `evc-tester` under the same read-only authority. Preserve compilation blockers and first failures; checks that cannot run remain blocked, not passed.

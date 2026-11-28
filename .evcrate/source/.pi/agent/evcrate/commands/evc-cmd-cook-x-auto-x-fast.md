@@ -25,6 +25,8 @@ Use this only for tiny, familiar, low-risk tasks or demos. Do not use it for pub
 
 ## Workflow
 
+Run the active installed orchestration protocol's preflight for all roles. An orchestration blocker is not grounds to escalate to another command or retry.
+
 - **Scout**: Use `evc-scout` subagent to find related resources, documents, tests, public contracts, and code snippets in the current codebase.
 - **Fast Preflight**: State concise output, acceptance criteria, scope boundary, risk areas, and testing strategy. If any item is unclear or high risk, stop and route to base `/evc-cmd-cook`.
 - **Plan**: Trigger slash command {{evcrate:commands/evc-cmd-plan-x-fast}} <detailed-instruction-prompt> to create an implementation plan based on scout findings and fast preflight.

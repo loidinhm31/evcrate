@@ -30,6 +30,8 @@ cat llms.txt | node scripts/analyze-llms-txt.js -
 
 Scripts handle URL construction, fallback chains, and error handling automatically.
 
+Orca workers read the relevant URLs directly with authorized tools or report the missing capability. Any coordinator choosing independent Explorer assignments must run the active installed orchestration protocol's preflight and use scoped `evc-researcher` workers in Orca mode. Only native mode uses the Explorer recipes below; a blocker does not authorize a replacement or nested agent.
+
 ## Scripts
 
 **`detect-topic.js`** - Classify query type

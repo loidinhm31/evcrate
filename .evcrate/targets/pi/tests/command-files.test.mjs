@@ -183,8 +183,8 @@ test("canonical Pi command and main/child instructions read the installed HOME p
   const references = [
     "AGENTS.md",
     "workflows/documentation-management.md",
-    "workflows/plan-progress.md",
     "workflows/development-rules.md",
+    "workflows/orchestration-protocol.md",
   ];
   for (const prefix of [".pi/agent/evcrate", ".claude"]) {
     for (const reference of references) {
@@ -222,7 +222,8 @@ test("canonical Pi command and main/child instructions read the installed HOME p
     const rawArgs = "plans/selected.md {{evcrate:workflows/user-literal.md}}";
     const expanded = await expandManagedCommand(command, rawArgs, { cwd: process.cwd() }, { agentRoot });
     assert.ok(expanded.body.includes(rawArgs));
-    for (const reference of ["AGENTS.md", "workflows/plan-progress.md"]) readReference(expanded.body, reference);
+    readReference(expanded.body, "AGENTS.md");
+    assert.match(expanded.body, /active installed orchestration protocol/);
     const handlers = new Map();
     const adapter = registerHooks({ on(name, handler) { handlers.set(name, handler); } }, {
       agentRoot, resourceRoot, hookMap: { schema: "evcrate-pi-hook-map-v1", events: {} },
@@ -234,6 +235,12 @@ test("canonical Pi command and main/child instructions read the installed HOME p
       readReference(startup.message.content, reference);
     }
     assert.equal(startup.message.details.evcrateStartup, true);
+    assert.ok(startup.message.content.includes("Active installed EVCrate resource root: " + JSON.stringify(resourceRoot)));
+    rmSync(join(resourceRoot, "workflows/orchestration-protocol.md"));
+    assert.equal(readFileSync(join(process.cwd(), ".pi/agent/evcrate/workflows/orchestration-protocol.md"), "utf8"), "WRONG_FOREIGN_PAYLOAD");
+    await handlers.get("session_compact")({}, runtimeContext);
+    assert.equal(await handlers.get("input")({}, runtimeContext), undefined);
+    readReference((await handlers.get("before_agent_start")({}, runtimeContext)).message.content, "AGENTS.md");
     assert.equal(await handlers.get("before_agent_start")({}, runtimeContext), undefined);
     const startChild = () => runChildStart({
       runner: adapter.childStartRunner,
@@ -246,7 +253,8 @@ test("canonical Pi command and main/child instructions read the installed HOME p
       readReference(child.task, reference);
     }
     assert.ok(child.task.includes(child.additionalContext));
-    assert.equal(startup.message.content, child.additionalContext);
+    assert.equal(startup.message.content, child.additionalContext + "\\n\\nActive installed EVCrate resource root: " + JSON.stringify(resourceRoot));
+    assert.ok(child.task.endsWith("Active resource root: " + resourceRoot));
     const required = join(resourceRoot, "workflows/development-rules.md");
     const saved = readFileSync(required);
     rmSync(required);

@@ -267,7 +267,7 @@ gcloud init
 
 ## Quick Reference
 
-| evcrate_subagent | Command |
+| Task | Command |
 |------|---------|
 | Initialize | `gcloud init` |
 | Login | `gcloud auth login` |

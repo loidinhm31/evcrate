@@ -94,7 +94,7 @@ Search matches for a keyword.
 
 ### `@EVCRATE_OUTPUT_TYPE:task-recommendations`
 
-evcrate_subagent-based command suggestions.
+Task-based command suggestions.
 
 **Presentation:**
 1. Show recommended commands from script

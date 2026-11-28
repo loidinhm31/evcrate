@@ -3,7 +3,7 @@ argument-hint: "[task]"
 description: "Utilize tools of Model Context Protocol (MCP) servers"
 ---
 
-Execute MCP operations via **Gemini CLI** to preserve context budget.
+Run the active installed orchestration protocol's preflight before delegation. In Orca mode, use approved MCP tools inline or assign `evc-mcp-manager` to a qualified Orca worker using its own authorized MCP tools. Missing capabilities block; do not start another agent from the worker. The Gemini and native-subagent recipe below is native-mode only.
 
 ## Execution Steps
 

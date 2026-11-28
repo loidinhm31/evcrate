@@ -295,7 +295,7 @@ await consumer.run({
 });
 ```
 
-**RabbitMQ (evcrate_subagent Queues):**
+**RabbitMQ (Task Queues):**
 ```typescript
 import amqp from 'amqplib';
 

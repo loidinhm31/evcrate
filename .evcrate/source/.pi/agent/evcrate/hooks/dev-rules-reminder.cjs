@@ -244,6 +244,8 @@ async function main() {
     if (!stdin) process.exit(0);
 
     const payload = JSON.parse(stdin);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) process.exit(0);
+    console.log('Before delegating, read the active installed orchestration protocol and verify its preflight resources and result. If any are missing, unreadable, or invalid, do not delegate through any backend; report the blocker. Ordinary inline work can continue.');
     if (wasRecentlyInjected(payload.transcript_path)) process.exit(0);
 
     const sessionId = process.env.EVCRATE_SESSION_ID || null;

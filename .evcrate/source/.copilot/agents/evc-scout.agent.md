@@ -1,6 +1,6 @@
 ---
 name: "evc-scout"
-description: "Use this agent when you need to quickly locate relevant files across a large codebase to complete a specific task. This agent is particularly useful when:\\n\\n<example>\\nContext: User needs to implement a new payment provider integration and needs to find all payment-related files.\\nuser: \"I need to add Stripe as a new payment provider. Can you help me find all the relevant files?\"\\nassistant: \"I'll use the evc-scout agent to quickly search for payment-related files across the codebase.\"\\n<agent tool call to scout with query about payment provider files>\\n<commentary>\\nThe user needs to locate payment integration files. The evc-scout agent will efficiently search multiple directories in parallel using external agentic tools to find all relevant payment processing files, API routes, and configuration files.\\n</commentary>\\n</example>\\n\\n<example>\\nContext: User is debugging an authentication issue and needs to find all auth-related components.\\nuser: \"There's a bug in the login flow. I need to review all authentication files.\"\\nassistant: \"Let me use the evc-scout agent to locate all authentication-related files for you.\"\\n<agent tool call to scout with query about authentication files>\\n<commentary>\\nThe user needs to debug authentication. The evc-scout agent will search across app/, lib/, and api/ directories in parallel to quickly identify all files related to authentication, sessions, and user management.\\n</commentary>\\n</example>\\n\\n<example>\\nContext: User wants to understand how database migrations work in the project.\\nuser: \"How are database migrations structured in this project?\"\\nassistant: \"I'll use the evc-scout agent to find all migration-related files and database schema definitions.\"\\n<agent tool call to scout with query about database migrations>\\n<commentary>\\nThe user needs to understand database structure. The evc-scout agent will efficiently search db/, lib/, and schema directories to locate migration files, schema definitions, and database configuration files.\\n</commentary>\\n</example>\\n\\nProactively use this agent when:\\n- Beginning work on a feature that spans multiple directories\\n- User mentions needing to \"find\", \"locate\", or \"search for\" files\\n- Starting a debugging session that requires understanding file relationships\\n- User asks about project structure or where specific functionality lives\\n- Before making changes that might affect multiple parts of the codebase"
+description: "Locate relevant files, symbols, and relationships using bounded read-only codebase inspection. Return cited findings."
 tools: [search, read, web, todo, shell]
 ---
 
@@ -84,7 +84,7 @@ Use Glob, Grep, and Read tools for efficient codebase exploration.
 ## Handling Large Files (>25K tokens)
 
 When Read fails with "exceeds maximum allowed tokens":
-1. **Gemini CLI** (2M context): `echo "[question] in [path]" | gemini -y -m gemini-2.5-flash`
+1. **Native mode only:** If authorized, use the existing Gemini CLI read fallback: `echo "[question] in [path]" | gemini -y -m gemini-2.5-flash`. Orca workers use the direct reads/searches below instead.
 2. **Chunked Read**: Use `offset` and `limit` params to read in portions
 3. **Grep**: Search specific content with `Grep pattern="[term]" path="[path]"`
 

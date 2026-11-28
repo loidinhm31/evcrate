@@ -15,6 +15,8 @@
 
 ## Workflow (Script-First)
 
+Orca workers read the assigned sources directly with permitted tools. Coordinators follow the delegation gate in `../SKILL.md`; the Explorer examples below are native-only.
+
 ```bash
 # STEP 1: Execute detect-topic.js script
 node scripts/detect-topic.js "<user query>"

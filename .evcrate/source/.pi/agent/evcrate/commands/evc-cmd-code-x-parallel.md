@@ -7,6 +7,8 @@ Execute plan: <plan>$ARGUMENTS</evc-cmd-plan>
 
 **IMPORTANT:** Activate needed skills. Ensure token efficiency. Sacrifice grammar for concision.
 
+Run the active installed orchestration protocol's preflight before each wave and all follow-on roles. Return orchestration blockers with the original evidence and IDs; do not retry or dispatch dependents.
+
 ## Workflow
 
 ### 1. Plan Analysis
@@ -16,7 +18,7 @@ Execute plan: <plan>$ARGUMENTS</evc-cmd-plan>
 
 ### 2A. Parallel Execution
 1. Parse execution strategy (which phases concurrent/sequential, file ownership)
-2. Launch multiple `evc-fullstack-developer` agents simultaneously for parallel phases
+2. Assign the `evc-fullstack-developer` role to each independent phase through the selected backend.
    - Pass: phase file path, environment info, file ownership boundaries
 3. Wait for parallel group completion, verify no conflicts
 4. Execute sequential phases (one agent per phase after dependencies)
@@ -33,7 +35,7 @@ Follow `{{evcrate:workflows/primary-workflow.md}}`:
 
 ### 3. Testing
 - Use `evc-tester` for full suite (NO fake data/mocks)
-- If fail: `evc-debugger` → fix → repeat
+- Only verified test failures from a completed `evc-tester` result enter `evc-debugger` → fix → retest.
 
 ### 4. Code Review (Interactive Cycle)
 

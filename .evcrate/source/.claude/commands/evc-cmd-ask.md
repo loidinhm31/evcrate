@@ -10,7 +10,7 @@ Technical question or architecture challenge:
 Current development workflows, system constraints, scale requirements, and business context will be considered:
 - Primary workflow: `./.claude/workflows/primary-workflow.md`
 - Development rules: `./.claude/workflows/development-rules.md`
-- Orchestration protocols: `./.claude/workflows/orchestration-protocol.md`
+- Orchestration protocol: `workflows/orchestration-protocol.md` under the active installed EVCrate resource root; required only before delegation.
 - Documentation management: `./.claude/workflows/documentation-management.md`
 
 **Project Documentation:**

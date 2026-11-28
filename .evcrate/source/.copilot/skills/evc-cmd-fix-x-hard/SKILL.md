@@ -24,6 +24,8 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 
 ## Workflow:
 
+Run the active installed orchestration protocol's preflight for every role and command handoff. Stop on an orchestration blocker; do not switch routes, attempt repair, or start dependents.
+
 If the user provides a screenshots or videos, use `evc-ai-multimodal` skill to describe as detailed as possible the issue, make sure developers can predict the root causes easily based on the description.
 
 ### Fullfill the request

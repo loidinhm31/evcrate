@@ -30,10 +30,7 @@ argument-hint: "[plan]"
 
 **Output:** `✓ Step 0: [Plan Name] - [Phase Name]`
 
-**Subagent Pattern (use throughout):**
-```
-evcrate_subagent(subagent_type="[type]", prompt="[task description]", description="[brief]")
-```
+**Delegation:** Run the active installed orchestration protocol's preflight before each role dispatch. Return orchestration blockers unchanged; do not retry or proceed to finalization.
 
 ---
 
@@ -43,11 +40,11 @@ evcrate_subagent(subagent_type="[type]", prompt="[task description]", descriptio
 
 ---
 
-## Step 1: Analysis & evcrate_subagent Extraction
+## Step 1: Analysis & Task Extraction
 
 Read plan file completely. Map dependencies between tasks. List ambiguities or blockers. Identify required skills/tools and activate from catalog. Parse phase file and extract actionable tasks.
 
-**TodoWrite Initialization & evcrate_subagent Extraction:**
+**TodoWrite Initialization & Task Extraction:**
 - Initialize TodoWrite with `Step 0: [Plan Name] - [Phase Name]` and all command steps (Step 1 through Step 6)
 - Read phase file (e.g., phase-01-preparation.md)
 - Look for tasks/steps/phases/sections/numbered/bulleted lists

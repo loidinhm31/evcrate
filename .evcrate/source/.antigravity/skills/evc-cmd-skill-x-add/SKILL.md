@@ -35,10 +35,8 @@ Base on the requirements:
 - Always keep in mind that `SKILL.md` and reference files should be token consumption efficient, so that **progressive disclosure** can be leveraged at best.
 - `SKILL.md` is always short and concise, straight to the point, treat it as a quick reference guide.
 - If you're given nothing, use `AskUserQuestion` tool for clarifications and `evc-researcher` subagent to research about the topic.
-- If you're given an URL, it's documentation page, use `Explore` subagent to explore every internal link and report back to main agent, don't skip any link.
-- If you receive a lot of URLs, use multiple `Explore` subagents to explore them in parallel, then report back to main agent.
-- If you receive a lot of files, use multiple `Explore` subagents to explore them in parallel, then report back to main agent.
-- If you're given a Github URL, use [`repomix`](https://repomix.com/guide/usage) command to summarize ([install it](https://repomix.com/guide/installation) if needed) and spawn multiple `Explore` subagents to explore it in parallel, then report back to main agent.
+- Run the active installed orchestration protocol's preflight before delegated exploration. Assign scoped links or files to `evc-scout` through Orca mode, or Explore through native mode. Verify every result before using it.
+- For GitHub, use available `repomix` to summarize; split independent exploration across roles only when warranted.
 
 **IMPORTANT:**
 - Skills are not documentation, they are practical instructions for Claude Code to use the tools, packages, plugins or APIs to achieve the tasks.

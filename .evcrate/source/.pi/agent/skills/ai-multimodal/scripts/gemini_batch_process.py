@@ -748,7 +748,7 @@ def batch_process(
         print("DRY RUN MODE - No API calls will be made")
         print(f"Files to process: {len(files)}")
         print(f"Model: {model}")
-        print(f"evcrate_subagent: {task}")
+        print(f"Task: {task}")
         print(f"Prompt: {prompt}")
         if rotator:
             print(f"API keys available: {rotator.key_count}")
@@ -1077,7 +1077,7 @@ Examples:
     parser.add_argument('--files', nargs='*', help='Input files to process')
     parser.add_argument('--task',
                        choices=['transcribe', 'analyze', 'extract', 'generate', 'generate-video'],
-                       help='evcrate_subagent to perform (auto-detected from file type if not specified)')
+                       help='Task to perform (auto-detected from file type if not specified)')
     parser.add_argument('--prompt', help='Prompt for analysis/generation')
     parser.add_argument('--model',
                        help='Model to use (default: auto-detected from task and env vars)')

@@ -78,7 +78,7 @@ export function convertVscodeHooks(context: ProjectionBuildContext): VscodeHookA
   ];
 
   for (const file of context.resources.files) {
-    if (file.path === 'scripts/plan-tasks.cjs'
+    if (file.path === 'scripts/plan-tasks.cjs' || file.path === 'scripts/orchestration-mode.cjs'
       || (file.path.startsWith('scripts/plan-tasks/') && file.path.endsWith('.cjs'))) {
       const destination = `evcrate/${file.path}`;
       copyFile(context, file.path, destination);

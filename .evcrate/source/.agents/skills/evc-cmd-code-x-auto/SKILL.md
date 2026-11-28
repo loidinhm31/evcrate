@@ -11,17 +11,8 @@ Description: [AUTO] Start coding & testing an existing plan (\"trust me bro\")
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-## Subagent Completion Contract
+Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
 
-Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
-
-- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
-- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
-- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
-- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
-- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
-- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
-- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 **MUST READ** `AGENTS.md` if present; otherwise read `~/.codex/AGENTS.md` (the published install; respect native overrides and custom CODEX_HOME) then **THINK HARDER** to start working on the following plan follow the Orchestration Protocol, Core Responsibilities, Subagents Team and Development Rules:
 <plan>{{args}}<$evc-cmd-plan>
 
@@ -53,10 +44,7 @@ Delegation is blocking by default. The parent agent must wait for each delegated
 
 **Output:** `✓ Step 0: [Plan Name] - [Phase Name]`
 
-**Subagent Pattern (use throughout):**
-```
-Ask Codex to spawn a subagent with type="[type]", prompt="[task description]", description="[brief]")
-```
+**Delegation:** Run the active installed orchestration protocol's preflight before each role dispatch. Return orchestration blockers unchanged without retries, repair, or finalization.
 
 ---
 
@@ -99,7 +87,7 @@ Mark Step 2 complete in `update_plan`, mark Step 3 in_progress.
 
 ## Step 3: Testing
 
-Write tests covering happy path, edge cases, and error cases. Call `evc-tester` subagent: "Run test suite for plan phase [phase-name]". If ANY tests fail: STOP, call `evc-debugger` subagent: "Analyze failures: [details]", fix all issues, re-run `evc-tester`. Repeat until 100% pass.
+Write tests covering happy path, edge cases and error cases. Assign `evc-tester` to run the scoped checks. Only verified check failure from a completed role enters the debugger, repair and retest cycle.
 
 **Testing standards:** Unit tests may use mocks for external dependencies (APIs, DB). Integration tests use test environment. E2E tests use real but isolated data. Forbidden: commenting out tests, changing assertions to pass, TODO/FIXME to defer fixes.
 

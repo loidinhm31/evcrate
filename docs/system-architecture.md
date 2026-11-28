@@ -118,6 +118,24 @@ compaction retains an earlier startup message, outgoing context supersedes
 only that startup content; reminders, user/other-extension instructions, and
 session history remain intact. Failed rebuilds still require a fresh safe read.
 
+### Workspace delegation mode
+
+EVCrate delegates through its current harness by default. The workspace owner can
+choose Orca for all delegated roles by setting `.evcrate/orchestration.json` to
+`{"mode":"orca"}`. A missing file or `{"mode":"native"}` selects native. The
+selector shipped with the active policy reads the workspace file only. Supply
+the absolute, real filesystem spelling of the workspace. Malformed, unsafe, or
+unreadable config blocks delegation. There is no HOME mode override or new target.
+
+The installed orchestration protocol distinguishes EVCrate roles from Orca
+worker harnesses. It requires an operator-qualified local profile, exact launch
+and terminal receipts, and no native, subprocess, or nested-agent fallback.
+Unknown writable outcomes retain ownership, even if the selector later returns
+native. Account for outstanding work before switching modes. This is projected
+guidance, not interception of native tools. Prompt reminders reinforce it.
+Live host qualification, trusted admission, and writable recovery remain separate
+from projection checks; Windows behavior has not been qualified.
+
 Help helpers resolve their installed target and command catalog from adjacent
 `scanner-layout.json`, not the caller's working directory. Declared adapter inputs
 cover each adapter's transitive `dist/adapters/**` module family, including shared

@@ -11,17 +11,8 @@ Description: Start coding & testing an existing plan
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-## Subagent Completion Contract
+Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
 
-Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
-
-- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
-- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
-- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
-- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
-- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
-- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
-- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 **MUST READ** `AGENTS.md` if present; otherwise read `~/.codex/AGENTS.md` (the published install; respect native overrides and custom CODEX_HOME) then **THINK HARDER** to start working on the following plan follow the Orchestration Protocol, Core Responsibilities, Subagents Team and Development Rules:
 <plan>{{args}}<$evc-cmd-plan>
 
@@ -49,14 +40,7 @@ Delegation is blocking by default. The parent agent must wait for each delegated
 
 **Output:** `✓ Step 0: [Plan Name] - [Phase Name]`
 
-**Subagent Pattern (use throughout):**
-```
-Ask Codex to spawn a subagent with type="[type]", prompt="[task description]", description="[brief]")
-```
-
-**Blocking delegation rule:** Every Task/subagent call is synchronous. The parent must wait for the terminal response, verify the requested report/artifact and validation status, and only then continue. For parallel calls, explicitly say **wait for all agents**, collect one terminal result per call, and stop on any interrupted, timed-out, missing, or partial result.
-
-**Wait-loop protocol:** After each Task call, record the returned agent identity and use the native wait operation for that same agent. A response such as **"No agents completed yet"** is expected polling feedback, not a timeout: immediately wait again. Do not use shell `sleep`, start another task, ask for approval, synthesize a score, restart, or interrupt the agent while it is active. Polling intervals and the three-review-cycle limit do not end the gate; the cycle counter advances only after a terminal review result and a user fix decision. If the parent runtime terminates first, report the review gate incomplete with the agent identity and no fabricated result.
+**Delegation:** Run the active installed orchestration protocol's preflight before each role dispatch. Verify terminal evidence using the selected backend. Return orchestration blockers unchanged, including known identities, without debugger/fix, retries or finalization.
 
 ---
 
@@ -99,7 +83,7 @@ Mark Step 2 complete in update_plan, mark Step 3 in_progress.
 
 ## Step 3: Testing
 
-Write tests covering happy path, edge cases, and error cases. Call `evc-tester` subagent: "Run test suite for plan phase [phase-name]". If ANY tests fail: STOP, call `evc-debugger` subagent: "Analyze failures: [details]", fix all issues, re-run `evc-tester`. Repeat until 100% pass.
+Write tests covering happy path, edge cases, and error cases. Assign `evc-tester` to run the scoped checks. Only a completed role with verified test failure goes to `evc-debugger`, repair, and retest.
 
 **Testing standards:** Unit tests may use mocks for external dependencies (APIs, DB). Integration tests use test environment. E2E tests use real but isolated data. Forbidden: commenting out tests, changing assertions to pass, TODO/FIXME to defer fixes.
 
@@ -115,7 +99,7 @@ Mark Step 3 complete in update_plan, mark Step 4 in_progress.
 
 Call exactly one `evc-code-reviewer` subagent per review cycle: "Review changes for plan phase [phase-name]. Check security, performance, architecture, YAGNI/KISS/DRY. Return a terminal report with score (X/10), critical issues list, warnings list, suggestions list, reviewed files, validation commands/results, and unresolved questions. Do not return a progress-only response."
 
-**Review completion gate:** Stay in the wait loop for the same reviewer until its terminal result arrives. Only then display findings and request approval. A terminal failure, interruption, cancellation, or parent-runtime termination fails the gate; do not invent a score or silently launch a replacement. If the user says to keep waiting, continue polling the same reviewer identity.
+**Review completion gate:** Verify the assigned reviewer's terminal result before displaying findings and asking for approval. A failed, interrupted, missing, or unverifiable review is a blocker, not a score or permission to replace the reviewer.
 
 **Interactive Review-Fix Cycle (max 3 cycles):**
 

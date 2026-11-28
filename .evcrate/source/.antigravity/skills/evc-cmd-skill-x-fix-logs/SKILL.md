@@ -24,6 +24,7 @@ Fix the agent skill based on the current `logs.txt` file (in the project root di
 <user-prompt>$ARGUMENTS</user-prompt>
 
 ## Rules of Skill Fixing:
+Run the active installed orchestration protocol's preflight before each delegated assignment. In Orca mode assign Explorer work to a qualified `evc-scout` role, and apply the same protocol to researcher work. Do not retry or continue from an orchestration blocker.
 Base on the requirements:
 - If you're given nothing, use `AskUserQuestion` tool for clarifications and `evc-researcher` subagent to research about the topic.
 - If you're given an URL, it's documentation page, use `Explorer` subagent to explore every internal link and report back to main agent, don't skip any link.

@@ -43,7 +43,7 @@ Before diving into implementation, understand how to design tools for AI agents 
 - Make errors educational, not just diagnostic
 - Help agents learn proper tool usage through clear feedback
 
-**Follow Natural evcrate_subagent Subdivisions:**
+**Follow Natural Task Subdivisions:**
 - Tool names should reflect how humans think about tasks
 - Group related tools with consistent prefixes for discoverability
 - Design tools around natural workflows, not just API structure

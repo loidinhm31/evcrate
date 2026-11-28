@@ -48,7 +48,7 @@ Think harder to plan & start working on these tasks follow the Orchestration Pro
 - `/evc-cmd-code` owns file edits, compile/typecheck, tests, code review, approval, docs/project updates, and finalization.
 - Do not edit code directly from `/evc-cmd-cook`. Use `/evc-cmd-code <plan-path>` after the plan is ready.
 
-**Subagent synchronization:** Treat every planner, researcher, scout, tester, debugger, reviewer, project-manager, or docs-manager delegation as a blocking call. Wait for the terminal result, verify the requested report/artifact, and do not hand off, continue, or finalize from partial output. For parallel work, wait for every requested agent and require one result per agent.
+**Delegation:** Apply the active installed orchestration protocol's preflight and terminal barrier to every role, wave and command handoff. Return orchestration blockers unchanged before starting repair or follow-on roles. Only verified product or check failures from completed roles enter the owning route's authorized repair policy.
 
 ## Workflow
 
@@ -62,7 +62,7 @@ Think harder to plan & start working on these tasks follow the Orchestration Pro
 
 ### 2. Scout First
 
-* Use `/evc-cmd-scout-x-ext` (preferred) or `/evc-cmd-scout` (fallback) before proposing implementation details.
+* Scout before proposing implementation details. Prefer `/evc-cmd-scout-x-ext` if supported, otherwise use `/evc-cmd-scout`. Do not use another scout route after an orchestration blocker.
 * Scout for:
   - relevant code files and tests
   - docs and architecture references
@@ -125,7 +125,7 @@ Before handoff, verify the plan accounts for:
 * Tests cover happy path, edge cases, and error cases.
 * No fake data, mocks, cheats, tricks, or temporary changes just to pass builds.
 * `evc-tester` subagent runs validation and reports results.
-* `evc-debugger` subagent investigates failures, then fixes are retested.
+* `evc-debugger` investigates verified check failures from completed tester assignments, then fixes are retested; do not dispatch a debugger for an orchestration blocker.
 * `evc-code-reviewer` subagent reviews security, performance, architecture, and YAGNI/KISS/DRY.
 * Critical review issues are fixed and retested before completion unless user explicitly approves otherwise.
 

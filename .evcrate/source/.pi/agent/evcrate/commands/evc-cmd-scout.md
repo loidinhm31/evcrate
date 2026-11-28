@@ -15,14 +15,11 @@ REPORT_OUTPUT_DIR: Use `Report:` from `## Naming` section
 
 ## Workflow:
 
-- Write a prompt for 'SCALE' number of agents to the `evcrate_subagent` tool that will immediately call the `Bash` tool to run these commands to kick off your agents to conduct the search: spawn many `Explore` subagents to search the codebase in parallel based on the user's prompt.
-- The parent agent must wait for all requested scout agents to return terminal results before synthesizing the report. A timed-out or interrupted scout is incomplete; do not silently treat it as a successful search or continue with partial coverage.
+- Select the backend using the active installed orchestration protocol. In Orca mode assign bounded read-only `evc-scout` roles; workers search the assigned paths directly. In native mode use the host's Explore subagents for the same split.
+- Verify all requested terminal scout results before reporting. A timeout, interruption or missing result blocks synthesis; no automatic replacement.
 
 **How to prompt the agents:**
-- IMPORTANT: Kick these agents off in parallel using the `evcrate_subagent` tool, analyze and divide folders for each agent to scout intelligently and quickly.
-- IMPORTANT: Instruct the agents to quickly search the codebase for files needed to complete the task. This isn't about a full blown search, just a quick search to find the files needed to complete the task.
-- Instruct the subagent to use a timeout of 3 minutes for each agent's bash call. Skip any agents that don't return within the timeout, don't restart them.
-- If any agent misses the timeout, report the missing result and stop the scout gate; only retry after an explicit, controlled retry decision.
+- Divide directories across independent assignments and request paths with concise evidence. The active protocol governs launch, waiting and blockers.
 
 **How to write reports:**
 

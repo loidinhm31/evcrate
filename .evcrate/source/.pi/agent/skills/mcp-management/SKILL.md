@@ -22,10 +22,12 @@ MCP is an open protocol enabling AI agents to connect to external tools and data
 
 Use this skill when:
 1. **Discovering MCP Capabilities**: Need to list available tools/prompts/resources from configured servers
-2. **evcrate_subagent-Based Tool Selection**: Analyzing which MCP tools are relevant for a specific task
+2. **Task-Based Tool Selection**: Analyzing which MCP tools are relevant for a specific task
 3. **Executing MCP Tools**: Calling MCP tools programmatically with proper parameter handling
 4. **MCP Integration**: Building or debugging MCP client implementations
 5. **Context Management**: Avoiding context pollution by delegating MCP operations to subagents
+
+Use the active installed orchestration protocol before delegation. The Gemini agent recipes below apply only in native mode. In Orca mode use authorized MCP tools or direct MCP client operations; the coordinator can also dispatch a qualified MCP role to Orca. An Orca worker performs the role directly, with no subprocess AI, nested dispatch or permission changes.
 
 ## Core Capabilities
 
