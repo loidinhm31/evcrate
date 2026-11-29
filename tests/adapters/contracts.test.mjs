@@ -407,12 +407,17 @@ test('installed runtime entrypoints resolve children from their own roots and ke
   assert.equal(pi.resourceRoot, join(installed, '.pi/agent/evcrate'));
 });
 
-test('installed runtime entrypoints resolve the workspace orchestration switch in all seven projections', () => {
+test('installed runtime entrypoints resolve workspace and HOME precedence in all seven projections', () => {
   const workspace = temporaryDirectory();
   const foreignCwd = temporaryDirectory();
+  const userHome = temporaryDirectory();
+  const homeDefault = join(userHome, '.evcrate', 'orchestration.json');
+  mkdirSync(dirname(homeDefault));
+  writeFileSync(homeDefault, '{"mode":"orca"}');
+  const env = { HOME: userHome, USERPROFILE: userHome };
   const switchPath = join(workspace, '.evcrate', 'orchestration.json');
   mkdirSync(dirname(switchPath));
-  writeFileSync(switchPath, '{"mode":"orca"}');
+  writeFileSync(switchPath, '{"mode":"native"}');
   const vscode = createStagedRoot(fixtureRoot, '.orchestration-vscode-');
   stages.push(vscode);
   vscodeAdapter.build(createProjectionBuildContext(registry.targets.get('vscode'), canonicalRoot, vscode));
@@ -435,8 +440,8 @@ test('installed runtime entrypoints resolve the workspace orchestration switch i
       assert.ok(!protocol.includes('{{evcrate:scripts/orchestration-mode'));
     }
     const selector = join(resourceRoot, relativeSelector);
-    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace], foreignCwd, {})), { ok: true, mode: 'orca' }, target);
-    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', foreignCwd], workspace, {})), { ok: true, mode: 'native' }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace], foreignCwd, env)), { ok: true, mode: 'native' }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', foreignCwd], workspace, env)), { ok: true, mode: 'orca' }, target);
   }
 });
 

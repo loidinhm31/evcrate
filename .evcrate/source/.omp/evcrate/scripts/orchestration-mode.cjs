@@ -2,6 +2,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const { homedir } = require('node:os');
 const path = require('node:path');
 const { TextDecoder } = require('node:util');
 
@@ -51,7 +52,10 @@ function lstatPath(targetPath, optional, missingCode = 'CONFIG_UNSAFE') {
 
 function parseRootArg(argv) {
   if (!Array.isArray(argv) || argv.length !== 2 || argv[0] !== '--root') fail('ROOT_INVALID');
-  const raw = argv[1];
+  return validateRoot(argv[1]);
+}
+
+function validateRoot(raw) {
   if (typeof raw !== 'string' || !raw) fail('ROOT_INVALID');
   if (/[\u0000-\u001f\u007f]/u.test(raw) || Buffer.byteLength(raw, 'utf8') > MAX_ROOT_BYTES) fail('ROOT_INVALID');
   if (process.platform === 'win32') {
@@ -206,15 +210,14 @@ function parseOrchestrationMode(bytes) {
   return val.value;
 }
 
-function resolveWorkspaceMode(argv) {
-  const rootPath = parseRootArg(argv);
+function readModeAt(rootPath) {
   const rootStat = inspectRootDirectory(rootPath);
   const dotEvcratePath = path.join(rootPath, CONFIG_DIR);
   const evcrateStat = lstatPath(dotEvcratePath, true);
   if (evcrateStat === null) {
     assertUnchangedDirs(rootPath, rootStat);
     if (lstatPath(dotEvcratePath, true) !== null) fail('CONFIG_UNSAFE');
-    return { ok: true, mode: 'native' };
+    return null;
   }
   if (evcrateStat.isSymbolicLink() || !evcrateStat.isDirectory()) fail('CONFIG_UNSAFE');
   verifyDirectoryAccess(dotEvcratePath, evcrateStat);
@@ -224,16 +227,16 @@ function resolveWorkspaceMode(argv) {
   if (configStat === null) {
     assertUnchangedDirs(rootPath, rootStat, dotEvcratePath, evcrateStat);
     if (lstatPath(configPath, true) !== null) fail('CONFIG_UNSAFE');
-    return { ok: true, mode: 'native' };
+    return null;
   }
   if (configStat.isSymbolicLink() || !configStat.isFile()) fail('CONFIG_UNSAFE');
-  const bytes = readBoundedConfig(configPath, configStat, rootPath, rootStat, dotEvcratePath, evcrateStat);
-  return { ok: true, mode: parseOrchestrationMode(bytes) };
+  return parseOrchestrationMode(readBoundedConfig(configPath, configStat, rootPath, rootStat, dotEvcratePath, evcrateStat));
 }
 
 function main(argv = process.argv.slice(2)) {
   try {
-    process.stdout.write(`${JSON.stringify(resolveWorkspaceMode(argv))}\n`);
+    const mode = readModeAt(parseRootArg(argv)) ?? readModeAt(validateRoot(homedir())) ?? 'native';
+    process.stdout.write(`${JSON.stringify({ ok: true, mode })}\n`);
     return 0;
   } catch (error) {
     const code = error instanceof ModeResolutionError && ERROR_CODES.has(error.code) ? error.code : 'CONFIG_UNREADABLE';

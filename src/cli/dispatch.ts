@@ -28,6 +28,7 @@ import type { CliResult } from './output.js';
 import { createResourceHandler, defaultResourceHandler } from '../imports/handler.js';
 import type { ResourceHandler } from '../imports/handler.js';
 import type { CliRuntime } from './types.js';
+import { seedPublishedOrchestrationMode } from './orchestration-mode-seed.js';
 import { coordinateVscodeSettingsRegistration } from './vscode-settings-registration.js';
 import { coordinateVscodeCompanionInstallation } from './vscode-companion-installation.js';
 
@@ -437,6 +438,9 @@ export async function dispatchInvocation(
   })();
 
   if (outcome.result && outcome.result.protocol === 'evcrate-resource-control') {
+    const seedExitOverride = outcome.exitCode === 0
+      && outcome.result.operation === 'publish.apply' && outcome.result.status === 'published'
+      ? seedPublishedOrchestrationMode(invocation.options, context) : undefined;
     const settingsExitOverride = await coordinateVscodeSettingsRegistration(
       invocation,
       context,
@@ -451,7 +455,7 @@ export async function dispatchInvocation(
       runtime,
       requestId
     );
-    const exitCodeOverride = companionExitOverride ?? settingsExitOverride;
+    const exitCodeOverride = seedExitOverride ?? companionExitOverride ?? settingsExitOverride;
     if (exitCodeOverride !== undefined && outcome.exitCode === 0) {
       return { result: outcome.result, exitCode: exitCodeOverride };
     }

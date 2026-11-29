@@ -83,6 +83,16 @@ test('parses exact publication and recovery command grammar', () => {
   assert.equal(codeOf(() => parseArguments(['distribute', 'publish', '--scope', 'home', '--scope', 'project'])), 'USAGE_INVALID');
 });
 
+test('orchestration mode is an explicit publish-apply option with exact values', () => {
+  assert.equal(parseArguments(['publish', '--apply', '--orchestration-mode', 'orca']).options.orchestrationMode, 'orca');
+  assert.equal(parseArguments(['publish', '--apply', '--orchestration-mode=native']).options.orchestrationMode, 'native');
+  assert.equal(codeOf(() => parseArguments(['publish', '--apply', '--orchestration-mode', 'auto'])), 'VALIDATION_INVALID');
+  assert.equal(codeOf(() => parseArguments(['publish', '--apply', '--orchestration-mode', 'orca', '--orchestration-mode=native'])), 'USAGE_INVALID');
+  for (const command of [['publish', '--dry-run'], ['distribute', 'publish'], ['recover'], ['--request-file', 'request.json']]) {
+    assert.equal(codeOf(() => parseArguments([...command, '--orchestration-mode', 'orca'])), 'USAGE_INVALID');
+  }
+});
+
 
 test('retired commands and options fail ordinary usage parsing', () => {
   for (const argv of [['health'], ['advisor', 'settings', 'get'], ['advisor', 'settings', 'preview'],

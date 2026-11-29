@@ -5,6 +5,15 @@
 **Updated:** 2026-11-22
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
 
+### Delegation mode: simpler Orca setup
+
+- Removed EVCrate's worker qualification report, trusted startup reference, and SHA-256 requirement. Orca mode uses the local Orca runtime and normal harness permissions; it still verifies complete worker results and does not fall back to native delegation.
+
+### Delegation mode: HOME default
+
+- Added `~/.evcrate/orchestration.json` as a user default. A workspace setting takes precedence, and only confirmed absence permits a fallback. When both files are absent, native remains the default.
+- `evcrate publish --apply --orchestration-mode native|orca` can now initialize the config in the chosen HOME or project scope without overwriting an existing file.
+
 ### 2026-11-29 — feat: select Orca delegation per workspace
 
 - Added a read-only workspace selector and shared delegation policy for the seven existing targets. Native remains the default. The policy directs Orca-mode callers to supervised workers instead of native fallback; native model mappings remain unchanged.

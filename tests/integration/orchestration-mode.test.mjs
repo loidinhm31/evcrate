@@ -158,23 +158,49 @@ test('resolves checked absence, explicit native, explicit orca, escapes, whitesp
   chmodSync(join(readOnlyWs, '.evcrate'), 0o555);
   chmodSync(readOnlyWs, 0o555);
 
+  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const before = snapshotTree(f.base);
 
-  assertSuccess(runSelector(['--root', noConfigDir], { cwd: f.foreignCwd }), 'native');
-  assertSuccess(runSelector(['--root', emptyDotDir], { cwd: f.foreignCwd }), 'native');
-  assertSuccess(runSelector(['--root', nativeWs], { cwd: f.foreignCwd }), 'native');
-  assertSuccess(runSelector(['--root', orcaWs], { cwd: f.foreignCwd }), 'orca');
-  assertSuccess(runSelector(['--root', escapedWs], { cwd: f.foreignCwd }), 'orca');
-  assertSuccess(runSelector(['--root', exactBoundWs], { cwd: f.foreignCwd }), 'orca');
-  assertSuccess(runSelector(['--root', readOnlyWs], { cwd: f.foreignCwd }), 'orca');
+  assertSuccess(runSelector(['--root', noConfigDir], options), 'native');
+  assertSuccess(runSelector(['--root', emptyDotDir], options), 'native');
+  assertSuccess(runSelector(['--root', nativeWs], options), 'native');
+  assertSuccess(runSelector(['--root', orcaWs], options), 'orca');
+  assertSuccess(runSelector(['--root', escapedWs], options), 'orca');
+  assertSuccess(runSelector(['--root', exactBoundWs], options), 'orca');
+  assertSuccess(runSelector(['--root', readOnlyWs], options), 'orca');
 
   assert.deepEqual(snapshotTree(f.base), before);
 });
 
-test('ignores conflicting HOME, environment, foreign CWD, ancestor, and nested workspace configs', (t) => {
+test('workspace overrides HOME; only checked absence advances to the next default', (t) => {
+  const f = createFixture(t);
+  const workspace = join(f.base, 'workspace');
+  const noWorkspaceDir = join(f.base, 'workspace without .evcrate');
+  mkdirSync(join(workspace, '.evcrate'), { recursive: true });
+  mkdirSync(noWorkspaceDir);
+  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const run = (root = workspace) => runSelector(['--root', root], options);
+
+  const homeConfig = writeWorkspaceConfig(f.fakeHome, '{"mode":"orca"}');
+  assertSuccess(run(), 'orca');
+  assertSuccess(run(noWorkspaceDir), 'orca');
+  writeWorkspaceConfig(workspace, '{"mode":"native"}');
+  assertSuccess(run(), 'native');
+  writeWorkspaceConfig(workspace, '{"mode":"typo"}');
+  assertFailure(run(), 'CONFIG_INVALID', [workspace, f.fakeHome]);
+
+  writeFileSync(homeConfig, '{"mode":"native"}');
+  assertSuccess(run(noWorkspaceDir), 'native');
+  writeWorkspaceConfig(workspace, '{"mode":"orca"}');
+  assertSuccess(run(), 'orca');
+  writeFileSync(homeConfig, '{"mode":"typo"}');
+  assertFailure(run(noWorkspaceDir), 'CONFIG_INVALID', [workspace, f.fakeHome]);
+  assertSuccess(run(), 'orca');
+});
+
+test('ignores unrelated environment settings, foreign CWD, ancestor, and nested configs', (t) => {
   const f = createFixture(t);
   writeWorkspaceConfig(f.foreignCwd, '{"mode":"orca"}');
-  writeWorkspaceConfig(f.fakeHome, '{"mode":"orca"}');
   mkdirSync(join(f.fakeHome, '.claude'), { recursive: true, mode: 0o700 });
   writeFileSync(join(f.fakeHome, '.claude', 'orchestration.json'), '{"mode":"orca"}');
 
@@ -191,7 +217,7 @@ test('ignores conflicting HOME, environment, foreign CWD, ancestor, and nested w
   const env = {
     HOME: f.fakeHome,
     USERPROFILE: f.fakeHome,
-    EVCRATE_HOME: f.fakeHome,
+    EVCRATE_HOME: f.foreignCwd,
     EVCRATE_ORCHESTRATION_MODE: 'orca',
     ORCA_MODE: 'orca'
   };
@@ -480,6 +506,22 @@ test('rejects unreadable root, config directory, and config file as unprivileged
     chmodSync(file, 0o644);
     assert.equal(readFileSync(file, 'utf8'), payload);
   }
+
+  const unsetWs = join(f.base, 'workspace without mode');
+  mkdirSync(unsetWs, { mode: 0o755 });
+  const homeConfig = writeWorkspaceConfig(f.fakeHome, '{"mode":"orca"}');
+  chmodSync(f.fakeHome, 0o755);
+  chmodSync(dirname(homeConfig), 0o755);
+  f.trackPermission(homeConfig);
+  chmodSync(homeConfig, 0o000);
+  const withDeniedHome = {
+    cwd: f.foreignCwd,
+    env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome },
+    scriptPath: effectiveScript,
+    ...childIdentity
+  };
+  assertFailure(runSelector(['--root', unsetWs], withDeniedHome), 'CONFIG_UNREADABLE', [f.fakeHome]);
+  assertSuccess(runSelector(['--root', controlWs], withDeniedHome), 'orca');
 });
 
 test('missing helper or nonzero failure is distinguishable from checked native absence at caller boundary', (t) => {
@@ -493,7 +535,9 @@ test('missing helper or nonzero failure is distinguishable from checked native a
   assert.notEqual(missingRes.status, 0);
   assert.equal(missingRes.stdout, '');
 
-  const okRes = runSelector(['--root', ws], { cwd: f.foreignCwd });
+  const okRes = runSelector(['--root', ws], {
+    cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome }
+  });
   assertSuccess(okRes, 'native');
 
   writeWorkspaceConfig(ws, '{invalid');

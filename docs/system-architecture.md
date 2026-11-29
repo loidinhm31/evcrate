@@ -120,21 +120,32 @@ session history remain intact. Failed rebuilds still require a fresh safe read.
 
 ### Workspace delegation mode
 
-EVCrate delegates through its current harness by default. The workspace owner can
-choose Orca for all delegated roles by setting `.evcrate/orchestration.json` to
-`{"mode":"orca"}`. A missing file or `{"mode":"native"}` selects native. The
-selector shipped with the active policy reads the workspace file only. Supply
-the absolute, real filesystem spelling of the workspace. Malformed, unsafe, or
-unreadable config blocks delegation. There is no HOME mode override or new target.
+The selector shipped with the active policy checks the following in order:
 
-The installed orchestration protocol distinguishes EVCrate roles from Orca
-worker harnesses. It requires an operator-qualified local profile, exact launch
-and terminal receipts, and no native, subprocess, or nested-agent fallback.
-Unknown writable outcomes retain ownership, even if the selector later returns
-native. Account for outstanding work before switching modes. This is projected
-guidance, not interception of native tools. Prompt reminders reinforce it.
-Live host qualification, trusted admission, and writable recovery remain separate
-from projection checks; Windows behavior has not been qualified.
+1. `<workspace>/.evcrate/orchestration.json` — workspace override.
+2. `~/.evcrate/orchestration.json` — user default, checked only when the first file is absent.
+3. `native` — when both files are confirmed absent.
+
+Either file accepts exactly one `mode` field: `orca` or `native`. The selector
+uses the explicit real workspace root and the coordinator process's OS home
+directory. Malformed, unsafe or unreadable paths block delegation and never
+fall through. There is no per-target mode override or new target.
+
+An explicit `publish --apply --orchestration-mode native|orca` on the CLI
+can initialize the file in the selected HOME or project scope after the harness
+transaction commits. It creates only, never overwrites, and does not add the file
+to the managed inventory or recovery journal. A seeding error is reported on
+stderr with a nonzero exit; the JSON result remains the committed harness receipt.
+
+In Orca mode, the coordinator must be attached to local Orca and the selected
+harness must be enabled and able to perform the assigned role. Orca manages
+worker launch and completion; EVCrate supplies the role and scope and verifies
+the matching terminal result. There is no separate EVCrate admission record or
+digest. Existing permissions apply; choosing Orca does not grant write access.
+No native, subprocess, or nested-agent fallback. Reconcile outstanding writes
+before switching modes or reassigning their scope. This policy is projected
+guidance, not tool interception; the projection checks do not prove live
+behavior on every host.
 
 Help helpers resolve their installed target and command catalog from adjacent
 `scanner-layout.json`, not the caller's working directory. Declared adapter inputs

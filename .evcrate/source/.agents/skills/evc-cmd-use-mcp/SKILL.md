@@ -13,7 +13,7 @@ Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke 
 
 Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
 
-Run the active installed orchestration protocol's preflight before delegation. In Orca mode, use approved MCP tools inline or assign `evc-mcp-manager` to a qualified Orca worker using its own authorized MCP tools. Missing capabilities block; do not start another agent from the worker. The Gemini and native-subagent recipe below is native-mode only.
+Run the active installed orchestration protocol's preflight before delegation. In Orca mode, use approved MCP tools inline or assign `evc-mcp-manager` to an Orca worker with the required authorized tools. Missing capabilities block; do not start another agent from the worker. The Gemini and native-subagent recipe below is native-mode only.
 
 ## Execution Steps
 

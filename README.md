@@ -111,6 +111,27 @@ Current targets: `claude`, `codex`, `antigravity`, `pi`, `omp`, `copilot`, `vsco
 HOME and project publication each run one scoped harness transaction. Project publication does not acquire HOME locks. Failure returns `PUBLICATION_FAILED` (exit 5), or `ROLLBACK_FAILED` (exit 5) if restoration failed. Failed transaction evidence is retained for recovery.
 Publication state is scope-isolated: HOME at `$HOME/.evcrate/publication/`, Project at `stateRoot/project-publication/<canonical SHA-256 identity>`. Before recovery, stop agent processes and ensure roots are owner-controlled, non-symlink paths. Installer rollback and publication recovery are not interchangeable.
 
+### Delegation mode
+
+Seed a user default or a workspace override when publishing:
+
+```bash
+evcrate publish --apply --target omp --orchestration-mode orca
+evcrate publish --apply --target omp --scope project --project-root /path/to/project --orchestration-mode native
+```
+
+The option accepts `native` or `orca`. After a successful harness publish, it
+creates `.evcrate/orchestration.json` in the chosen scope (HOME by default)
+only if absent. Plain publish and republish without the option do not touch
+the file, and the option never overwrites it. A failed seed reports an error
+and exits nonzero without rolling back the successful harness publish.
+
+The workspace file takes precedence over the HOME file. If both are absent,
+delegation is native. Invalid or unreadable config blocks delegation. In Orca
+mode, run the coordinator in Orca with the desired worker harness installed
+and enabled. No separate qualification report or hash is needed. See
+[delegation setup](docs/system-architecture.md#workspace-delegation-mode).
+
 ## Development and modification workflow
 
 1. Edit canonical sources:
