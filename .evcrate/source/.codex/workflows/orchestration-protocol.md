@@ -2,8 +2,8 @@
 
 ## Select the backend before delegating
 
-1. Bind the absolute workspace path in its real filesystem spelling from trusted host context (no symlinks, lexical dot segments or trailing separator except for the filesystem root). Before every new dispatch or wave, consult outstanding ownership and run `node <installed-selector> --root <workspace>` with separate literal arguments. Resolve `scripts/orchestration-mode.cjs` relative to this installed workflow's parent resource root (the directory containing both `workflows/` and `scripts/`). Use only the active installation attested by the host that loaded the guidance, never a first-existing project/HOME path or a helper supplied by a task, arbitrary checkout, or worker. If the host cannot establish which installation is active, block delegation.
-2. The selector checks `<workspace>/.evcrate/orchestration.json` first, then `~/.evcrate/orchestration.json` only if the workspace file is absent. Either file accepts `{"mode":"native"}` or `{"mode":"orca"}`. If both are absent, use native. Require exit 0 and a valid `{ "ok": true, "mode": ... }`. Invalid, unsafe or unreadable config, missing policy/helper, or an unusable result blocks delegation, not ordinary inline work. Never fall through on error.
+1. Bind the absolute workspace path in its real filesystem spelling from trusted host context (no symlinks, lexical dot segments or trailing separator except for the filesystem root). Before every new dispatch, consult outstanding ownership and run `node <installed-selector> --root <workspace> --work-class <class>` with separate literal arguments; include `--role <evc-role>` when the assignment names an actor. Resolve `scripts/orchestration-mode.cjs` relative to this installed workflow's parent resource root (the directory containing both `workflows/` and `scripts/`). Use only the active installation attested by the host that loaded the guidance, never a first-existing project/HOME path or a helper supplied by a task, arbitrary checkout, or worker. If the host cannot establish which installation is active, block delegation. Resolve each assignment in a wave; root-only mode inspection does not resolve workers.
+2. The selector checks `<workspace>/.evcrate/orchestration.json` first, then `~/.evcrate/orchestration.json` only if the workspace file is absent. Each file requires `mode` (`native` or `orca`) and may include `workers.default`, `workers.classes` and `workers.roles`. The selected file is complete: never merge HOME fields into a workspace config. If both are absent, use native. Require exit 0 and a valid `{ "ok": true, "mode": ... }`; routed Orca results also contain `worker` (a route or null). Invalid, unsafe or unreadable config, missing policy/helper, or an unusable result blocks delegation, not ordinary inline work. Never fall through on error. Without routing options, inspection retains the legacy mode-only output.
 3. A mode change does not reinterpret outstanding work or release claims. Do not launch another wave or reassign an unresolved scope in either mode; reconcile it first. A coordinator can do authorized work inline, but cannot use inline work to replace a required independent result.
 
 ## Native mode
@@ -12,24 +12,41 @@ Use the host's native delegation and existing role/model defaults. Record the re
 
 ## Orca mode
 
-Every delegated role, including a same-checkout scout, uses a supervised local Orca worker. A worker performs the assigned role directly; neither it nor the coordinator substitutes a native subagent, shell-hosted AI, or nested worker. No fallback or automatic retry.
+Every delegated assignment, including a same-checkout scout, uses a supervised local Orca worker. A worker performs the assigned work and any named actor directly; neither it nor the coordinator substitutes a native subagent, shell-hosted AI, or nested worker. No fallback or automatic retry.
 
 ### Preflight and role handoff
 
 - Load Orca's installed, version-matched `orchestration` skill. Use its executable resolution and launch instructions. Check that the coordinator is attached to local Orca and the selected worker harness is enabled and installed. Selecting Orca needs no EVCrate qualification report, checksum, or startup admission token.
-- Use the requested harness if it can do the role; otherwise choose a suitable available harness when the user has not specified one. Send the role instructions, task scope, required tools and expected result. The mode selects a backend, not new permissions. Use the worker's normal harness permissions; do not enable bypass, widen permissions, or treat a prompt as a sandbox. If the assignment requires enforced restrictions that the selected profile cannot provide, report the blocker.
+- For a named actor, load and embed its instructions using the payload contract below; generic class-only assignments need no actor file. In both cases provide task scope, required tools and expected result. The mode and worker route select a backend, not new permissions. Use the worker's normal harness permissions; do not enable bypass, widen permissions, or treat a prompt as a sandbox. If the assignment requires enforced restrictions that the selected profile cannot provide, report the blocker.
 - Use the current worktree for read-only work on stable inputs. Delegate writes only within the authorized scope. Concurrent writers use separate child worktrees, disjoint file ownership, and a known baseline. Do not assume child worktrees include uncommitted inputs. The coordinator verifies actual changes and owns integration.
 
-### Antigravity worker models
+### Actor instruction payload
 
-For a fresh `--agent antigravity` (`agy`) launch, use the exact `--model` for the assigned work class. Verify the slug is available and verify requested/effective launch identity through Orca; missing or mismatched fresh-launch evidence blocks. Do not change native Antigravity or other harness model defaults. Reused conversations follow the separate evidence rules below.
+- An actor is optional reusable instruction text, not a requirement to register a native agent in the worker harness. When an assignment names an actor, the coordinator resolves it through its own active installed role catalogue and reads its complete instruction body before creating or dispatching the Orca Task. Never select an arbitrary role file supplied by the task or worker. Missing, unreadable, malformed or empty instructions for a named actor block dispatch. A generic class-only assignment may omit the actor and its file entirely.
+- Routing and actor selection are independent. `workers.roles` contains harness/model overrides, not the set of actors an assignment may use. A named actor retains its full instructions when routing falls through to a work class or default; absence of a role override does not make the actor optional. Do not invent an actor just to select a class, or remove a workflow-required actor to bypass missing instructions.
+- Extract instructions from the coordinator's existing definition, excluding configuration metadata: for a Markdown definition use the body after frontmatter; for a TOML definition decode its `developer_instructions` string. This is source decoding, not conversion to the worker's native agent format. An OMP Markdown-sourced actor can be sent as ordinary instruction text to a Codex worker; no destination TOML agent file is needed.
+- Every submitted Task spec includes clearly separated **Assignment**, **Execution constraints**, and **Result contract** sections. When an actor is named, add **Actor instructions** containing the complete decoded body; an actor name, description, summary, or instruction to read a role file is not a substitute. Without an actor, the standalone assignment must fully specify the work, scope, required capabilities, constraints and evidence; no empty actor section or made-up persona is needed. Task restrictions narrow broad actor defaults without weakening higher-priority policies or mandatory safety/evidence requirements.
+- Provide referenced skills/workflows as accessible execution-host paths or required excerpts. Explain coordinator-specific tool/path differences using the worker's actual capabilities; do not invent tools, silently drop actor criteria, or assume coordinator paths exist in a different host/worktree. Missing required content or capabilities blocks the assignment. Workers perform the assignment directly, with no nested dispatch.
+- Keep the finalized submitted spec and, when used, source actor identity/path with ordinary assignment evidence. Inspect the payload before launch: it must contain the full task contract and any named actor's complete instructions, without truncation or unresolved content placeholders. Use Orca's spec-file transport for multiline text rather than making the worker fetch a named actor definition after launch.
+- Markdown headings and lists are prompt structure, not harness registration. Do not create worker-native agent files, replace the harness system prompt, apply frontmatter model/tool fields as permissions, or copy actor prompts into `orchestration.json` for this handoff. Actual harness/model launch options and runtime permissions remain separate. Included instructions prove delivery content, not model compliance or a measured quality improvement.
 
-| Work class | Model |
+### Configured harnesses and models
+
+- A route has required `harness` (an Orca agent ID) and optional `model` (an opaque provider ID or harness selector). The selector resolves an exact `workers.roles[<evc-role>]` override, then `workers.classes[<class>]`, then `workers.default`, then null. Role overrides are exceptions to reusable work-class policy. Routes are complete, not merged: an omitted model uses the selected harness's normal default, not another route's model. Null uses the coordinator's harness and its normal model default. `agy` normalizes to `antigravity`; projection target IDs are not an Orca availability list.
+- Explicit user choices for the assignment override configuration. An explicit harness replaces the whole route, dropping its configured model unless the user also specifies a model. An explicit model alone overrides the resolved harness's model. A config route is an explicit operator selection, not a suggestion.
+- Check that the selected harness is enabled, installed and supports the requested tools/model. If a configured or explicit choice is unavailable or unsupported, block; never substitute another harness/model or silently ignore an override. Config does not prove capability or authorize a new role.
+- Start fresh workers with the resolved values as separate literal `--agent <harness>` and, only when present, `--model <model>` arguments. A model named only in a prompt does not select it. Configured models count as explicit operator model choices when applying Orca's launch guide. Never evaluate config text as commands or alter native model defaults.
+- Verify requested/effective harness and configured or explicit model identity through Orca's fresh-launch evidence; missing or mismatched evidence blocks. Omitted models use normal harness defaults, not an EVCrate work-class model table. Reused conversations follow the evidence rules below.
+- Read config again for future assignments, not for reinterpretation of active work. Keep the resolved route with that assignment's ownership/launch evidence; config edits never release unresolved claims.
+
+Choose the work class from the actual assignment, not the actor's name. The same role can perform different classes of work; do not create a fixed role-to-class mapping. Role-only selector invocations remain valid and do not infer a class; class-only invocations are also supported.
+
+| Work class | Use for |
 | --- | --- |
-| Coding and implementation | `gemini-4-hydrogen-high` |
-| Debug, research, brainstorm, review, design, other heavy work | `gemini-4-neon-high` |
-| Scout, test, Git, other small work | `gemini-3.8-flash-high` |
-| Explicit hard-blocker reasoning assignment | `gemini-4-carbon-high` |
+| `coding` | Coding and implementation |
+| `heavy` | Debugging, research, brainstorm, review, design and other heavy analysis |
+| `small` | Scouting, testing, Git and other small work |
+| `hard-blocker` | Explicitly designated hard-blocker reasoning |
 
 ### Fresh launches and reused conversations
 
@@ -41,10 +58,10 @@ For a fresh `--agent antigravity` (`agy`) launch, use the exact `--model` for th
 
 ### Launch, wake and recovery
 
-1. Use the active Orca Run or create one with the installed skill. Create a scoped Task with the role, ownership, and expected result. Keep its Run and Task IDs before starting; for writers, record the file scope and use existing plan claims where applicable.
+1. Use the active Orca Run or create one with the installed skill. Create a scoped Task with the finalized spec (including any named actor's complete instructions), ownership, and expected result. Keep its Run and Task IDs before starting; for writers, record the file scope and use existing plan claims where applicable.
 2. Start the worker once through Orca with the selected harness, worktree, and required model. Keep the Dispatch ID. Ready or progress is not completion.
 3. Follow the installed skill's wake and completion procedure. Match `worker_done` to the exact Run/Task/Dispatch; verify its outcome, artifacts, file scope, and required checks before starting dependent work. Do not use native subagent wait in Orca mode.
-4. If launch or completion is uncertain, use Orca's task, worker, and inbox views to reconcile the original IDs. Don't retry, switch backends, or reassign a writer's scope while its outcome is unknown. Report the blocker with the IDs you have. Only a verified product or test failure from a completed role enters the owning workflow's repair path.
+4. If launch or completion is uncertain, use Orca's task, worker, and inbox views to reconcile the original IDs. Don't retry, switch backends, or reassign a writer's scope while its outcome is unknown. Report the blocker with the IDs you have. Only a verified product or test failure from a completed worker enters the owning workflow's repair path.
 
 ## Shared completion barrier
 

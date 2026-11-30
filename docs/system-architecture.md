@@ -126,10 +126,31 @@ The selector shipped with the active policy checks the following in order:
 2. `~/.evcrate/orchestration.json` — user default, checked only when the first file is absent.
 3. `native` — when both files are confirmed absent.
 
-Either file accepts exactly one `mode` field: `orca` or `native`. The selector
-uses the explicit real workspace root and the coordinator process's OS home
+Either file requires `mode`: `orca` or `native`, and optionally accepts
+`workers.default`, `workers.classes`, and `workers.roles`. The selector uses
+the explicit real workspace root and the coordinator process's OS home
 directory. Malformed, unsafe or unreadable paths block delegation and never
 fall through. There is no per-target mode override or new target.
+
+Each worker route is complete: required `harness`, optional `model`, and no
+partial inheritance. A missing model uses that harness's normal default, not
+a model from another route. `agy` is an input alias for `antigravity`.
+`workers.classes` supplies reusable routes: `coding` (implementation), `heavy`
+(debug/research/brainstorm/review/design), `small` (scout/test/Git), and explicitly
+designated `hard-blocker` reasoning. Choose the class from actual work, not the
+actor. `workers.roles` provides exact canonical `evc-*` exceptions.
+Resolution is exact role, supplied work class, default, then the coordinator's
+own harness and normal model default. No role-to-class mapping or wildcards
+are inferred. A workspace config replaces the entire HOME config; fields
+are never merged.
+
+The strict selector bounds config to 16 KiB, role routes to 64, and model IDs
+to 256 UTF-8 bytes. `--role <evc-role>` and `--work-class <class>` may be used
+independently or together, in either order after `--root <workspace>`.
+Without routing options, success retains `{ "ok": true, "mode": "..." }`;
+native mode retains that result even with routing options. Routed Orca calls
+add `worker`, the selected route or `null`. Selection validates config only:
+it does not launch workers or verify live harness/model availability.
 
 An explicit `publish --apply --orchestration-mode native|orca` on the CLI
 can initialize the file in the selected HOME or project scope after the harness
@@ -146,6 +167,27 @@ No native, subprocess, or nested-agent fallback. Reconcile outstanding writes
 before switching modes or reassigning their scope. This policy is projected
 guidance, not tool interception; the projection checks do not prove live
 behavior on every host.
+
+Configured choices are explicit selections: unavailable or unsupported
+harness/model choices block dispatch rather than silently substituting another
+route. Literal launch arguments, effective-model evidence and reused-conversation
+gates remain required. Publish an updated coordinator selector before opting in
+to `workers`; older installed selectors reject these fields. See
+[first-time setup](../README.md#first-time-orca-worker-setup) and the
+[illustrative configuration](../.evcrate/orchestration.example.json).
+Local selector and seven-target installed-entrypoint checks are recorded in the
+[validation report](../plans/261130-0937-configurable-orca-workers/reports/tester-classes-validation.md);
+they do not establish live model enforcement or non-Linux runtime parity.
+
+For a named actor, the coordinator reads its active installed definition and embeds
+the complete decoded instructions with the assignment and execution/result contract
+in the Orca task spec; a role name or file pointer alone is insufficient.
+Generic class-only tasks need no actor file. Routing fallback to class/default
+must retain any named actor; `workers.roles` only overrides harness/model.
+Native Markdown/TOML formats package source definitions, not destination prompt
+requirements; instruction text needs no worker-native agent-file conversion.
+The payload does not register a native agent or grant model/tool permissions.
+This remains coordinator guidance, not automatic interception or proof of quality.
 
 Help helpers resolve their installed target and command catalog from adjacent
 `scanner-layout.json`, not the caller's working directory. Declared adapter inputs

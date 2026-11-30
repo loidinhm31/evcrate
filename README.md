@@ -132,6 +132,58 @@ mode, run the coordinator in Orca with the desired worker harness installed
 and enabled. No separate qualification report or hash is needed. See
 [delegation setup](docs/system-architecture.md#workspace-delegation-mode).
 
+### First-time Orca worker setup
+
+Start from [`.evcrate/orchestration.example.json`](.evcrate/orchestration.example.json).
+It is an example, not an active setting. The selector reads only `orchestration.json`.
+
+1. Build and publish the updated coordinator target **before** adding `workers`
+   to your active config; older installed selectors reject the new fields:
+   ```bash
+   npm run build
+   npm run generate:registry
+   npm run generate:manifests
+   node dist/cli/evcrate.js publish --apply --target omp
+   ```
+2. Start a fresh OMP session inside Orca. Confirm the worker harnesses you want
+   are installed and enabled. Model IDs are harness-specific; the example's
+   explicit model is illustrative, not an availability guarantee for your host.
+3. Edit the example for your setup, then put its contents in the workspace
+   `.evcrate/orchestration.json`, or `~/.evcrate/orchestration.json` for a user
+   default. Back up any existing file before replacing it. For the smallest
+   setup, keep only `mode` and `workers.default`, with `harness: "omp"` and no
+   `model`; workers then use OMP's normal model default.
+4. Validate a role with the selector from the installation you just published:
+   ```bash
+   node ~/.omp/agent/evcrate/scripts/orchestration-mode.cjs \
+     --root /absolute/path/to/workspace --role evc-scout --work-class small
+   ```
+   This HOME path matches the default publish scope above. A project-scoped OMP
+   installation uses its `.omp/evcrate/scripts/orchestration-mode.cjs` instead.
+   Require exit 0 and `ok: true`. This checks config and resolves the route; it
+   does not check live harness/model availability or launch a worker.
+
+`workers.default` selects the usual harness and optional model. `workers.classes`
+sets reusable policies for `coding` (implementation), `heavy` (debug/research/
+review/design), `small` (scout/test/Git) and `hard-blocker` (explicit blocker
+reasoning). Choose the class by actual work, not the actor's name.
+`workers.roles` adds specific exceptions, such as `evc-code-reviewer`.
+Resolution is **role override → work class → default worker**. Each route is
+complete: omitting its model uses that harness's normal default, never another
+route's model. `agy` is accepted for `antigravity`. `--role` and `--work-class`
+can also be used separately; a role alone never implies a work class.
+Workspace config replaces the entire HOME config; fields are not merged.
+Unavailable configured choices block dispatch rather than silently falling back.
+
+Actor definitions supply optional reusable prompt instructions, separately from
+worker harness/model selection. For a named actor, the coordinator reads its
+complete installed instruction body and embeds it with the assignment and
+constraints; a role name or file pointer alone is insufficient. Generic class-only
+tasks need no actor file, but class/default routing fallback must not drop an
+actor named by the assignment. Instruction text can cross harnesses, including
+Markdown-sourced text sent to Codex, without worker-native agent registration;
+model choices and actual tool permissions remain separate.
+
 ## Development and modification workflow
 
 1. Edit canonical sources:

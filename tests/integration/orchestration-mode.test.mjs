@@ -98,14 +98,16 @@ function runSelector(args, options = {}) {
   return spawnSync(process.execPath, [scriptPath, ...args], spawnOptions);
 }
 
-function assertSuccess(res, expectedMode) {
+function assertSuccess(res, expectedMode, worker = undefined) {
   assert.equal(res.error, undefined);
   assert.equal(res.status, 0, `expected exit 0, got ${res.status}: stdout=${res.stdout} stderr=${res.stderr}`);
   assert.equal(res.stderr, '');
   assert.ok(res.stdout.endsWith('\n'));
   assert.equal(res.stdout.trimEnd().includes('\n'), false);
   const parsed = JSON.parse(res.stdout);
-  assert.deepEqual(parsed, { ok: true, mode: expectedMode });
+  const expected = { ok: true, mode: expectedMode };
+  if (worker !== undefined) expected.worker = worker;
+  assert.deepEqual(parsed, expected);
 }
 
 function assertFailure(res, expectedCode, forbiddenSubstrings = []) {
@@ -129,14 +131,14 @@ function assertFailure(res, expectedCode, forbiddenSubstrings = []) {
   return parsed;
 }
 
-test('resolves checked absence, explicit native, explicit orca, escapes, whitespace, and 1 KiB bound from foreign CWD', (t) => {
+test('resolves checked absence, explicit native, explicit orca, escapes, whitespace, and 16 KiB bound from foreign CWD', (t) => {
   const f = createFixture(t);
   const noConfigDir = join(f.base, 'workspace no config Việt 日本');
   const emptyDotDir = join(f.base, 'workspace empty evcrate');
   const nativeWs = join(f.base, 'workspace native');
   const orcaWs = join(f.base, 'workspace orca');
   const escapedWs = join(f.base, 'workspace escaped');
-  const exactBoundWs = join(f.base, 'workspace exact 1024');
+  const exactBoundWs = join(f.base, 'workspace exact 16384');
   const readOnlyWs = join(f.base, 'workspace readonly');
 
   mkdirSync(noConfigDir, { mode: 0o700 });
@@ -146,8 +148,8 @@ test('resolves checked absence, explicit native, explicit orca, escapes, whitesp
   writeWorkspaceConfig(escapedWs, '{"\\u006d\\u006f\\u0064\\u0065":"\\u006f\\u0072\\u0063\\u0061"}');
 
   const payload = '{"mode":"orca"}';
-  const padded = payload + ' '.repeat(1024 - Buffer.byteLength(payload, 'utf8'));
-  assert.equal(Buffer.byteLength(padded, 'utf8'), 1024);
+  const padded = payload + ' '.repeat(16384 - Buffer.byteLength(payload, 'utf8'));
+  assert.equal(Buffer.byteLength(padded, 'utf8'), 16384);
   writeWorkspaceConfig(exactBoundWs, padded);
 
   const readOnlyFile = writeWorkspaceConfig(readOnlyWs, '{"mode":"orca"}');
@@ -198,6 +200,195 @@ test('workspace overrides HOME; only checked absence advances to the next defaul
   assertSuccess(run(), 'orca');
 });
 
+test('resolves complete role routes before defaults without changing root-only output', (t) => {
+  const f = createFixture(t);
+  const workspace = join(f.base, 'workspace');
+  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const run = role => runSelector(['--root', workspace, '--role', role], options);
+  writeWorkspaceConfig(workspace, JSON.stringify({
+    mode: 'orca',
+    workers: {
+      default: { harness: 'omp', model: '@worker' },
+      roles: {
+        'evc-scout': { harness: 'agy', model: 'provider/model:high' },
+        'evc-code-reviewer': { harness: 'codex' }
+      }
+    }
+  }));
+  const before = snapshotTree(f.base);
+  assertSuccess(runSelector(['--root', workspace], options), 'orca');
+  assertSuccess(run('evc-scout'), 'orca', { harness: 'antigravity', model: 'provider/model:high' });
+  assertSuccess(run('evc-code-reviewer'), 'orca', { harness: 'codex' });
+  assertSuccess(run('evc-planner'), 'orca', { harness: 'omp', model: '@worker' });
+  assert.deepEqual(snapshotTree(f.base), before);
+
+  writeWorkspaceConfig(workspace, '{"mode":"orca","workers":{"roles":{"evc-scout":{"harness":"claude"}}}}');
+  assertSuccess(run('evc-scout'), 'orca', { harness: 'claude' });
+  assertSuccess(run('evc-planner'), 'orca', null);
+  for (const workers of [undefined, {}, { roles: {} }]) {
+    writeWorkspaceConfig(workspace, JSON.stringify({ mode: 'orca', workers }));
+    assertSuccess(run('evc-scout'), 'orca', null);
+  }
+  writeWorkspaceConfig(workspace, '{"mode":"native","workers":{"default":{"harness":"omp","model":"@worker"}}}');
+  assertSuccess(run('evc-scout'), 'native');
+});
+
+test('role routing obeys whole-file workspace precedence and validates unused native routes', (t) => {
+  const f = createFixture(t);
+  const workspace = join(f.base, 'workspace');
+  mkdirSync(workspace);
+  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const run = () => runSelector(['--root', workspace, '--role', 'evc-scout'], options);
+  assertSuccess(run(), 'native');
+  const home = writeWorkspaceConfig(f.fakeHome, '{"mode":"orca","workers":{"default":{"harness":"claude"},"roles":{"evc-scout":{"harness":"codex","model":"provider/model"}}}}');
+  assertSuccess(run(), 'orca', { harness: 'codex', model: 'provider/model' });
+  writeWorkspaceConfig(workspace, '{"mode":"orca"}');
+  assertSuccess(run(), 'orca', null);
+  writeWorkspaceConfig(workspace, '{"mode":"native"}');
+  assertSuccess(run(), 'native');
+  writeWorkspaceConfig(workspace, '{"mode":"native","workers":{"roles":{"evc-scout":{"model":"secret-model"}}}}');
+  assertFailure(run(), 'CONFIG_INVALID', [workspace, 'secret-model']);
+  writeWorkspaceConfig(workspace, '{"mode":"orca","workers":{"default":{"harness":"omp"}}}');
+  writeFileSync(home, 'invalid HOME');
+  assertSuccess(run(), 'orca', { harness: 'omp' });
+});
+
+test('accepts routing limits and rejects one-past role, model and identifier bounds', (t) => {
+  const f = createFixture(t);
+  const workspace = join(f.base, 'workspace');
+  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const role = `evc-${'r'.repeat(60)}`;
+  const harness = 'h'.repeat(64);
+  const model = 'é'.repeat(128);
+  const roles = Object.fromEntries(Array.from({ length: 63 }, (_, i) => [`evc-role-${i}`, { harness: 'omp' }]));
+  roles[role] = { harness, model };
+  const config = { mode: 'orca', workers: { roles } };
+  const run = selected => runSelector(['--root', workspace, '--role', selected], options);
+  writeWorkspaceConfig(workspace, JSON.stringify(config));
+  assertSuccess(run(role), 'orca', { harness, model });
+  roles['evc-one-too-many'] = { harness: 'omp' };
+  writeWorkspaceConfig(workspace, JSON.stringify(config));
+  assertFailure(run(role), 'CONFIG_INVALID');
+  delete roles['evc-one-too-many'];
+  for (const route of [{ harness: harness + 'h' }, { harness, model: model + 'a' }]) {
+    roles[role] = route;
+    writeWorkspaceConfig(workspace, JSON.stringify(config));
+    assertFailure(run(role), 'CONFIG_INVALID');
+  }
+  delete roles[role];
+  roles[role + 'r'] = { harness: 'omp' };
+  writeWorkspaceConfig(workspace, JSON.stringify(config));
+  assertFailure(run('evc-scout'), 'CONFIG_INVALID');
+});
+
+test('resolves roles before reusable work classes before defaults without guessing a class', (t) => {
+  const f = createFixture(t);
+  const workspace = join(f.base, 'workspace');
+  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const run = (...args) => runSelector(['--root', workspace, ...args], options);
+  writeWorkspaceConfig(workspace, JSON.stringify({
+    mode: 'orca',
+    workers: {
+      default: { harness: 'omp', model: '@worker' },
+      classes: {
+        coding: { harness: 'codex', model: 'provider/coding-model' },
+        heavy: { harness: 'claude' },
+        small: { harness: 'agy', model: 'provider/small-model' },
+        'hard-blocker': { harness: 'omp' }
+      },
+      roles: { 'evc-code-reviewer': { harness: 'codex' } }
+    }
+  }));
+  const before = snapshotTree(f.base);
+  assertSuccess(run(), 'orca');
+  assertSuccess(run('--work-class', 'coding'), 'orca', { harness: 'codex', model: 'provider/coding-model' });
+  assertSuccess(run('--role', 'evc-scout', '--work-class', 'small'), 'orca', { harness: 'antigravity', model: 'provider/small-model' });
+  assertSuccess(run('--work-class', 'heavy', '--role', 'evc-scout'), 'orca', { harness: 'claude' });
+  assertSuccess(run('--role', 'evc-code-reviewer', '--work-class', 'coding'), 'orca', { harness: 'codex' });
+  assertSuccess(run('--work-class', 'hard-blocker'), 'orca', { harness: 'omp' });
+  assertSuccess(run('--role', 'evc-scout'), 'orca', { harness: 'omp', model: '@worker' });
+  assert.deepEqual(snapshotTree(f.base), before);
+
+  writeWorkspaceConfig(workspace, '{"mode":"orca","workers":{"default":{"harness":"omp"},"classes":{"coding":{"harness":"codex"}}}}');
+  assertSuccess(run('--work-class', 'small'), 'orca', { harness: 'omp' });
+  writeWorkspaceConfig(workspace, '{"mode":"orca","workers":{"classes":{}}}');
+  assertSuccess(run('--work-class', 'heavy'), 'orca', null);
+  writeWorkspaceConfig(workspace, '{"mode":"native","workers":{"classes":{"coding":{"harness":"codex"}}}}');
+  assertSuccess(run('--work-class', 'coding'), 'native');
+});
+
+test('work classes use whole-file HOME precedence and reject invalid classes and option pairs', (t) => {
+  const f = createFixture(t);
+  const workspace = join(f.base, 'workspace');
+  mkdirSync(workspace);
+  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const run = (...args) => runSelector(['--root', workspace, ...args], options);
+  writeWorkspaceConfig(f.fakeHome, '{"mode":"orca","workers":{"classes":{"coding":{"harness":"codex"}}}}');
+  assertSuccess(run('--work-class', 'coding'), 'orca', { harness: 'codex' });
+  writeWorkspaceConfig(workspace, '{"mode":"orca"}');
+  assertSuccess(run('--work-class', 'coding'), 'orca', null);
+  const invalidClasses = [
+    null, [], '', { unknown: { harness: 'omp' } }, { Coding: { harness: 'omp' } },
+    { coding: null }, { heavy: { model: 'secret-model' } },
+    { small: { harness: 'omp', model: 'has space' } },
+    { 'hard-blocker': { harness: 'omp', extra: 'no' } }
+  ];
+  for (const classes of invalidClasses) {
+    writeWorkspaceConfig(workspace, JSON.stringify({ mode: 'native', workers: { classes } }));
+    assertFailure(run('--work-class', 'coding'), 'CONFIG_INVALID', ['secret-model']);
+  }
+  for (const content of [
+    '{"mode":"orca","workers":{"classes":{},"cl\\u0061sses":{}}}',
+    '{"mode":"orca","workers":{"classes":{"coding":{"harness":"omp"},"c\\u006fding":{"harness":"codex"}}}}'
+  ]) {
+    writeWorkspaceConfig(workspace, content);
+    assertFailure(run('--work-class', 'coding'), 'CONFIG_INVALID');
+  }
+  writeWorkspaceConfig(workspace, '{"mode":"orca"}');
+  for (const args of [
+    ['--work-class'], ['--work-class', 'unknown'], ['--work-class', 'Coding'],
+    ['--work-class', ''], ['--work-class', 'small', '--work-class', 'heavy'],
+    ['--role', 'evc-scout', '--work-class'], ['--work-class', 'coding', '--role', 'scout'],
+    ['--class', 'coding'], ['--work-class=coding']
+  ]) assertFailure(run(...args), 'ROOT_INVALID');
+});
+
+test('rejects malformed worker schemas, decoded duplicates and unsafe model strings', (t) => {
+  const f = createFixture(t);
+  const workspace = join(f.base, 'workspace');
+  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const invalidWorkers = [
+    null, [], '', { extra: {} }, { default: null }, { default: [] },
+    { default: {} }, { default: { model: 'secret-model' } },
+    { default: { harness: 'omp', extra: 'no' } },
+    { default: { harness: 'OMP' } }, { default: { harness: '../omp' } },
+    { default: { harness: '-omp' } }, { default: { harness: 'omp-' } },
+    { default: { harness: 'om_p' } }, { default: { harness: '0mp' } },
+    { roles: null }, { roles: [] }, { roles: 'evc-scout' },
+    { roles: { scout: { harness: 'omp' } } }, { roles: { 'evc-Scout': { harness: 'omp' } } },
+    { roles: { 'evc-scout': null } }, { roles: { 'evc-scout': { harness: {} } } },
+    ...[null, '', false, [], {}, 'has space', ...[9, 0, 127, 133, 0xd800, 0xdfff].map(code => `a${String.fromCharCode(code)}b`)]
+      .map(model => ({ default: { harness: 'omp', model } }))
+  ];
+  const duplicateConfigs = [
+    '{"mode":"orca","workers":{},"wor\\u006bers":{}}',
+    '{"mode":"orca","workers":{"default":{},"def\\u0061ult":{}}}',
+    '{"mode":"orca","workers":{"default":{"harness":"omp","harn\\u0065ss":"codex"}}}',
+    '{"mode":"orca","workers":{"default":{"harness":"omp","model":"a","mo\\u0064el":"b"}}}',
+    '{"mode":"orca","workers":{"roles":{"evc-scout":{"harness":"omp"},"evc-sc\\u006fut":{"harness":"codex"}}}}',
+    '{"mode":"orca","workers":{"roles":{"evc-scout":{"harness":{"nested":{}}}}}}'
+  ];
+  for (const content of [
+    ...invalidWorkers.map(workers => JSON.stringify({ mode: 'orca', workers })),
+    ...duplicateConfigs
+  ]) {
+    writeWorkspaceConfig(workspace, content);
+    // Root-only inspection also validates unused routes; role-aware dispatch cannot bypass it.
+    assertFailure(runSelector(['--root', workspace], options), 'CONFIG_INVALID', ['secret-model']);
+    assertFailure(runSelector(['--root', workspace, '--role', 'evc-scout'], options), 'CONFIG_INVALID', ['secret-model']);
+  }
+});
+
 test('ignores unrelated environment settings, foreign CWD, ancestor, and nested configs', (t) => {
   const f = createFixture(t);
   writeWorkspaceConfig(f.foreignCwd, '{"mode":"orca"}');
@@ -246,6 +437,12 @@ test('rejects invalid CLI arguments and invalid roots with ROOT_INVALID', (t) =>
     ['--root', '.'],
     [`--root=${validWs}`],
     ['--root', validWs, '--extra'],
+    ['--root', validWs, '--role'],
+    ['--root', validWs, '--role', 'scout'],
+    ['--root', validWs, '--role', 'evc-Scout'],
+    ['--root', validWs, '--role', `evc-${'r'.repeat(61)}`],
+    ['--root', validWs, '--role', 'evc-scout', '--role', 'evc-planner'],
+    ['--role', 'evc-scout', '--root', validWs],
     ['--root', validWs, '--root', validWs],
     ['--other', validWs],
     ['--root', `${validWs}/`],
@@ -270,7 +467,7 @@ test('rejects malformed, duplicate, escaped-duplicate, bad UTF-8, overlong, empt
   const cases = [
     ['empty', Buffer.alloc(0)],
     ['whitespace-only', Buffer.from('  \t\r\n ', 'utf8')],
-    ['overlong-1025', Buffer.from('{"mode":"orca"}' + ' '.repeat(1025 - 15), 'utf8')],
+    ['overlong-16385', Buffer.from('{"mode":"orca"}' + ' '.repeat(16385 - 15), 'utf8')],
     ['bad-utf8-invalid-byte', Buffer.from([0xff, 0xfe, 0x7b, 0x7d])],
     ['bad-utf8-truncated', Buffer.concat([Buffer.from('{"mode":"', 'utf8'), Buffer.from([0xc3])])],
     ['utf8-bom', Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('{"mode":"orca"}', 'utf8')])],

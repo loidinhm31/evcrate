@@ -7,10 +7,13 @@ const path = require('node:path');
 const { TextDecoder } = require('node:util');
 
 const MAX_ROOT_BYTES = 4096;
-const MAX_CONFIG_BYTES = 1024;
+const MAX_CONFIG_BYTES = 16 * 1024;
 const CONFIG_DIR = '.evcrate';
 const CONFIG_FILE = 'orchestration.json';
 const VALID_MODES = new Set(['native', 'orca']);
+const ROLE_PATTERN = /^evc-[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const HARNESS_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
+const WORK_CLASSES = ['coding', 'heavy', 'small', 'hard-blocker'];
 const ERROR_CODES = new Set(['ROOT_INVALID', 'CONFIG_UNSAFE', 'CONFIG_INVALID', 'CONFIG_UNREADABLE']);
 
 class ModeResolutionError extends Error {
@@ -51,8 +54,20 @@ function lstatPath(targetPath, optional, missingCode = 'CONFIG_UNSAFE') {
 }
 
 function parseRootArg(argv) {
-  if (!Array.isArray(argv) || argv.length !== 2 || argv[0] !== '--root') fail('ROOT_INVALID');
-  return validateRoot(argv[1]);
+  if (!Array.isArray(argv) || argv.length < 2 || argv.length > 6 || argv.length % 2 !== 0 || argv[0] !== '--root') fail('ROOT_INVALID');
+  const result = { root: validateRoot(argv[1]) };
+  for (let i = 2; i < argv.length; i += 2) {
+    const key = argv[i] === '--role' ? 'role' : argv[i] === '--work-class' ? 'workClass' : null;
+    if (!key || Object.hasOwn(result, key)) fail('ROOT_INVALID');
+    const value = argv[i + 1];
+    if (key === 'role' ? !validIdentifier(value, ROLE_PATTERN) : !WORK_CLASSES.includes(value)) fail('ROOT_INVALID');
+    result[key] = value;
+  }
+  return result;
+}
+
+function validIdentifier(value, pattern) {
+  return typeof value === 'string' && value.length <= 64 && pattern.test(value);
 }
 
 function validateRoot(raw) {
@@ -183,7 +198,7 @@ function readJsonString(text, start) {
       offset += 1;
       let value;
       try { value = JSON.parse(text.slice(start, offset)); } catch { fail('CONFIG_INVALID'); }
-      if (typeof value !== 'string') fail('CONFIG_INVALID');
+      if (typeof value !== 'string' || !value.isWellFormed()) fail('CONFIG_INVALID');
       return { value, nextOffset: offset };
     }
     if (code < 0x20) fail('CONFIG_INVALID');
@@ -192,25 +207,79 @@ function readJsonString(text, start) {
   fail('CONFIG_INVALID');
 }
 
-function parseOrchestrationMode(bytes) {
+// This schema needs only objects and strings. Decode keys before checking duplicates;
+// JSON.parse alone would silently accept duplicate routing decisions.
+function parseOrchestrationConfig(bytes) {
   if (!Buffer.isBuffer(bytes) || bytes.byteLength === 0 || bytes.byteLength > MAX_CONFIG_BYTES) fail('CONFIG_INVALID');
   let text;
   try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { fail('CONFIG_INVALID'); }
   let offset = skipWs(text, 0);
-  if (text[offset] !== '{') fail('CONFIG_INVALID');
-  const key = readJsonString(text, skipWs(text, offset + 1));
-  if (key.value !== 'mode') fail('CONFIG_INVALID');
-  offset = skipWs(text, key.nextOffset);
-  if (text[offset] !== ':') fail('CONFIG_INVALID');
-  const val = readJsonString(text, skipWs(text, offset + 1));
-  if (!VALID_MODES.has(val.value)) fail('CONFIG_INVALID');
-  offset = skipWs(text, val.nextOffset);
-  if (text[offset] !== '}') fail('CONFIG_INVALID');
-  if (skipWs(text, offset + 1) !== text.length) fail('CONFIG_INVALID');
-  return val.value;
+  function string() {
+    const result = readJsonString(text, offset);
+    offset = skipWs(text, result.nextOffset);
+    return result.value;
+  }
+  function object(depth) {
+    if (depth > 4 || text[offset] !== '{') fail('CONFIG_INVALID');
+    const result = Object.create(null);
+    offset = skipWs(text, offset + 1);
+    if (text[offset] === '}') { offset = skipWs(text, offset + 1); return result; }
+    while (true) {
+      const key = string();
+      if (Object.hasOwn(result, key) || text[offset] !== ':') fail('CONFIG_INVALID');
+      offset = skipWs(text, offset + 1);
+      result[key] = text[offset] === '{' ? object(depth + 1) : string();
+      if (text[offset] === '}') { offset = skipWs(text, offset + 1); return result; }
+      if (text[offset] !== ',') fail('CONFIG_INVALID');
+      offset = skipWs(text, offset + 1);
+    }
+  }
+  const config = object(1);
+  if (offset !== text.length) fail('CONFIG_INVALID');
+  assertKeys(config, ['mode', 'workers']);
+  if (!VALID_MODES.has(config.mode)) fail('CONFIG_INVALID');
+  if (Object.hasOwn(config, 'workers')) {
+    assertKeys(config.workers, ['default', 'classes', 'roles']);
+    if (Object.hasOwn(config.workers, 'default')) validateRoute(config.workers.default);
+    if (Object.hasOwn(config.workers, 'classes')) {
+      assertKeys(config.workers.classes, WORK_CLASSES);
+      for (const route of Object.values(config.workers.classes)) validateRoute(route);
+    }
+    if (Object.hasOwn(config.workers, 'roles')) {
+      const roles = config.workers.roles;
+      assertKeys(roles);
+      const entries = Object.entries(roles);
+      if (entries.length > 64) fail('CONFIG_INVALID');
+      for (const [role, route] of entries) {
+        if (!validIdentifier(role, ROLE_PATTERN)) fail('CONFIG_INVALID');
+        validateRoute(route);
+      }
+    }
+  }
+  return config;
 }
 
-function readModeAt(rootPath) {
+function assertKeys(value, allowed) {
+  if (!value || typeof value !== 'object'
+    || (allowed && Object.keys(value).some(key => !allowed.includes(key)))) fail('CONFIG_INVALID');
+}
+
+function validateRoute(route) {
+  assertKeys(route, ['harness', 'model']);
+  if (!validIdentifier(route.harness, HARNESS_PATTERN)) fail('CONFIG_INVALID');
+  if (Object.hasOwn(route, 'model') && (typeof route.model !== 'string' || !route.model
+    || Buffer.byteLength(route.model, 'utf8') > 256 || /[\s\u0000-\u001f\u007f-\u009f]/u.test(route.model))) fail('CONFIG_INVALID');
+  if (route.harness === 'agy') route.harness = 'antigravity';
+}
+
+function selectWorker(config, role, workClass) {
+  const workers = config.workers;
+  if (role !== undefined && workers?.roles && Object.hasOwn(workers.roles, role)) return workers.roles[role];
+  if (workClass !== undefined && workers?.classes && Object.hasOwn(workers.classes, workClass)) return workers.classes[workClass];
+  return workers?.default ?? null;
+}
+
+function readConfigAt(rootPath) {
   const rootStat = inspectRootDirectory(rootPath);
   const dotEvcratePath = path.join(rootPath, CONFIG_DIR);
   const evcrateStat = lstatPath(dotEvcratePath, true);
@@ -230,13 +299,16 @@ function readModeAt(rootPath) {
     return null;
   }
   if (configStat.isSymbolicLink() || !configStat.isFile()) fail('CONFIG_UNSAFE');
-  return parseOrchestrationMode(readBoundedConfig(configPath, configStat, rootPath, rootStat, dotEvcratePath, evcrateStat));
+  return parseOrchestrationConfig(readBoundedConfig(configPath, configStat, rootPath, rootStat, dotEvcratePath, evcrateStat));
 }
 
 function main(argv = process.argv.slice(2)) {
   try {
-    const mode = readModeAt(parseRootArg(argv)) ?? readModeAt(validateRoot(homedir())) ?? 'native';
-    process.stdout.write(`${JSON.stringify({ ok: true, mode })}\n`);
+    const { root, role, workClass } = parseRootArg(argv);
+    const config = readConfigAt(root) ?? readConfigAt(validateRoot(homedir())) ?? { mode: 'native' };
+    const result = { ok: true, mode: config.mode };
+    if ((role !== undefined || workClass !== undefined) && config.mode === 'orca') result.worker = selectWorker(config, role, workClass);
+    process.stdout.write(`${JSON.stringify(result)}\n`);
     return 0;
   } catch (error) {
     const code = error instanceof ModeResolutionError && ERROR_CODES.has(error.code) ? error.code : 'CONFIG_UNREADABLE';

@@ -442,6 +442,38 @@ test('installed runtime entrypoints resolve workspace and HOME precedence in all
     const selector = join(resourceRoot, relativeSelector);
     assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace], foreignCwd, env)), { ok: true, mode: 'native' }, target);
     assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', foreignCwd], workspace, env)), { ok: true, mode: 'orca' }, target);
+    const workerConfig = JSON.stringify({
+      mode: 'orca',
+      workers: {
+        default: { harness: 'omp', model: '@worker' },
+        classes: { coding: { harness: 'codex', model: 'provider/model' }, heavy: { harness: 'claude' } },
+        roles: { 'evc-scout': { harness: 'agy' } }
+      }
+    });
+    writeFileSync(switchPath, workerConfig);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace], foreignCwd, env)), { ok: true, mode: 'orca' }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--role', 'evc-scout'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'antigravity' } }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--role', 'evc-planner'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'omp', model: '@worker' } }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--role', 'evc-planner', '--work-class', 'coding'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'codex', model: 'provider/model' } }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--work-class', 'heavy'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'claude' } }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--work-class', 'coding', '--role', 'evc-scout'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'antigravity' } }, target);
+    writeFileSync(homeDefault, workerConfig);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', foreignCwd, '--role', 'evc-planner'], workspace, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'omp', model: '@worker' } }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', foreignCwd, '--work-class', 'coding'], workspace, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'codex', model: 'provider/model' } }, target);
+    writeFileSync(switchPath, '{"mode":"orca"}');
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--role', 'evc-scout'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: null }, target);
+    writeFileSync(switchPath, '{"mode":"native"}');
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--role', 'evc-planner'], foreignCwd, env)),
+      { ok: true, mode: 'native' }, target);
+    writeFileSync(homeDefault, '{"mode":"orca"}');
   }
 });
 

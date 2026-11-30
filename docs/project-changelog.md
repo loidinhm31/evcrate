@@ -2,8 +2,16 @@
 
 ## Unreleased
 
-**Updated:** 2026-11-22
+**Updated:** 2026-11-30
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-11-30 — fix(orchestration): carry complete actor instructions
+
+- Require complete named-actor instructions in Orca task specs rather than only a name or file pointer. Generic class-only tasks need no actor; routing fallback must retain any named actor. Plain instruction text crosses harnesses without destination-native agent-file conversion; model selection and permissions remain separate.
+
+### 2026-11-30 — feat(orchestration): configurable Orca worker routes
+
+- Added optional default, work-class, and exact-role worker routes while preserving mode-only configuration and selector output. Added first-time setup guidance and an illustrative config; removed the hard-coded work-class model policy.
 
 ### Delegation mode: simpler Orca setup
 

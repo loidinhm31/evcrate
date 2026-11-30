@@ -1,0 +1,26 @@
+{
+  "mode": "orca",
+  "workers": {
+    "default": {
+      "harness": "agy"
+    },
+    "classes": {
+      "coding": {
+        "harness": "agy",
+        "model": "gemini-4-hydrogen-high"
+      },
+      "heavy": {
+        "harness": "agy",
+        "model": "gemini-4-neon-high"
+      },
+      "small": {
+        "harness": "agy",
+        "model": "gemini-3.8-flash-high"
+      },
+      "hard-blocker": {
+        "harness": "agy",
+        "model": "gemini-4-carbon-high"
+      }
+    }
+  }
+}
