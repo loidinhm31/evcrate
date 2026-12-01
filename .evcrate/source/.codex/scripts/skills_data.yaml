@@ -159,6 +159,13 @@
   category: multimedia
   has_scripts: true
   has_references: true
+- source: merge-risk/SKILL.md
+  name: merge-risk
+  path: merge-risk/SKILL.md
+  description: Assess merge risk across Alignment, Impact, Verification, Rollback cost, and Error detection with weighted, evidence-backed verdicts and a succinct five-category card. Use before approving code phases, creating pull requests, or merging changes.
+  category: other
+  has_scripts: false
+  has_references: false
 - source: mermaidjs-v11/SKILL.md
   name: mermaidjs-v11
   path: mermaidjs-v11/SKILL.md
@@ -208,6 +215,13 @@
   category: utilities
   has_scripts: true
   has_references: true
+- source: show-me/SKILL.md
+  name: show-me
+  path: show-me/SKILL.md
+  description: 'Visualize code changes, architecture, or runtime flow using the smallest visual view: ASCII trees, pseudocode, and diffs for terminal output, Mermaid for PR bodies and markdown reports, and optional plans-scoped HTML artifacts.'
+  category: other
+  has_scripts: false
+  has_references: false
 - source: svg-icon-generator/SKILL.md
   name: svg-icon-generator
   path: svg-icon-generator/SKILL.md

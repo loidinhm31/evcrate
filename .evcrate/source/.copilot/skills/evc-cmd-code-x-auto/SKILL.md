@@ -109,16 +109,17 @@ Mark Step 3 complete in `TodoWrite`, mark Step 4 in_progress.
 
 Call `evc-code-reviewer` subagent: "Review code changes in **Step 2** of plan phase [phase-name]. Check security, performance, architecture, YAGNI/KISS/DRY. Return score (X/10), critical issues list, warnings list, suggestions list."
 
+Verify the reviewer's terminal result before assessment or advancement. Propagate orchestration blockers unchanged; do not replace a missing or failed reviewer.
+
 **Auto-Handling Logic (max 3 cycles):**
 
 ```
 cycle = 0
 LOOP:
-  1. Run evc-code-reviewer → get score, critical_count, warnings, suggestions
+  1. Run preflight and evc-code-reviewer → verify terminal result; get score, critical_count, warnings, suggestions
   2. LOG findings: "Review: [score]/10 | Critical: [N] | Warnings: [N] | Suggestions: [N]"
   3. IF score >= 9.5 AND critical_count == 0:
-     → Output: "✓ Step 4: Code reviewed - [score]/10 - Auto-approved ([warnings] warnings logged)"
-     → PROCEED to Step 5
+     → Record auto-approval of review; proceed to Merge Risk Gate below
   4. ELSE IF critical_count > 0 AND cycle < 3:
      → Output: "⚙ Step 4: Auto-fixing [critical_count] critical issues (cycle [cycle+1]/3)"
      → Implement fixes for critical issues
@@ -128,22 +129,37 @@ LOOP:
      → ESCALATE TO USER (auto-fix exhausted)
      → DISPLAY all findings to user (critical, warnings, suggestions with file:line)
      → Use user input:
-       - "Fix remaining issues manually" → implement, restart cycle counter
-       - "Approve with noted issues" → proceed with warnings
+       - "Fix remaining issues manually" → implement, re-run evc-tester, restart cycle counter, GOTO LOOP
+       - "Approve with noted issues" → proceed to Merge Risk Gate below; review approval does not override High risk
        - "Abort workflow" → stop
   6. ELSE (no critical, but score < 9.5):
-     → Output: "✓ Step 4: Code reviewed - [score]/10 - Approved ([warnings] warnings, [suggestions] suggestions logged)"
-     → PROCEED to Step 5
+     → Record review approval with logged warnings/suggestions; proceed to Merge Risk Gate below
 ```
+
+**Merge Risk Gate — before Step 4 completes:**
+
+1. Run `/evc-cmd-review-x-risk --assess-only` inline after the review gate resolves. To pass the active plan, resolve a readable regular file inside the workspace and use `/evc-cmd-review-x-risk "" "<plan-path>" --assess-only`; never pass a plan directory or raw arguments.
+2. On scope error or missing risk verdict, report the error; obtain a valid base ref and reassess, or abort. Keep any supplied base for mitigation and reassessment. Never advance on unresolved risk.
+3. Show the compact `show-me` visual and `merge-risk` card. Low or Medium → complete Step 4 and proceed to Step 5 automatically.
+4. High → output `⏸ Step 4: Merge risk HIGH - WAITING for user decision`; stop before Step 5 and use `user input`:
+   - **Mitigate risks** (offer once per phase): Run `/evc-cmd-review-x-risk` inline without `--assess-only`, with the same base and plan scope. Require explicit confirmation before edits.
+     - If files changed, run preflight and scoped `evc-tester`; require a verified passing terminal result. Invalidate the prior review approval and return to the Step 4 reviewer loop without resetting its auto-fix counter. After review resolves again, run `/evc-cmd-review-x-risk --assess-only` with the same scope and display the refreshed brief before deciding whether to proceed.
+     - If only new verification evidence was collected, refresh the brief via `/evc-cmd-review-x-risk --assess-only` with the same scope. If declined or unchanged, retain the initial brief.
+     - Propagate orchestration blockers unchanged; stop on failed verification or unresolved reassessment. Low/Medium after reassessment can proceed; if still High after the mitigation attempt, offer only **Proceed to commit anyway** or **Abort workflow**. Do not reuse review or mitigation approval.
+   - **Proceed to commit anyway:** Record the explicit override and noted High risk, then proceed to Step 5.
+   - **Abort workflow:** Stop without staging or committing.
+
+No explicit answer to a High-risk prompt means stop without staging or committing.
 
 **Critical issues:** Security vulnerabilities (XSS, SQL injection, OWASP), performance bottlenecks, architectural violations, principle violations.
 
 **Output formats:**
-- Auto-approved: `✓ Step 4: Code reviewed - 9.8/10 - Auto-approved (2 warnings logged)`
-- After auto-fix: `✓ Step 4: Code reviewed - 7.2/10 → Auto-fixed 2 critical → 9.5/10 - Approved`
+- Auto-approved: `✓ Step 4: Code reviewed - 9.8/10 - Auto-approved (2 warnings logged) - Merge risk Low`
+- After auto-fix: `✓ Step 4: Code reviewed - 7.2/10 → Auto-fixed 2 critical → 9.5/10 - Approved - Merge risk Medium`
 - Escalation: `⚠ Step 4: 3 fix cycles exhausted, [N] critical remain - User input required`
+- High risk overridden: `✓ Step 4: Code reviewed - [score]/10 - Merge risk High (user override)`
 
-**Validation:** Step 4 INCOMPLETE if critical issues > 0 AND user hasn't approved.
+**Validation:** Step 4 is incomplete until review is resolved (zero critical issues or explicit review approval) and merge risk is assessed as Low/Medium or explicitly overridden as High.
 
 Mark Step 4 complete in TodoWrite, mark Step 5 in_progress.
 
@@ -160,7 +176,7 @@ Mark Step 4 complete in TodoWrite, mark Step 5 in_progress.
 
 3. **AUTO-COMMIT (after steps 1 and 2 completes):**
 - **Call** `evc-git-manager` subagent to handle git operation.
-- Run only if: Steps 1 and 2 successful + Tests passed
+- Run only if: Steps 1 and 2 successful + Tests passed + Step 4 review and merge-risk gates passed. High risk requires mitigation below High or an explicit High-risk override; unresolved risk always blocks.
 - Auto-stage, commit with conventional commit message based on actual changes
 
 **Validation:** Steps 1 and 2 must complete successfully. Step 3 (auto-commit) runs only if conditions met.
@@ -203,7 +219,7 @@ Use `user input` tool to ask these questions:
 
 **Blocking gates:**
 - Step 3: Tests must be 100% passing
-- Step 4: Critical issues must be 0
+- Step 4: Review and merge-risk gates both passed; do not stage or commit on unresolved risk or High risk without an explicit override.
 
 **REMEMBER:**
 - Do not skip steps. Do not proceed if validation fails.

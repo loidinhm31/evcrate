@@ -90,12 +90,18 @@ Mark Step 2 complete in TodoWrite, mark Step 3 in_progress.
 
 Call `evc-code-reviewer` subagent: "Review changes for plan phase [phase-name]. Check security, performance, architecture, YAGNI/KISS/DRY. Return score (X/10), critical issues list, warnings list, suggestions list."
 
+Verify the reviewer's terminal result before assessment or approval. Propagate orchestration blockers unchanged; do not replace a missing or failed reviewer.
+
 **Display + Approve Flow (optimized for speed):**
 
 ```
-1. Run evc-code-reviewer → get score, critical_count, warnings, suggestions
+1. Run preflight and evc-code-reviewer → verify terminal result; get score, critical_count, warnings, suggestions
 
-2. DISPLAY FULL FINDINGS + SUMMARY TO USER:
+2. Run /evc-cmd-review-x-risk --assess-only inline. To pass the active plan, resolve a readable regular file inside the workspace and use /evc-cmd-review-x-risk "" "<plan-path>" --assess-only; never pass a plan directory or raw arguments.
+   → On scope error, report it and request a valid base ref or abort; do not fabricate a card or advance without one.
+   → Skipped tests normally mean weak Verification (⚠️); cite any existing evidence only for the state it covered.
+
+3. DISPLAY FULL FINDINGS + SUMMARY TO USER:
    ┌─────────────────────────────────────────┐
    │ Code Review Results: [score]/10         │
    ├─────────────────────────────────────────┤
@@ -108,16 +114,24 @@ Call `evc-code-reviewer` subagent: "Review changes for plan phase [phase-name]. 
    │  - [issue] at [file:line]               │
    │ Suggestions ([N]): NICE TO HAVE         │
    │  - [suggestion]                         │
+   │ Show-me: [compact visual]              │
+   │ Merge Risk Card: [five verdicts]       │
    └─────────────────────────────────────────┘
 
-3. Use user input (header: "Review & Approve"):
+4. Use user input (header: "Review & Approve"):
    IF critical_count > 0:
-     - "Fix critical + approve" → implement critical fixes, PROCEED to Step 4
+     - "Fix critical + approve" → implement only the reviewed critical fixes, run /evc-cmd-review-x-risk --assess-only inline with the same base and plan, then display the refreshed brief and proceed to Step 4 only if the assessment resolves. Do not run tests.
+     - "Mitigate risks" → follow step 5
      - "Approve anyway" → PROCEED to Step 4
      - "Abort" → stop workflow
    ELSE:
      - "Approve" → PROCEED to Step 4
+     - "Mitigate risks" → follow step 5
      - "Abort" → stop workflow
+
+5. Single-pass mitigation: run /evc-cmd-review-x-risk inline without --assess-only, with the same base and plan scope. Require explicit confirmation before edits. Do not run tests or delegate verification, including through the risk command.
+   → After edits, refresh and show the visual and risk card; do not present pre-edit verification as current. If declined or nothing applied, keep the initial brief and say nothing changed.
+   → user input one last time: "Approve" (or "Approve anyway" if critical issues were noted) → Step 4; "Abort" → stop. Do not loop.
 ```
 
 **Note:** No fix loop to respect speed intent. If user wants iterative fixes, use `/evc-cmd-code` instead.

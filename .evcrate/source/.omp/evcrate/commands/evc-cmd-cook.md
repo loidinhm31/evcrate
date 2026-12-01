@@ -119,6 +119,7 @@ Before handoff, verify the plan accounts for:
 * `evc-debugger` investigates verified check failures from completed tester assignments, then fixes are retested; do not dispatch a debugger for an orchestration blocker.
 * `evc-code-reviewer` subagent reviews security, performance, architecture, and YAGNI/KISS/DRY.
 * Critical review issues are fixed and retested before completion unless user explicitly approves otherwise.
+* `/evc-cmd-review-x-risk` produces an evidence-backed merge-risk card and `show-me` visual in `/evc-cmd-code` Step 4.
 
 ### 9. Project Management & Documentation
 

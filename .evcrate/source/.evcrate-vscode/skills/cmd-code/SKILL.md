@@ -93,16 +93,19 @@ Mark Step 3 complete in manage_todo_list, mark Step 4 in_progress.
 
 Call exactly one `evc-code-reviewer` subagent per review cycle: "Review changes for plan phase [phase-name]. Check security, performance, architecture, YAGNI/KISS/DRY. Return a terminal report with score (X/10), critical issues list, warnings list, suggestions list, reviewed files, validation commands/results, and unresolved questions. Do not return a progress-only response."
 
-**Review completion gate:** Verify the assigned reviewer's terminal result before displaying findings and asking for approval. A failed, interrupted, missing, or unverifiable review is a blocker, not a score or permission to replace the reviewer.
+**Review completion gate:** Verify the assigned reviewer's terminal result before running risk assessment, displaying findings, or asking for approval. A failed, interrupted, missing, or unverifiable review is a blocker, not a score or permission to replace the reviewer.
 
 **Interactive Review-Fix Cycle (max 3 cycles):**
 
 ```
 cycle = 0
 LOOP:
-  1. Run evc-code-reviewer → get score, critical_count, warnings, suggestions
+  1. Run preflight and evc-code-reviewer → verify terminal result; get score, critical_count, warnings, suggestions
 
-  2. DISPLAY FULL FINDINGS + SUMMARY TO USER:
+  2. Run /evc:cmd-review-x-risk --assess-only inline. To pass the active plan, resolve a readable regular file inside the workspace and use /evc:cmd-review-x-risk "" "<plan-path>" --assess-only; never pass a plan directory or raw arguments.
+     → On scope error, report it and obtain a valid base ref or abort; do not fabricate a card or advance without one. Reuse a supplied base throughout this cycle.
+
+  3. DISPLAY FULL FINDINGS + SUMMARY TO USER:
      ┌─────────────────────────────────────────┐
      │ Code Review Results: [score]/10         │
      ├─────────────────────────────────────────┤
@@ -115,22 +118,31 @@ LOOP:
      │  - [issue] at [file:line]               │
      │ Suggestions ([N]): NICE TO HAVE         │
      │  - [suggestion]                         │
+     │ Show-me: [compact visual]              │
+     │ Merge Risk Card: [five verdicts]       │
      └─────────────────────────────────────────┘
 
-  3. Use AskUserQuestion (header: "Review & Approve"):
+  4. If cycle >= 3, output "⚠ 3 review cycles completed. Final decision required."
+     → AskUserQuestion: "Approve with noted issues" → Step 5; "Abort workflow" → stop. Offer no further fixes or mitigation.
+
+  5. Otherwise use AskUserQuestion (header: "Review & Approve"):
      IF critical_count > 0:
        - "Fix critical issues" → implement fixes, re-run evc-tester, cycle++, GOTO LOOP
        - "Fix all issues" → implement all fixes, re-run evc-tester, cycle++, GOTO LOOP
+       - "Mitigate risks" → follow step 6
        - "Approve anyway" → PROCEED to Step 5
        - "Abort" → stop workflow
      ELSE:
        - "Approve" → PROCEED to Step 5
-       - "Fix warnings/suggestions" → implement fixes, cycle++, GOTO LOOP
+       - "Fix warnings/suggestions" → implement fixes, run preflight and scoped evc-tester, require a verified passing terminal result, cycle++, GOTO LOOP. Stop on failure; propagate orchestration blockers unchanged.
+       - "Mitigate risks" → follow step 6
        - "Abort" → stop workflow
 
-  4. IF cycle >= 3 AND user selects fix:
-     → Output: "⚠ 3 review cycles completed. Final decision required."
-     → Use AskUserQuestion: "Approve with noted issues" / "Abort workflow"
+  6. Mitigation: run /evc:cmd-review-x-risk inline without --assess-only, with the same base and plan scope. Require explicit confirmation before edits.
+     → If declined or no mitigation applied and no new evidence, return to the decision prompt without claiming a change.
+     → If applied, run preflight and scoped evc-tester, require a verified passing terminal result, then cycle++ and GOTO LOOP for fresh review and assessment.
+     → If only new verification evidence was collected, refresh the assessment and decision prompt without another fix cycle.
+     → Propagate orchestration blockers unchanged; stop on failed verification.
 ```
 
 **Critical issues:** Security vulnerabilities (XSS, SQL injection, OWASP), performance bottlenecks, architectural violations, principle violations.

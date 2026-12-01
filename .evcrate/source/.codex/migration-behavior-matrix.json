@@ -457,6 +457,14 @@
     {
       "classification": "command-prose",
       "kind": "command-prose",
+      "source": "evc-cmd-review-x-risk.md",
+      "status": "migrated",
+      "target": ".agents/skills/evc-cmd-review-x-risk/SKILL.md",
+      "target_name": "evc-cmd-review-x-risk"
+    },
+    {
+      "classification": "command-prose",
+      "kind": "command-prose",
       "source": "evc-cmd-scout-x-ext.md",
       "status": "migrated",
       "target": ".agents/skills/evc-cmd-scout-x-ext/SKILL.md",
@@ -753,6 +761,14 @@
     {
       "classification": "skill-package",
       "kind": "skill-package",
+      "source": "merge-risk/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/merge-risk/SKILL.md",
+      "target_name": "merge-risk"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
       "source": "mermaidjs-v11/SKILL.md",
       "status": "migrated",
       "target": ".agents/skills/mermaidjs-v11/SKILL.md",
@@ -805,6 +821,14 @@
       "status": "migrated",
       "target": ".agents/skills/sequential-thinking/SKILL.md",
       "target_name": "sequential-thinking"
+    },
+    {
+      "classification": "skill-package",
+      "kind": "skill-package",
+      "source": "show-me/SKILL.md",
+      "status": "migrated",
+      "target": ".agents/skills/show-me/SKILL.md",
+      "target_name": "show-me"
     },
     {
       "classification": "skill-package",
