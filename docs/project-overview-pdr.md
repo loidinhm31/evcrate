@@ -3,7 +3,7 @@
 **Baseline:** `evcrate@3.0.0` (private Node/TypeScript package, Node `>=22.19.0`).
 **Target Topology:** `3.0.0` (stable on `main`).
 **Status:** Requirements for the completed harness-only repository cutover; live vendor/native-host acceptance remains separate.
-**Updated:** 2026-10-12
+**Updated:** 2026-12-01
 **Scope:** EVCrate package, seven persisted target projections, resource management, atomic publication, recovery, and release.
 
 EVCrate turns one canonical agent-harness source tree into verified target
@@ -58,8 +58,8 @@ on the matching hosted x64 matrix. Prior candidate results are not current accep
 
 **Requirement:** Canonical harness resources are authored only under
 `.evcrate/source/.claude/`. Target manifests and overlays select generated outputs.
-The canonical inventory is 138 resources: 17 agents, 69 commands, 13 hooks,
-35 skills, and 4 workflows.
+The canonical inventory is 140 resources: 17 agents, 70 commands, 13 hooks,
+36 skills, and 4 workflows.
 
 **Acceptance:** A build reads canonical `.claude/AGENTS.md` through the resource
 graph, registers every current fixed adapter, rejects missing/duplicate/unsupported
@@ -167,7 +167,7 @@ recorded ownership controls pruning. Candidate builds on `main` validate via dis
 **Requirement:** OMP and Pi projections wrap command invocations in bounded, versioned
 native context headers (`evcrate_omp_command_context` v3 and `evcrate-pi-command-context` v2)
 while transporting raw task arguments unchanged. The advisor subsystem, `advisory-interview.md`,
-`plan-progress.md`, and `/evc-cmd-advise` are retired; all 69 canonical commands use pure
+`plan-progress.md`, and `/evc-cmd-advise` are retired; all 70 canonical commands use pure
 baseline prompt structures.
 
 **Acceptance:** Exact OMP v3/Pi v2 headers are specified in [architecture](./system-architecture.md#5-native-command-context).
@@ -355,7 +355,7 @@ not qualification of the current source cutover or inline interview.
 Repository build, regeneration, Linux installer, and automated test gates are exercised
 for this cutover; live vendor/GUI and native Windows host acceptance remain separate.
 
-1. Seven schema-2 target definitions and the 138-resource registry validate.
+1. Seven schema-2 target definitions and the 140-resource registry validate.
 2. Clean build, deterministic projections/catalogs, and strict aggregate/per-target
    BuildManifest v3 pass current provenance/owner/hash checks.
 3. Fresh HOME/project and repeated/subset publication affect only scoped harness

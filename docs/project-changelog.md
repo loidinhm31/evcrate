@@ -2,8 +2,15 @@
 
 ## Unreleased
 
-**Updated:** 2026-11-30
+**Updated:** 2026-12-01
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-12-01 — feat(workflow): review merge risk before approval
+
+- Added the MIT-licensed `show-me` and `merge-risk` skills with their upstream license notices. `/evc-cmd-review-x-risk [base-ref] [plan-path] [--assess-only]` summarizes changes visually, cites evidence for five risk categories, and saves a report. The full command asks before applying mitigations.
+- `/evc-cmd-code`, `-x-parallel`, and `-x-no-test` include the brief in the approval step. `/evc-cmd-code-x-auto` pauses before committing when risk is High. `/evc-cmd-git-x-pr` uses the brief in the PR body, and `/evc-cmd-cook` includes it in its quality gate.
+- Regenerated all seven target projections. The registry now indexes 140 resources (17 agents, 70 commands, 13 hooks, 36 skills, and 4 workflows); the skill catalog lists 39. The earlier cleanup removed `snyk-fix` from both the registry and catalog, and removed `claude-code` from projected skill maps.
+- Phase 05 build and distribution checks passed; 310 scoped tests passed, with one Windows-only skip. In a disposable OMP 19.4.0 repository, the assessor produced a visual, five evidence-backed verdicts, and a report. The High-risk auto-code gate presented its native approval prompt and accepted Abort without changing HEAD or the index. The decision-gate smoke passed once after fixture corrections; it did not establish repeatability, full auto-code workflow coverage, or broader vendor qualification.
 
 ### 2026-11-30 — fix(orchestration): carry complete actor instructions
 

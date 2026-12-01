@@ -4,7 +4,7 @@
 **Target Topology:** `3.0.0` (stable on `main`).
 **Status:** Core architecture for the completed advisor subsystem retirement and 7-target harness-only cutover; Phase 09 records integrated companion qualification and isolated Windows host checks, while interactive Copilot Chat qualification remains blocked.
 **Windows support:** Standalone installer lifecycle and clean-install `version --json` remain the general package boundary. Phase 09 qualifies only the isolated companion scenarios recorded below, not broad Windows runtime parity.
-**Updated:** 2026-10-22
+**Updated:** 2026-12-01
 
 **Authority:** TypeScript control plane and canonical harness resources.
 
@@ -16,7 +16,7 @@ turns these contracts into requirements.
 
 **Status:** Completed in repository cutover (2026-10-11); live vendor/native-host qualification remains separate.
 The advisor subsystem, `advisory-interview.md`, `plan-progress.md`, and `/evc-cmd-advise`
-are retired across all 69 canonical commands. Preserve generic JSON/resource/publication
+are retired across all 70 canonical commands. Preserve generic JSON/resource/publication
 contracts, target context/privacy guards, user-owned settings/history/state, and immutable historical records.
 BuildManifest v3, publication journal v4/marker v3, release metadata v2, and native
 context versions follow the approved advisor subsystem retirement interface freeze
@@ -74,7 +74,7 @@ flowchart TD
 
 | Area | Owner | Editing rule |
 |---|---|---|
-| Canonical harness resources | `.evcrate/source/.claude/` | Author 138 resources: 17 agents, 69 commands, 13 hooks, 35 skills, 4 workflows. Do not hand-edit projections. |
+| Canonical harness resources | `.evcrate/source/.claude/` | Author 140 resources: 17 agents, 70 commands, 13 hooks, 36 skills, 4 workflows. Do not hand-edit projections. |
 | Target policy | `.evcrate/targets/*/manifest.json` and declared overlays | Change policy/overlays, then rebuild. |
 | Generated projections | `.evcrate/source/.claude-projection`, `.agents/skills`, `.codex`, `.antigravity`, `.pi`, `.omp`, `.copilot`, `.evcrate-vscode`, and declared native project documents | Generated output; never hand-edit. |
 | Resource registry | `.evcrate/registry.json` | Schema-2 resource records; separate from schema-2 target definitions and schema-3 build manifests. |
