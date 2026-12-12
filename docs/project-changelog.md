@@ -5,6 +5,12 @@
 **Updated:** 2026-12-12
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
 
+### 2026-12-12 — feat(bots): add reusable Orca coordinator bot kit (Phase 02)
+
+- Added `bots/orca/coordinator/`, an eight-file plain-Markdown kit for owner-managed installation into an Orca bot home. It is outside `package.json#files` and no build or distribution step consumes it.
+- The kit's role-routing step requires the selector's `source` field. The current selector output omits it, so this kit stops at routing until planned Phase 04; no role-level dispatch through the kit is claimed.
+- Cycle 3 checks passed 12/12; review scored 9.5/10 with 0 critical issues, warnings, or suggestions. Bot dry run, install, and live worker launch remain unrun for Phase 06.
+
 ### 2026-12-12 — fix(commands): host-neutral URL-fetch guidance
 
 - Fixed `Error: No such tool available: web-fetch` on hosts whose main context has no direct fetch tool (for example, a host that exposes fetching only through a subagent). `/evc-cmd-content-x-cro` and `/evc-cmd-plan-x-cro` now use `WebFetch` instead of the leaked Gemini tool name `web_fetch`, so the target adapters rewrite it.

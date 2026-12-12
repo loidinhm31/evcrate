@@ -4,7 +4,7 @@
 **Target Topology:** `3.0.0` (stable on `main`).
 **Status:** Core architecture for the completed advisor subsystem retirement and 7-target harness-only cutover; Phase 09 records integrated companion qualification and isolated Windows host checks, while interactive Copilot Chat qualification remains blocked.
 **Windows support:** Standalone installer lifecycle and clean-install `version --json` remain the general package boundary. Phase 09 qualifies only the isolated companion scenarios recorded below, not broad Windows runtime parity.
-**Updated:** 2026-12-01
+**Updated:** 2026-12-12
 
 **Authority:** TypeScript control plane and canonical harness resources.
 
@@ -187,7 +187,11 @@ must retain any named actor; `workers.roles` only overrides harness/model.
 Native Markdown/TOML formats package source definitions, not destination prompt
 requirements; instruction text needs no worker-native agent-file conversion.
 The payload does not register a native agent or grant model/tool permissions.
-This remains coordinator guidance, not automatic interception or proof of quality.
+This remains coordinator guidance, not automatic interception or proof of quality. A
+separate `bots/orca/coordinator/` kit is owner-installed, outside `package.json#files`
+and build/distribution; its route gate stops before role dispatch until planned Phase 04
+adds the selector's absent `source` field. Phase 02 checks were 12/12, review 9.5/10;
+bot dry run, install, and live worker launch remain unrun for Phase 06.
 
 Help helpers resolve their installed target and command catalog from adjacent
 `scanner-layout.json`, not the caller's working directory. Declared adapter inputs
