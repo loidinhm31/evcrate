@@ -2,8 +2,15 @@
 
 ## Unreleased
 
-**Updated:** 2026-12-01
+**Updated:** 2026-12-04
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-12-04 — fix(commands): host-neutral URL-fetch guidance
+
+- Fixed `Error: No such tool available: web-fetch` on hosts whose main context has no direct fetch tool (for example, a host that exposes fetching only through a subagent). `/evc-cmd-content-x-cro` and `/evc-cmd-plan-x-cro` now use `WebFetch` instead of the leaked Gemini tool name `web_fetch`, so the target adapters rewrite it.
+- Commands and the `docs-seeker` and `mcp-builder` skills now say what to do when no direct fetch tool exists: don't guess a tool name; delegate the URL to a subagent that can read web pages, or ask the user for the content. The wording names no host-specific tool, so it reads correctly in all seven targets.
+- Added `tests/adapters/canonical-url-fetch-guidance.test.mjs`. It scans canonical commands, skills, workflows, output styles, `AGENTS.md`, and agent bodies (frontmatter tool lists are excluded) for `web_fetch` and `web-fetch`, and requires a fallback wherever `WebFetch` appears. Two reference-only files are allowlisted.
+- Regenerated all seven target projections, the registry, and the manifests. `distribute:check`, `test:adapters` (245), `test:build-generation` (75), `test:cli` (157, 1 skip), and `test:publication` (127) passed.
 
 ### 2026-12-01 — feat(workflow): review merge risk before approval
 

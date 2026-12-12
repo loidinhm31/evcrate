@@ -14,6 +14,8 @@ Execute scripts to handle entire workflow - no manual URL construction needed.
 
 ## Primary Workflow
 
+**URL fetching:** WebFetch below means the host's direct URL-fetch tool. If no such tool is exposed in your current context, do not call a guessed tool name; delegate the URL reading to a subagent that can read web pages (if the host provides one), otherwise ask the user to supply the content.
+
 **ALWAYS execute scripts in this order:**
 
 ```bash

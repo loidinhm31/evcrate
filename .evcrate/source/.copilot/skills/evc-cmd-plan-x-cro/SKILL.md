@@ -58,7 +58,7 @@ Activate `evc-planning` skill.
 ## Workflow
 
 - If the user provides a screenshots or videos, use `evc-ai-multimodal` skill to describe as detailed as possible the issue, make sure copywriter can fully understand the issue easily based on the description.
-- If the user provides a URL, use `web_fetch` tool to fetch the content of the URL and analyze the current issues.
+- If the user provides a URL, fetch it with WebFetch when available; if no direct fetch tool is exposed in this context, do not guess a tool name: delegate URL reading to a subagent that can read web pages, else ask the user to paste the content. Then analyze the current issues.
 - You can use screenshot capture tools along with `evc-ai-multimodal` skill to capture screenshots of the exact parent container and analyze the current issues with the appropriate Gemini analysis skills (`evc-ai-multimodal` skill, `gemini-video-understanding`, or `gemini-document-processing`).
 - Use `/evc-cmd-scout-x-ext` (preferred) or `/evc-cmd-scout` (fallback) slash command to search the codebase for files needed to complete the task
 - Use `evc-planner` agent to create a comprehensive CRO plan following the progressive disclosure structure:

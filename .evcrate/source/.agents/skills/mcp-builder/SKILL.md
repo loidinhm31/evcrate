@@ -55,6 +55,8 @@ Before diving into implementation, understand how to design tools for AI agents 
 
 #### 1.3 Study MCP Protocol Documentation
 
+**URL fetching:** WebFetch below means the host's direct URL-fetch tool. If no such tool is exposed in your current context, do not call a guessed tool name; delegate the URL reading to a subagent that can read web pages (if the host provides one), otherwise ask the user to supply the content.
+
 **Fetch the latest MCP protocol documentation:**
 
 Use WebFetch to load: `https://modelcontextprotocol.io/llms-full.txt`
