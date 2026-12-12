@@ -14,8 +14,8 @@
         "model": "gemini-4-neon-high"
       },
       "small": {
-        "harness": "agy",
-        "model": "gemini-3.8-flash-high"
+        "harness": "omp",
+        "model": "openai-codex/gpt-6-luna:xhigh"
       },
       "hard-blocker": {
         "harness": "agy",
@@ -24,8 +24,8 @@
     },
     "roles": {
       "evc-scout": {
-        "harness": "agy",
-        "model": "gemini-3.8-flash-high"
+        "harness": "omp",
+        "model": "openai-codex/gpt-6-luna:xhigh"
       },
       "evc-code-reviewer": {
         "harness": "agy",
@@ -40,16 +40,16 @@
         "model": "gemini-4-neon-high"
       },
       "evc-tester": {
-        "harness": "agy",
-        "model": "gemini-3.8-flash-high"
+        "harness": "omp",
+        "model": "openai-codex/gpt-6-luna:xhigh"
       },
       "evc-fullstack-developer": {
         "harness": "agy",
         "model": "gemini-4-hydrogen-high"
       },
       "evc-git-manager": {
-        "harness": "agy",
-        "model": "gemini-3.8-flash-high"
+        "harness": "omp",
+        "model": "openai-codex/gpt-6-luna:xhigh"
       }
     }
   }
