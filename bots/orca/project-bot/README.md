@@ -23,6 +23,8 @@ The kit is plain files. It has no scripts and grants no permissions. `evcrate bo
 
 The template hash covers the `managed` list of `template.json` and every file under its sources. `README.md` and `template.json` are not hashed as files.
 
+A new template version must not turn a managed file path into a folder, or a folder into a file: `update` cannot apply that change.
+
 ## Prerequisites
 
 - A bot **created in the Orca UI first**, so that `<bot-home>/bot.json` exists with a string `id` and `name`.
@@ -74,8 +76,9 @@ evcrate bots update (--name <bot-name> | --all) [--template orca-project-bot] \
 
 Run `update` with `--dry-run` first, then with `--apply`.
 
-- `update` replaces the skill's tracked files and the two managed blocks of `SOUL.md`, and adds new seed lines. Everything else in `SOUL.md` stays as it is.
+- `update` replaces the skill's tracked files and the managed blocks of `SOUL.md`, and adds new seed lines. A block the template dropped is removed and a new one is appended. Everything else in `SOUL.md` stays as it is.
 - Local edits to managed content return `DRIFT_DETECTED`; `--force` overwrites them after a backup.
+- **Unreadable markers.** When a marker of `SOUL.md` was removed or edited, or the file was saved with CRLF line endings, `update` returns `markers-corrupted`, with or without `--force`. Fix the markers, or delete `SOUL.md` and run `update --force` to render it again.
 - **Identity.** The manifest stores the bot's Orca ID and name. The coordinator addresses it as `bot:<orcaBotName>`. If `bot.json` gets another ID, `status` reports `identity-mismatch` and `update` returns `IDENTITY_MISMATCH` unless you pass `--force`.
 - **Copies.** A copied bot home such as `<bot-name>.bak-*` is listed as `orphan` and never updated.
 
