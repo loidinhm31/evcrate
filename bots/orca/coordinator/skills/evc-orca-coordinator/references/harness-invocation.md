@@ -19,3 +19,19 @@ Notes:
 - The `agy` route is the Orca agent id `antigravity`; the selector already returns that name.
 - A worker that hits a permission prompt waits for the owner. Report it; do not change permission settings to get past it.
 - If a command is missing on the worker's harness, write the step's procedure into the spec instead of guessing another name.
+
+## Owner question tool
+
+For every owner decision. Workers use `orca orchestration ask`. Names checked 2026-12-13; only the agy one was run as a live question.
+
+| Harness | Tool | Limits |
+|---|---|---|
+| claude | `AskUserQuestion` | |
+| codex | `request_user_input` | in Default mode needs the `default_mode_request_user_input` feature, off and under development in 0.177.0 |
+| agy | `ask_question` | |
+| omp | `ask` | |
+| pi | `ask_user_question` | not built in; needs a Pi extension that EVCrate does not ship |
+| copilot | `ask_user` | disabled by `--no-ask-user` |
+| vscode | `vscode/askQuestions` | editor chat only; not an Orca agent |
+
+If the tool is missing, ask in the reply, say that it raises no notification, and end the turn.

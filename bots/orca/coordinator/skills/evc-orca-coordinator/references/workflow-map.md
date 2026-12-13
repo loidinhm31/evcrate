@@ -5,7 +5,7 @@ Each EVCrate lifecycle as role steps and owner gates. Every role step goes throu
 Rules for all lifecycles:
 
 - A step starts only on the verified result of the step before it.
-- Owner gates are asked in the bot chat. Silence, a timeout or a worker's opinion is not approval.
+- Ask owner gates with the harness's question tool; typing the question in a reply is enough only when that [tool is missing](harness-invocation.md#owner-question-tool). Silence, a timeout or a worker's opinion is not approval.
 - Record each decision in the run ledger.
 
 ## code

@@ -19,7 +19,7 @@ The kit is plain files. It has no scripts and grants no permissions.
 | `skills/evc-orca-coordinator/references/workflow-map.md` | EVCrate lifecycles as role steps and gates |
 | `skills/evc-orca-coordinator/references/task-spec-template.md` | Worker spec template with examples |
 | `skills/evc-orca-coordinator/references/harness-invocation.md` | Command and actor forms per harness |
-| `skills/evc-orca-coordinator/references/antigravity-cli-surface.md` | Workaround for `agy` starting as a chat |
+| `skills/evc-orca-coordinator/references/antigravity-cli-surface.md` | Fallback for workers that start as a chat |
 
 ## Prerequisites
 
@@ -54,7 +54,12 @@ Run from the kit folder. `<bot-home>` is the bot's folder, usually `~/.orca/bots
 
 4. Publish EVCrate with Orca routing on. An existing `~/.evcrate/orchestration.json` is kept as it is, mode included; a new one holds only `"mode": "orca"`. Either way, set `mode` and `workers.roles` as under [Routes](#routes), or every role runs natively.
 
+   **Back up first:** `publish --apply` can overwrite your own settings and hooks in `~/.claude/settings.json`, `~/.codex/config.toml`, `~/.codex/hooks.json` and `~/.gemini/config/hooks.json`. Compare each with its copy afterwards.
+
    ```bash
+   for f in .claude/settings.json .codex/config.toml .codex/hooks.json .gemini/config/hooks.json; do
+     if [ -f ~/"$f" ]; then cp -p ~/"$f" ~/"$f".before-publish; fi
+   done
    evcrate publish --apply --orchestration-mode orca
    ```
 

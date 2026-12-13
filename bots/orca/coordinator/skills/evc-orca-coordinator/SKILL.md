@@ -50,8 +50,8 @@ Run one lifecycle as role steps with gates. Pick the lifecycle in [workflow-map]
 
    Add `--item <n>` when you coordinate a bot item.
 
-   Placement: `path:<repo>` for the project checkout; `new-child --name <short> --repo path:<repo> --base-branch <ref>` for isolated work; `current` only when you already run inside that checkout (a bot chat's own workspace is the bot home). Pass no `--name`, `--repo` or `--base-branch` for an existing checkout.
-7. **Receipt.** Require `mode=terminal`, a real `term_…` handle and requested = effective harness, plus the model when the route sets one. A mismatch stops the step. An `agy` worker that came up as a chat: tell the owner, then see [antigravity-cli-surface](references/antigravity-cli-surface.md).
+   Placement: `path:<repo>` for the project checkout; `new-child --name <short> --repo id:<repoId> --base-branch <ref>` for isolated work; `current` only when you already run inside that checkout (a bot chat's own workspace is the bot home). Pass no `--name`, `--repo` or `--base-branch` for an existing checkout. `<repoId>` comes from `orca repo list --json`.
+7. **Receipt.** Require `mode=terminal`, a real `term_…` handle and requested = effective harness, plus the model when the route sets one. A mismatch stops the step. A worker of any harness that came up as a chat: stop it, check HEAD and the diff for work it already did (it may have committed), tell the owner, then see [antigravity-cli-surface](references/antigravity-cli-surface.md).
 8. **Wake and evidence.** End your turn; do not poll. On `worker_done`, match Run, Task and Dispatch. Check that the diff stays inside the owned paths and that verification output is fresh. Progress is not done; a missing or partial result is an open gate.
    On a `question`: answer with `orca orchestration reply --id <msg>` when the plan or repository settles it; otherwise ask the owner and record the pending ID.
 9. **Review.** Use a fresh-context reviewer step, as the map says. Never accept an author's own review.
@@ -61,6 +61,7 @@ Run one lifecycle as role steps with gates. Pick the lifecycle in [workflow-map]
 
 ## Rules
 
+- Ask every owner decision with the harness's [question tool](references/harness-invocation.md#owner-question-tool), not only as reply text. This includes a question at the end of a stop report. Exception: a terminal coordinator started from a brief sends it to the bot instead ([Report back](references/antigravity-cli-surface.md#5-report-back)).
 - Model-critical roles (plan, review, any route with a model) get a fresh worker. A reused terminal may report `model: null`: never backfill or waive it.
 - Mail to a finished worker starts a follow-up Dispatch. Record it and gate it on its own receipt and `worker_done`.
 - Only a verified failure from a settled worker enters repair. After 3 repair cycles, stop and escalate with the diff and failing output.
