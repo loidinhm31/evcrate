@@ -11,8 +11,6 @@ description: "Bootstrap project with parallel execution"
 
 ## Workflow
 
-Run the active installed orchestration protocol's preflight for every wave. Return orchestration blockers unchanged; only verified product/check failures from completed roles enter repair.
-
 ### 1. Git Init
 - Check if Git initialized, if not: use `evc-git-manager` (main branch)
 

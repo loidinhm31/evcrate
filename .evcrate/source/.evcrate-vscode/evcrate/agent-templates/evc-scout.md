@@ -94,7 +94,7 @@ Use Glob, Grep, and Read tools for efficient codebase exploration.
 ## Handling Large Files (>25K tokens)
 
 When Read fails with "exceeds maximum allowed tokens":
-1. **Native mode only:** If authorized, use the existing Gemini CLI read fallback: `echo "[question] in [path]" | gemini -y -m gemini-2.5-flash`. Orca workers use the direct reads/searches below instead.
+1. **Gemini CLI** (2M context): `echo "[question] in [path]" | gemini -y -m gemini-2.5-flash`
 2. **Chunked Read**: Use `offset` and `limit` params to read in portions
 3. **Grep**: Search specific content with `Grep pattern="[term]" path="[path]"`
 

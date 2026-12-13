@@ -111,7 +111,12 @@ Current targets: `claude`, `codex`, `antigravity`, `pi`, `omp`, `copilot`, `vsco
 HOME and project publication each run one scoped harness transaction. Project publication does not acquire HOME locks. Failure returns `PUBLICATION_FAILED` (exit 5), or `ROLLBACK_FAILED` (exit 5) if restoration failed. Failed transaction evidence is retained for recovery.
 Publication state is scope-isolated: HOME at `$HOME/.evcrate/publication/`, Project at `stateRoot/project-publication/<canonical SHA-256 identity>`. Before recovery, stop agent processes and ensure roots are owner-controlled, non-symlink paths. Installer rollback and publication recovery are not interchangeable.
 
-### Delegation mode
+### Coordinator bot routing
+
+EVCrate workflows delegate natively in every target. `orchestration.json` and the
+selector `scripts/orchestration-mode.cjs` configure the
+[Orca coordinator bot](bots/orca/coordinator/README.md), which dispatches a role
+to an Orca worker when `workers.roles` lists it. Workflows do not read this file.
 
 Seed a user default or a workspace override when publishing:
 
@@ -126,63 +131,61 @@ only if absent. Plain publish and republish without the option do not touch
 the file, and the option never overwrites it. A failed seed reports an error
 and exits nonzero without rolling back the successful harness publish.
 
-The workspace file takes precedence over the HOME file. If both are absent,
-delegation is native. Invalid or unreadable config blocks delegation. In Orca
-mode, run the coordinator in Orca with the desired worker harness installed
-and enabled. No separate qualification report or hash is needed. See
-[delegation setup](docs/system-architecture.md#workspace-delegation-mode).
+The workspace file takes precedence over the HOME file. If both are absent, the
+mode is `native`. Invalid or unreadable config stops the bot's dispatch. For Orca
+dispatch, run the bot in Orca with the desired worker harness installed and
+enabled. No separate qualification report or hash is needed. See
+[coordinator bot routing](docs/system-architecture.md#coordinator-bot-routing).
 
 ### First-time Orca worker setup
 
 Start from [`.evcrate/orchestration.example.json`](.evcrate/orchestration.example.json).
 It is an example, not an active setting. The selector reads only `orchestration.json`.
 
-1. Build and publish the updated coordinator target **before** adding `workers`
-   to your active config; older installed selectors reject the new fields:
+1. Build and publish **before** adding `workers` to your active config; older
+   installed selectors reject those fields or omit `source`, which the bot needs:
    ```bash
    npm run build
    npm run generate:registry
    npm run generate:manifests
-   node dist/cli/evcrate.js publish --apply --target omp
+   node dist/cli/evcrate.js publish --apply --target claude
    ```
-2. Start a fresh OMP session inside Orca. Confirm the worker harnesses you want
-   are installed and enabled. Model IDs are harness-specific; the example's
-   explicit model is illustrative, not an availability guarantee for your host.
+2. Install the [coordinator bot kit](bots/orca/coordinator/README.md). Confirm
+   the worker harnesses you want are installed and enabled. Model IDs are
+   harness-specific; the example's explicit model is illustrative, not an
+   availability guarantee for your host.
 3. Edit the example for your setup, then put its contents in the workspace
    `.evcrate/orchestration.json`, or `~/.evcrate/orchestration.json` for a user
    default. Back up any existing file before replacing it. For the smallest
-   setup, keep only `mode` and `workers.default`, with `harness: "omp"` and no
-   `model`; workers then use OMP's normal model default.
+   setup, keep `mode: "orca"` and one `workers.roles` entry, such as
+   `"evc-tester": { "harness": "omp" }`; without `model`, that worker uses its
+   harness's normal default.
 4. Validate a role with the selector from the installation you just published:
    ```bash
-   node ~/.omp/agent/evcrate/scripts/orchestration-mode.cjs \
-     --root /absolute/path/to/workspace --role evc-scout --work-class small
+   node ~/.claude/scripts/orchestration-mode.cjs \
+     --root /absolute/path/to/workspace --role evc-tester
    ```
-   This HOME path matches the default publish scope above. A project-scoped OMP
-   installation uses its `.omp/evcrate/scripts/orchestration-mode.cjs` instead.
-   Require exit 0 and `ok: true`. This checks config and resolves the route; it
+   This is the HOME selector the bot runs. Require exit 0, `ok: true` and
+   `source: "role"`. This checks config and resolves the route; it
    does not check live harness/model availability or launch a worker.
 
-`workers.default` selects the usual harness and optional model. `workers.classes`
+`workers.default` is the selector's fallback route. `workers.classes`
 sets reusable policies for `coding` (implementation), `heavy` (debug/research/
 review/design), `small` (scout/test/Git) and `hard-blocker` (explicit blocker
 reasoning). Choose the class by actual work, not the actor's name.
-`workers.roles` adds specific exceptions, such as `evc-code-reviewer`.
-Resolution is **role override → work class → default worker**. Each route is
+`workers.roles` lists the roles the bot sends to Orca workers, such as
+`evc-code-reviewer`. Resolution is **role override → work class → default worker**. Each route is
 complete: omitting its model uses that harness's normal default, never another
 route's model. `agy` is accepted for `antigravity`. `--role` and `--work-class`
 can also be used separately; a role alone never implies a work class.
 Workspace config replaces the entire HOME config; fields are not merged.
 Unavailable configured choices block dispatch rather than silently falling back.
 
-Actor definitions supply optional reusable prompt instructions, separately from
-worker harness/model selection. For a named actor, the coordinator reads its
-complete installed instruction body and embeds it with the assignment and
-constraints; a role name or file pointer alone is insufficient. Generic class-only
-tasks need no actor file, but class/default routing fallback must not drop an
-actor named by the assignment. Instruction text can cross harnesses, including
-Markdown-sourced text sent to Codex, without worker-native agent registration;
-model choices and actual tool permissions remain separate.
+The selector reports where a route came from as `source`: `role`, `class` or
+`default`. The bot starts an Orca worker only for `role`; other roles run as
+native subagents. A worker spec embeds the role's complete installed actor body;
+a role name or file pointer alone is insufficient. Model choices and actual tool
+permissions remain separate.
 
 ## Development and modification workflow
 
@@ -232,7 +235,9 @@ Author canonical target instructions only in `.evcrate/source/.claude/AGENTS.md`
 ### Pre-upgrade customization backup warning
 > **CRITICAL WARNING**: Deletion of obsolete artifacts during upgrade is strictly controlled by **recorded ownership**, not file modification timestamps. If you locally edited any managed legacy file, **those files will be deleted upon upgrading**. You **MUST** back up your local customizations before running `publish --apply` or upgrading via installers.
 
-Untracked user files are never deleted and are reported during publication. Any unmanaged collision at a migrated destination halts publication atomically (`PUBLICATION_FAILED`). See [Pre-Upgrade Backup & Leftover Guidance](./docs/upgrade-backup-and-leftover-guidance.md).
+Untracked user files are never deleted and are reported during publication. Any unmanaged collision at a migrated destination halts publication atomically (`PUBLICATION_FAILED`).
+
+`publish --apply` replaces, not merges, `.claude/settings.json`, `.codex/config.toml`, `.codex/hooks.json`, `.gemini/config/hooks.json`, and the `.evcrateignore` files. User keys and third-party hooks in them are lost. Back them up first and restore them after apply. See [Pre-Upgrade Backup & Leftover Guidance](./docs/upgrade-backup-and-leftover-guidance.md).
 
 ## VS Code Local native support
 

@@ -30,7 +30,7 @@ export function requiredAgentsContext(): string {
     if (!final.isFile() || final.isSymbolicLink() || final.size !== initial.size || final.dev !== initial.dev || final.ino !== initial.ino) throw new Error("payload changed");
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).trim();
     if (!text || text.includes("\0")) throw new Error("payload is empty or invalid");
-    return text + "\n\nActive installed EVCrate resource root: " + JSON.stringify(RESOURCE_ROOT);
+    return text;
   } catch { throw new Error("Required EVCrate AGENTS payload is unsafe or unavailable"); }
   finally { closeSync(descriptor); }
 }

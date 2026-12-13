@@ -19,7 +19,7 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 - `@evcrate/workflows/orchestration-protocol.md`
 - `@evcrate/workflows/primary-workflow.md`
 
-Run the active installed orchestration protocol's preflight before delegation. In Orca mode, use approved MCP tools inline or assign `evc-mcp-manager` to an Orca worker with the required authorized tools. Missing capabilities block; do not start another agent from the worker. The Gemini and native-subagent recipe below is native-mode only.
+Execute MCP operations via **Gemini CLI** to preserve context budget.
 
 ## Execution Steps
 

@@ -26,7 +26,7 @@ Technical question or architecture challenge:
 Current development workflows, system constraints, scale requirements, and business context will be considered:
 - Primary workflow: `./.copilot/evcrate/workflows/primary-workflow.md`
 - Development rules: `./.copilot/evcrate/workflows/development-rules.md`
-- Orchestration protocol: `workflows/orchestration-protocol.md` under the active installed EVCrate resource root; required only before delegation.
+- Orchestration protocols: `./.copilot/evcrate/workflows/orchestration-protocol.md`
 - Documentation management: `./.copilot/evcrate/workflows/documentation-management.md`
 
 **Project Documentation:**

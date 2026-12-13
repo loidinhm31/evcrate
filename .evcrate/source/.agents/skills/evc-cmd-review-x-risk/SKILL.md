@@ -11,11 +11,20 @@ Description: Assess merge risk with a visual summary and optional risk mitigatio
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
+## Subagent Completion Contract
 
+Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
+
+- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
+- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
+- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
+- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
+- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
+- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
+- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 # Review Merge Risk
 
-Run the assessment inline as the main agent, without delegation or orchestration preflight. This is a decision brief, not the independent code review or approval gate.
+Run the assessment inline as the main agent, without delegation. This is a decision brief, not the independent code review or approval gate.
 
 <arguments>{{args}}</arguments>
 
@@ -45,7 +54,7 @@ For `👀` or `⚠️` verdicts only, propose the smallest useful mitigation: re
 
 In remote-only mode, offer local edits only when `git symbolic-ref --quiet HEAD` equals `refs/heads/<source>`, `git rev-parse --verify HEAD` equals the assessed source commit, and `git status --short --untracked-files=all -z` succeeds with no entries. These are write preconditions, not remote diff evidence. Check them before offering edits and again immediately before the first edit. If any check fails, explain why and leave only recommendations; do not switch branches or clean user changes.
 
-Show the initial visual and card, the proposed actions, and their file scope. Use `request_user_input` (or the host's user-input equivalent) to request explicit approval before applying any mitigation. Declined, missing, or unavailable approval means no mitigation and proceed to Step 6. Material scope changes require fresh approval. If approved verification uses `evc-tester` or delegates through `$evc-cmd-test-x-ui`, run the active installed orchestration protocol's preflight before each dispatch and verify its terminal result. Propagate orchestration blockers unchanged; do not substitute another backend or continue as though verification ran.
+Show the initial visual and card, the proposed actions, and their file scope. Use `request_user_input` (or the host's user-input equivalent) to request explicit approval before applying any mitigation. Declined, missing, or unavailable approval means no mitigation and proceed to Step 6. Material scope changes require fresh approval. If approved verification uses `evc-tester` or `$evc-cmd-test-x-ui`, delegate and wait for its terminal result. A missing or failed result means verification did not run: report it and do not continue as though it passed.
 
 ## Step 5: Re-assess after mitigation
 

@@ -623,7 +623,7 @@ function build(context: ProjectionBuildContext): void {
     '',
     '## Antigravity Subagent Model Selection',
     '',
-    'In native delegation mode, when invoking a named subagent with `invoke_subagent`, omit `Subagents[].Model` unless the user explicitly requests an override. The selected agent’s `model:` frontmatter supplies its default tier; do not pass `Model: "inherit"` just because the tool schema describes inheritance as the default.',
+    'When invoking a named subagent with `invoke_subagent`, omit `Subagents[].Model` unless the user explicitly requests an override. The selected agent’s `model:` frontmatter supplies its default tier; do not pass `Model: "inherit"` just because the tool schema describes inheritance as the default.',
     'If you need to report the configured tier, check the selected agent’s definition. A tier is not a guarantee of the exact runtime model.',
     '',
   ].join('\n');

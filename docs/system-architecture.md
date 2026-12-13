@@ -118,9 +118,15 @@ compaction retains an earlier startup message, outgoing context supersedes
 only that startup content; reminders, user/other-extension instructions, and
 session history remain intact. Failed rebuilds still require a fresh safe read.
 
-### Workspace delegation mode
+### Coordinator bot routing
 
-The selector shipped with the active policy checks the following in order:
+Workflows delegate natively in every target; none of them reads
+`orchestration.json` or runs the selector. The owner-installed Orca coordinator
+bot (`bots/orca/coordinator/`, outside `package.json#files` and
+build/distribution) is the consumer: it runs EVCrate lifecycles as role steps
+and resolves each role with the projected `scripts/orchestration-mode.cjs`.
+
+The selector checks the following in order:
 
 1. `<workspace>/.evcrate/orchestration.json` — workspace override.
 2. `~/.evcrate/orchestration.json` — user default, checked only when the first file is absent.
@@ -130,7 +136,7 @@ Either file requires `mode`: `orca` or `native`, and optionally accepts
 `workers.default`, `workers.classes`, and `workers.roles`. The selector uses
 the explicit real workspace root and the coordinator process's OS home
 directory. Malformed, unsafe or unreadable paths block delegation and never
-fall through. There is no per-target mode override or new target.
+fall through. There is no per-target mode override.
 
 Each worker route is complete: required `harness`, optional `model`, and no
 partial inheritance. A missing model uses that harness's normal default, not
@@ -139,18 +145,18 @@ a model from another route. `agy` is an input alias for `antigravity`.
 (debug/research/brainstorm/review/design), `small` (scout/test/Git), and explicitly
 designated `hard-blocker` reasoning. Choose the class from actual work, not the
 actor. `workers.roles` provides exact canonical `evc-*` exceptions.
-Resolution is exact role, supplied work class, default, then the coordinator's
-own harness and normal model default. No role-to-class mapping or wildcards
-are inferred. A workspace config replaces the entire HOME config; fields
-are never merged.
+Resolution is exact role, supplied work class, then default. No role-to-class
+mapping or wildcards are inferred. A workspace config replaces the entire HOME
+config; fields are never merged.
 
 The strict selector bounds config to 16 KiB, role routes to 64, and model IDs
 to 256 UTF-8 bytes. `--role <evc-role>` and `--work-class <class>` may be used
 independently or together, in either order after `--root <workspace>`.
 Without routing options, success retains `{ "ok": true, "mode": "..." }`;
 native mode retains that result even with routing options. Routed Orca calls
-add `worker`, the selected route or `null`. Selection validates config only:
-it does not launch workers or verify live harness/model availability.
+add `worker`, the selected route or `null`, and with a route `source`: `role`,
+`class` or `default`. Selection validates config only: it does not launch
+workers or verify live harness/model availability.
 
 An explicit `publish --apply --orchestration-mode native|orca` on the CLI
 can initialize the file in the selected HOME or project scope after the harness
@@ -158,40 +164,18 @@ transaction commits. It creates only, never overwrites, and does not add the fil
 to the managed inventory or recovery journal. A seeding error is reported on
 stderr with a nonzero exit; the JSON result remains the committed harness receipt.
 
-In Orca mode, the coordinator must be attached to local Orca and the selected
-harness must be enabled and able to perform the assigned role. Orca manages
-worker launch and completion; EVCrate supplies the role and scope and verifies
-the matching terminal result. There is no separate EVCrate admission record or
-digest. Existing permissions apply; choosing Orca does not grant write access.
-No native, subprocess, or nested-agent fallback. Reconcile outstanding writes
-before switching modes or reassigning their scope. This policy is projected
-guidance, not tool interception; the projection checks do not prove live
-behavior on every host.
-
-Configured choices are explicit selections: unavailable or unsupported
-harness/model choices block dispatch rather than silently substituting another
-route. Literal launch arguments, effective-model evidence and reused-conversation
-gates remain required. Publish an updated coordinator selector before opting in
-to `workers`; older installed selectors reject these fields. See
-[first-time setup](../README.md#first-time-orca-worker-setup) and the
-[illustrative configuration](../.evcrate/orchestration.example.json).
-Local selector and seven-target installed-entrypoint checks are recorded in the
-[validation report](../plans/261130-0937-configurable-orca-workers/reports/tester-classes-validation.md);
-they do not establish live model enforcement or non-Linux runtime parity.
-
-For a named actor, the coordinator reads its active installed definition and embeds
-the complete decoded instructions with the assignment and execution/result contract
-in the Orca task spec; a role name or file pointer alone is insufficient.
-Generic class-only tasks need no actor file. Routing fallback to class/default
-must retain any named actor; `workers.roles` only overrides harness/model.
-Native Markdown/TOML formats package source definitions, not destination prompt
-requirements; instruction text needs no worker-native agent-file conversion.
-The payload does not register a native agent or grant model/tool permissions.
-This remains coordinator guidance, not automatic interception or proof of quality. A
-separate `bots/orca/coordinator/` kit is owner-installed, outside `package.json#files`
-and build/distribution; its route gate stops before role dispatch until planned Phase 04
-adds the selector's absent `source` field. Phase 02 checks were 12/12, review 9.5/10;
-bot dry run, install, and live worker launch remain unrun for Phase 06.
+Dispatch is role-level. With `mode: "orca"`, only a `source: "role"` result starts
+an Orca worker, on exactly that route; `class`, `default` and `null` results run
+as native subagents. A failed selector, or a route without `source`, stops the
+step with no fallback. Worker specs embed the role's complete installed actor
+body; launch receipts, completion evidence and owner gates are defined in the
+kit's [coordination ability](../bots/orca/coordinator/skills/evc-orca-coordinator/SKILL.md).
+Choosing Orca does not grant write access. This is coordinator guidance, not tool
+interception; repository checks do not prove live bot or worker behavior. See
+[first-time setup](../README.md#first-time-orca-worker-setup), the
+[illustrative configuration](../.evcrate/orchestration.example.json) and the
+[validation report](../plans/261130-0937-configurable-orca-workers/reports/tester-classes-validation.md)
+for the earlier selector checks.
 
 Help helpers resolve their installed target and command catalog from adjacent
 `scanner-layout.json`, not the caller's working directory. Declared adapter inputs
@@ -531,6 +515,9 @@ snapshot/digest feeds a single harness transaction in scalar `--scope home|proje
      (`.agents/skills`, `.codex`, `.pi`, `.gemini/config`, `.omp`, `.claude`, `.copilot`, `.evcrate-vscode`,
      without `.evcrate/bin`). Codex owns `.agents/skills` and `.codex/AGENTS.md`; Antigravity maps to
      `.gemini/config`, never its vendor parent. Native leaf ownership preserves unrelated siblings.
+     Projected config files without `shared_json` (Claude `settings.json`, Codex `config.toml`/`hooks.json`,
+     Gemini `hooks.json`, `.evcrateignore`) are whole-file updates: user keys and third-party hooks are not
+     merged. Copilot and Pi merge only declared `managed_keys`. See [upgrade guidance](./upgrade-backup-and-leftover-guidance.md).
    - Project output binds only under the approved canonical `--project-root`,
      in deterministic declared order. Installed wrappers resolve resources from
      their installation location, not project cwd. Runtime cwd is task context.

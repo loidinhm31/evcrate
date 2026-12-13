@@ -5,6 +5,14 @@
 **Updated:** 2026-12-12
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
 
+### 2026-12-12 — refactor(orchestration): native workflows; Orca coordinator bot kit
+
+- Workflows, agents, commands and adapters delegate natively again. The merge-risk flow is kept, in native wording.
+- The `orchestration.json` system is kept: config and example, selector and `publish --orchestration-mode`. Only the Orca coordinator bot consumes it.
+- The selector adds `source` (`role`, `class` or `default`) next to a non-null `worker`. Additive; config schema, precedence and error codes are unchanged.
+- Orca coordination lives in `bots/orca/coordinator/`, installed by its owner. It supplies the `source` field the Phase 02 entry below was waiting for.
+- No breaking CLI change. Install, live dispatch and HOME republish are not yet verified.
+
 ### 2026-12-12 — feat(bots): add reusable Orca coordinator bot kit (Phase 02)
 
 - Added `bots/orca/coordinator/`, an eight-file plain-Markdown kit for owner-managed installation into an Orca bot home. It is outside `package.json#files` and no build or distribution step consumes it.

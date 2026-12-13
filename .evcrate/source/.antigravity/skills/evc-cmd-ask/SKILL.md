@@ -20,7 +20,7 @@ Technical question or architecture challenge:
 Current development workflows, system constraints, scale requirements, and business context will be considered:
 - Primary workflow: `./.antigravity/workflows/primary-workflow.md`
 - Development rules: `./.antigravity/workflows/development-rules.md`
-- Orchestration protocol: `workflows/orchestration-protocol.md` under the active installed EVCrate resource root; required only before delegation.
+- Orchestration protocols: `./.antigravity/workflows/orchestration-protocol.md`
 - Documentation management: `./.antigravity/workflows/documentation-management.md`
 
 **Project Documentation:**

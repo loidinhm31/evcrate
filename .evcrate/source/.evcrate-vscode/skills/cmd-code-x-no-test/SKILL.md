@@ -34,7 +34,10 @@ argument-hint: "[plan]"
 
 **Output:** `✓ Step 0: [Plan Name] - [Phase Name]`
 
-**Delegation:** Run the active installed orchestration protocol's preflight before each role dispatch. Return orchestration blockers unchanged; do not retry or proceed to finalization.
+**Subagent Pattern (use throughout):**
+```
+Task(subagent_type="[type]", prompt="[task description]", description="[brief]")
+```
 
 ---
 
@@ -78,12 +81,12 @@ Mark Step 2 complete in manage_todo_list, mark Step 3 in_progress.
 
 Call `evc-code-reviewer` subagent: "Review changes for plan phase [phase-name]. Check security, performance, architecture, YAGNI/KISS/DRY. Return score (X/10), critical issues list, warnings list, suggestions list."
 
-Verify the reviewer's terminal result before assessment or approval. Propagate orchestration blockers unchanged; do not replace a missing or failed reviewer.
+Wait for the reviewer's terminal result before assessment or approval. A missing or failed reviewer is an incomplete gate: stop and report; do not replace it.
 
 **Display + Approve Flow (optimized for speed):**
 
 ```
-1. Run preflight and evc-code-reviewer → verify terminal result; get score, critical_count, warnings, suggestions
+1. Run `evc-code-reviewer` subagent → wait for its terminal result; get score, critical_count, warnings, suggestions
 
 2. Run /evc:cmd-review-x-risk --assess-only inline. To pass the active plan, resolve a readable regular file inside the workspace and use /evc:cmd-review-x-risk "" "<plan-path>" --assess-only; never pass a plan directory or raw arguments.
    → On scope error, report it and request a valid base ref or abort; do not fabricate a card or advance without one.

@@ -39,7 +39,7 @@ Never use a diff against local `HEAD`, the index, `git status`, working-tree cha
 
 #### Pre-PR assessment and mitigation
 
-Run `/evc-cmd-review-x-risk "origin/${TO_BRANCH}...origin/${FROM_BRANCH}"` inline, passing the validated plan path as the second argument when applicable. Pass the range as one argument; a base ref alone would assess the working tree. Require the returned card and visual to cover the verified remote commit IDs, and propagate orchestration blockers unchanged.
+Run `/evc-cmd-review-x-risk "origin/${TO_BRANCH}...origin/${FROM_BRANCH}"` inline, passing the validated plan path as the second argument when applicable. Pass the range as one argument; a base ref alone would assess the working tree. Require the returned card and visual to cover the verified remote commit IDs, and stop and report if the assessment cannot complete.
 
 - Local mitigation edits require explicit user confirmation and the risk command's clean, matching source-branch and commit checks. A nonmatching checkout can receive recommendations only.
 - If approved mitigation changed files, commit only those approved changes, excluding unrelated work and locally generated reports. Push the mitigation commit non-force to the explicit `refs/heads/${FROM_BRANCH}` destination. Fetch, verify both remote commit IDs again, and require the remote source to include both the target and the mitigation commit. Re-run the remote diff and `/evc-cmd-review-x-risk "origin/${TO_BRANCH}...origin/${FROM_BRANCH}" --assess-only` with the same plan context. Never carry a pre-push card into the PR.

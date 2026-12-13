@@ -36,18 +36,16 @@ Think harder to scan the codebase and analyze it follow the Orchestration Protoc
 
 **IMPORTANT:** Analyze the skills catalog and activate the skills that are needed for the task during the process.
 
-Before every delegated research, scout, review, planning or Git handoff, run the active installed orchestration protocol's preflight and use its terminal barrier. Return orchestration blockers unchanged; do not retry through another route.
-
 ### Research
 
 * Use 2 `evc-researcher` subagents in parallel to search up to max 5 sources for the user's request, idea validation, best practices, challenges, and find the best possible solutions.
 * Keep every research markdown report concise (≤150 lines) while covering all requested topics and citations.
-* Prefer `/evc-cmd-scout-x-ext` if supported, otherwise use `/evc-cmd-scout`. A delegated launch blocker is not an unavailable command and does not permit fallback.
+* Use `/evc-cmd-scout-x-ext` (preferred) or `/evc-cmd-scout` (fallback) slash command to search the codebase for files needed to complete the task
 
 ### Code Review
 
 * After finishing, use multiple `evc-code-reviewer` subagents in parallel to review code. 
-* Only verified findings from completed reviewers may enter the existing fix and retest process.
+* If there are any issues, duplicate code, or security vulnerabilities, ask main agent to improve the code and repeat the "Testing" process until all tests pass. 
 * When all tests pass, code is reviewed, the tasks are completed, report back to user with a summary of the changes and explain everything briefly, ask user to review the changes and approve them.
 * **IMPORTANT:** Sacrifice grammar for the sake of concision when writing outputs.
 

@@ -24,8 +24,10 @@ is the navigation map.
   generated inventory, manifests, and publication state are never hand-edited.
 - **Bounded work.** Every file read, JSON document, path, process stream, process
   lifetime, workspace, and metadata record has an explicit limit.
-- **Explicit ownership.** User-owned settings and unmanaged HOME data are
-  preserved; EVCrate only mutates declared managed harness roots.
+- **Explicit ownership.** Unmanaged HOME data is preserved; EVCrate only mutates
+  declared managed harness roots. Whole-file projections (for example Claude
+  `settings.json`, Codex `config.toml`) are replaced, not merged; only Copilot and
+  Pi declared `managed_keys` merge.
 
 
 ### Enforceable architectural bans

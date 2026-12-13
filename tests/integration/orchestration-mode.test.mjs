@@ -98,7 +98,7 @@ function runSelector(args, options = {}) {
   return spawnSync(process.execPath, [scriptPath, ...args], spawnOptions);
 }
 
-function assertSuccess(res, expectedMode, worker = undefined) {
+function assertSuccess(res, expectedMode, worker = undefined, source = undefined) {
   assert.equal(res.error, undefined);
   assert.equal(res.status, 0, `expected exit 0, got ${res.status}: stdout=${res.stdout} stderr=${res.stderr}`);
   assert.equal(res.stderr, '');
@@ -107,6 +107,7 @@ function assertSuccess(res, expectedMode, worker = undefined) {
   const parsed = JSON.parse(res.stdout);
   const expected = { ok: true, mode: expectedMode };
   if (worker !== undefined) expected.worker = worker;
+  if (source !== undefined) expected.source = source;
   assert.deepEqual(parsed, expected);
 }
 
@@ -217,13 +218,13 @@ test('resolves complete role routes before defaults without changing root-only o
   }));
   const before = snapshotTree(f.base);
   assertSuccess(runSelector(['--root', workspace], options), 'orca');
-  assertSuccess(run('evc-scout'), 'orca', { harness: 'antigravity', model: 'provider/model:high' });
-  assertSuccess(run('evc-code-reviewer'), 'orca', { harness: 'codex' });
-  assertSuccess(run('evc-planner'), 'orca', { harness: 'omp', model: '@worker' });
+  assertSuccess(run('evc-scout'), 'orca', { harness: 'antigravity', model: 'provider/model:high' }, 'role');
+  assertSuccess(run('evc-code-reviewer'), 'orca', { harness: 'codex' }, 'role');
+  assertSuccess(run('evc-planner'), 'orca', { harness: 'omp', model: '@worker' }, 'default');
   assert.deepEqual(snapshotTree(f.base), before);
 
   writeWorkspaceConfig(workspace, '{"mode":"orca","workers":{"roles":{"evc-scout":{"harness":"claude"}}}}');
-  assertSuccess(run('evc-scout'), 'orca', { harness: 'claude' });
+  assertSuccess(run('evc-scout'), 'orca', { harness: 'claude' }, 'role');
   assertSuccess(run('evc-planner'), 'orca', null);
   for (const workers of [undefined, {}, { roles: {} }]) {
     writeWorkspaceConfig(workspace, JSON.stringify({ mode: 'orca', workers }));
@@ -241,7 +242,7 @@ test('role routing obeys whole-file workspace precedence and validates unused na
   const run = () => runSelector(['--root', workspace, '--role', 'evc-scout'], options);
   assertSuccess(run(), 'native');
   const home = writeWorkspaceConfig(f.fakeHome, '{"mode":"orca","workers":{"default":{"harness":"claude"},"roles":{"evc-scout":{"harness":"codex","model":"provider/model"}}}}');
-  assertSuccess(run(), 'orca', { harness: 'codex', model: 'provider/model' });
+  assertSuccess(run(), 'orca', { harness: 'codex', model: 'provider/model' }, 'role');
   writeWorkspaceConfig(workspace, '{"mode":"orca"}');
   assertSuccess(run(), 'orca', null);
   writeWorkspaceConfig(workspace, '{"mode":"native"}');
@@ -250,7 +251,7 @@ test('role routing obeys whole-file workspace precedence and validates unused na
   assertFailure(run(), 'CONFIG_INVALID', [workspace, 'secret-model']);
   writeWorkspaceConfig(workspace, '{"mode":"orca","workers":{"default":{"harness":"omp"}}}');
   writeFileSync(home, 'invalid HOME');
-  assertSuccess(run(), 'orca', { harness: 'omp' });
+  assertSuccess(run(), 'orca', { harness: 'omp' }, 'default');
 });
 
 test('accepts routing limits and rejects one-past role, model and identifier bounds', (t) => {
@@ -265,7 +266,7 @@ test('accepts routing limits and rejects one-past role, model and identifier bou
   const config = { mode: 'orca', workers: { roles } };
   const run = selected => runSelector(['--root', workspace, '--role', selected], options);
   writeWorkspaceConfig(workspace, JSON.stringify(config));
-  assertSuccess(run(role), 'orca', { harness, model });
+  assertSuccess(run(role), 'orca', { harness, model }, 'role');
   roles['evc-one-too-many'] = { harness: 'omp' };
   writeWorkspaceConfig(workspace, JSON.stringify(config));
   assertFailure(run(role), 'CONFIG_INVALID');
@@ -301,16 +302,16 @@ test('resolves roles before reusable work classes before defaults without guessi
   }));
   const before = snapshotTree(f.base);
   assertSuccess(run(), 'orca');
-  assertSuccess(run('--work-class', 'coding'), 'orca', { harness: 'codex', model: 'provider/coding-model' });
-  assertSuccess(run('--role', 'evc-scout', '--work-class', 'small'), 'orca', { harness: 'antigravity', model: 'provider/small-model' });
-  assertSuccess(run('--work-class', 'heavy', '--role', 'evc-scout'), 'orca', { harness: 'claude' });
-  assertSuccess(run('--role', 'evc-code-reviewer', '--work-class', 'coding'), 'orca', { harness: 'codex' });
-  assertSuccess(run('--work-class', 'hard-blocker'), 'orca', { harness: 'omp' });
-  assertSuccess(run('--role', 'evc-scout'), 'orca', { harness: 'omp', model: '@worker' });
+  assertSuccess(run('--work-class', 'coding'), 'orca', { harness: 'codex', model: 'provider/coding-model' }, 'class');
+  assertSuccess(run('--role', 'evc-scout', '--work-class', 'small'), 'orca', { harness: 'antigravity', model: 'provider/small-model' }, 'class');
+  assertSuccess(run('--work-class', 'heavy', '--role', 'evc-scout'), 'orca', { harness: 'claude' }, 'class');
+  assertSuccess(run('--role', 'evc-code-reviewer', '--work-class', 'coding'), 'orca', { harness: 'codex' }, 'role');
+  assertSuccess(run('--work-class', 'hard-blocker'), 'orca', { harness: 'omp' }, 'class');
+  assertSuccess(run('--role', 'evc-scout'), 'orca', { harness: 'omp', model: '@worker' }, 'default');
   assert.deepEqual(snapshotTree(f.base), before);
 
   writeWorkspaceConfig(workspace, '{"mode":"orca","workers":{"default":{"harness":"omp"},"classes":{"coding":{"harness":"codex"}}}}');
-  assertSuccess(run('--work-class', 'small'), 'orca', { harness: 'omp' });
+  assertSuccess(run('--work-class', 'small'), 'orca', { harness: 'omp' }, 'default');
   writeWorkspaceConfig(workspace, '{"mode":"orca","workers":{"classes":{}}}');
   assertSuccess(run('--work-class', 'heavy'), 'orca', null);
   writeWorkspaceConfig(workspace, '{"mode":"native","workers":{"classes":{"coding":{"harness":"codex"}}}}');
@@ -324,7 +325,7 @@ test('work classes use whole-file HOME precedence and reject invalid classes and
   const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const run = (...args) => runSelector(['--root', workspace, ...args], options);
   writeWorkspaceConfig(f.fakeHome, '{"mode":"orca","workers":{"classes":{"coding":{"harness":"codex"}}}}');
-  assertSuccess(run('--work-class', 'coding'), 'orca', { harness: 'codex' });
+  assertSuccess(run('--work-class', 'coding'), 'orca', { harness: 'codex' }, 'class');
   writeWorkspaceConfig(workspace, '{"mode":"orca"}');
   assertSuccess(run('--work-class', 'coding'), 'orca', null);
   const invalidClasses = [

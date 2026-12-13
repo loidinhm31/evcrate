@@ -32,7 +32,7 @@ Resolve prerequisites, safe environment, allowed actions/data, and artifact loca
 
 ## Execute or delegate a bounded unit
 
-Use the existing `evc-tester` execution role for suitable code work and the `evc-web-testing` skill for actual browser work when available and useful. Before delegating, run the active installed orchestration protocol's preflight. Honor required delegation gates and propagate any orchestration blocker unchanged. Choose authorized direct checking only when independent delegation is not required, before attempting a launch; never substitute it for a blocked worker. Browser tools being unavailable is an evidence gap, not permission to substitute static assertions for browser behavior.
+Use the existing `evc-tester` execution role for suitable code work and the `evc-web-testing` skill for actual browser work when available and useful. Honor any delegation gate required by the governing workflow; if its required agent is unavailable, report that gate blocked. Otherwise execute directly with available project tools when delegation is unavailable or unnecessary; this skill adds no mandatory agent count. Browser tools being unavailable is an evidence gap, not permission to substitute static assertions for browser behavior.
 
 Pass this explicit payload to a worker:
 

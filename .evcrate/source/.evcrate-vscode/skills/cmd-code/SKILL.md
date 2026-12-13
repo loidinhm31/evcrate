@@ -34,7 +34,14 @@ argument-hint: "[plan]"
 
 **Output:** `✓ Step 0: [Plan Name] - [Phase Name]`
 
-**Delegation:** Run the active installed orchestration protocol's preflight before each role dispatch. Verify terminal evidence using the selected backend. Return orchestration blockers unchanged, including known identities, without debugger/fix, retries or finalization.
+**Subagent Pattern (use throughout):**
+```
+Task(subagent_type="[type]", prompt="[task description]", description="[brief]")
+```
+
+**Blocking delegation rule:** Every Task/subagent call is synchronous. The parent must wait for the terminal response, verify the requested report/artifact and validation status, and only then continue. For parallel calls, explicitly say **wait for all agents**, collect one terminal result per call, and stop on any interrupted, timed-out, missing, or partial result.
+
+**Wait-loop protocol:** After each Task call, record the returned agent identity and use the native wait operation for that same agent. A response such as **"No agents completed yet"** is expected polling feedback, not a timeout: immediately wait again. Do not use shell `sleep`, start another task, ask for approval, synthesize a score, restart, or interrupt the agent while it is active. Polling intervals and the three-review-cycle limit do not end the gate; the cycle counter advances only after a terminal review result and a user fix decision. If the parent runtime terminates first, report the review gate incomplete with the agent identity and no fabricated result.
 
 ---
 
@@ -77,7 +84,7 @@ Mark Step 2 complete in manage_todo_list, mark Step 3 in_progress.
 
 ## Step 3: Testing
 
-Write tests covering happy path, edge cases, and error cases. Assign `evc-tester` to run the scoped checks. Only a completed role with verified test failure goes to `evc-debugger`, repair, and retest.
+Write tests covering happy path, edge cases, and error cases. Call `evc-tester` subagent: "Run test suite for plan phase [phase-name]". If ANY tests fail: STOP, call `evc-debugger` subagent: "Analyze failures: [details]", fix all issues, re-run `evc-tester`. Repeat until 100% pass.
 
 **Testing standards:** Unit tests may use mocks for external dependencies (APIs, DB). Integration tests use test environment. E2E tests use real but isolated data. Forbidden: commenting out tests, changing assertions to pass, TODO/FIXME to defer fixes.
 
@@ -93,14 +100,14 @@ Mark Step 3 complete in manage_todo_list, mark Step 4 in_progress.
 
 Call exactly one `evc-code-reviewer` subagent per review cycle: "Review changes for plan phase [phase-name]. Check security, performance, architecture, YAGNI/KISS/DRY. Return a terminal report with score (X/10), critical issues list, warnings list, suggestions list, reviewed files, validation commands/results, and unresolved questions. Do not return a progress-only response."
 
-**Review completion gate:** Verify the assigned reviewer's terminal result before running risk assessment, displaying findings, or asking for approval. A failed, interrupted, missing, or unverifiable review is a blocker, not a score or permission to replace the reviewer.
+**Review completion gate:** Stay in the wait loop for the same reviewer until its terminal result arrives before running risk assessment, displaying findings, or asking for approval. A terminal failure, interruption, cancellation, or parent-runtime termination fails the gate; do not invent a score or silently launch a replacement. If the user says to keep waiting, continue polling the same reviewer identity.
 
 **Interactive Review-Fix Cycle (max 3 cycles):**
 
 ```
 cycle = 0
 LOOP:
-  1. Run preflight and evc-code-reviewer → verify terminal result; get score, critical_count, warnings, suggestions
+  1. Run `evc-code-reviewer` subagent → wait for its terminal result; get score, critical_count, warnings, suggestions
 
   2. Run /evc:cmd-review-x-risk --assess-only inline. To pass the active plan, resolve a readable regular file inside the workspace and use /evc:cmd-review-x-risk "" "<plan-path>" --assess-only; never pass a plan directory or raw arguments.
      → On scope error, report it and obtain a valid base ref or abort; do not fabricate a card or advance without one. Reuse a supplied base throughout this cycle.
@@ -134,15 +141,15 @@ LOOP:
        - "Abort" → stop workflow
      ELSE:
        - "Approve" → PROCEED to Step 5
-       - "Fix warnings/suggestions" → implement fixes, run preflight and scoped evc-tester, require a verified passing terminal result, cycle++, GOTO LOOP. Stop on failure; propagate orchestration blockers unchanged.
+       - "Fix warnings/suggestions" → implement fixes, re-run `evc-tester` subagent (scoped), require a passing terminal result, cycle++, GOTO LOOP. Stop on failed or incomplete verification.
        - "Mitigate risks" → follow step 6
        - "Abort" → stop workflow
 
   6. Mitigation: run /evc:cmd-review-x-risk inline without --assess-only, with the same base and plan scope. Require explicit confirmation before edits.
      → If declined or no mitigation applied and no new evidence, return to the decision prompt without claiming a change.
-     → If applied, run preflight and scoped evc-tester, require a verified passing terminal result, then cycle++ and GOTO LOOP for fresh review and assessment.
+     → If applied, re-run `evc-tester` subagent (scoped), require a passing terminal result, then cycle++ and GOTO LOOP for fresh review and assessment.
      → If only new verification evidence was collected, refresh the assessment and decision prompt without another fix cycle.
-     → Propagate orchestration blockers unchanged; stop on failed verification.
+     → Stop on failed or incomplete verification.
 ```
 
 **Critical issues:** Security vulnerabilities (XSS, SQL injection, OWASP), performance bottlenecks, architectural violations, principle violations.

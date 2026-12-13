@@ -1,7 +1,5 @@
 # Gemini CLI Integration Guide
 
-Native-mode reference only. In Orca mode use the approved MCP tools or a direct authorized MCP client; never launch Gemini CLI as a second agent.
-
 ## ⚠️ CRITICAL: Use Stdin Piping, NOT -p Flag
 
 The `-p` flag is **deprecated** and skips MCP server initialization, causing tools to be unavailable:

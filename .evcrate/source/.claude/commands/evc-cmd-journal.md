@@ -6,7 +6,7 @@ description: "Write some journal entries."
 ## Invocation Context
 <context>$ARGUMENTS</context>
 
-Run the active installed orchestration protocol's preflight, then assign the `evc-journal-writer` role through the selected backend with the supplied context unchanged. If delegation is blocked, return the original blocker without a replacement writer.
+Use the `evc-journal-writer` subagent and forward the supplied context unchanged.
 - **Mode: decision-summary**: summarize only the supplied brainstorm/report and actual planning outcome. Pass problem, decisions/trade-offs, design status, actual report path, planning consent/result/path, and next step. Do not explore unrelated memories/code changes or impose incident framing.
 - **Default incident mode**: retain the existing behavior of exploring relevant memories and recent code changes to record significant events, failures, impacts, and decisions.
 

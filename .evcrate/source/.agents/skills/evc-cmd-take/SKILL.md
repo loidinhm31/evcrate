@@ -11,8 +11,17 @@ Description: Transfer a feature from another project through compare, copy, impr
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
+## Subagent Completion Contract
 
+Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
+
+- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
+- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
+- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
+- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
+- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
+- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
+- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 ## Mission
 
 Transfer a feature from a source project into the current project without treating unfamiliar code as a drop-in patch. Preserve the useful behavior, reject incompatible assumptions, and produce evidence for every important decision.
@@ -105,7 +114,7 @@ Do not hand off to a planner while this contract contains unbounded questions.
 
 ## Delegation Strategy
 
-Run the active installed orchestration protocol's preflight before every delegated call or wave, including reconnaissance, plan authoring, validation revisions and implementation handoffs. Return orchestration blockers unchanged; do not choose another route or start dependent work. The coordinator verifies each terminal report before passing its path to the next role.
+The main agent orchestrates; subagents return report paths and short summaries. Spawn independent read-only work in parallel, then pass report paths to the next agent instead of copying their full output into context.
 
 | Stage | Agent/command | When | Write boundary |
 | --- | --- | --- | --- |
@@ -278,9 +287,7 @@ After validation, route to `$evc-cmd-code <plan-path>` for sequential work or `$
 
 For parallel implementation, trust `$evc-cmd-code-x-parallel` to delegate phases to `evc-fullstack-developer` according to the plan's exclusive file-ownership matrix. No two agents may write the same file. `evc-database-admin` or `evc-ui-ux-designer` may be used only for conditional concerns identified in the plan.
 
-Return an orchestration blocker from the owning command unchanged, including configuration/preflight denial, unknown launch with or without IDs, and missing, failed, interrupted, or unverifiable worker results. Do not release ownership, dispatch a debugger or dependents, rerun code, or patch files. Only verified product/check failures from completed roles enter the owning command's authorized debugger/fix/retest flow.
-
-In native mode outside an unresolved ownership hold, preserve the existing path for native delegated gate failures: return to the owning code command's debugger/fix/retest flow and rerun that command; do not patch files from `take`. This does not apply to an orchestration blocker, including one raised before mode selection.
+If any delegated gate fails: stop the success claim, preserve the failure evidence, return the failure to `$evc-cmd-code` for its debugger/evc-cmd-fix/retest loop, update the plan if scope or assumptions changed, and re-run the owning command. `take` must not patch implementation files directly.
 
 ## Final Report
 

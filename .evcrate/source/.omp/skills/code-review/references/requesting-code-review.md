@@ -31,7 +31,7 @@ HEAD_SHA=$(git rev-parse HEAD)
 
 **2. Dispatch evc-code-reviewer subagent:**
 
-Select the backend using the active installed orchestration protocol and assign `evc-code-reviewer`; use the `code-reviewer.md` template.
+Use task tool with `evc-code-reviewer` type, fill template at `code-reviewer.md`
 
 **Placeholders:**
 - `{WHAT_WAS_IMPLEMENTED}` - What you just built

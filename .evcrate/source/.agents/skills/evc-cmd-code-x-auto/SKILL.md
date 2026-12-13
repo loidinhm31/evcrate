@@ -11,8 +11,17 @@ Description: [AUTO] Start coding & testing an existing plan (\"trust me bro\")
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
+## Subagent Completion Contract
 
+Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
+
+- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
+- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
+- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
+- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
+- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
+- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
+- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 **MUST READ** `AGENTS.md` if present; otherwise read `~/.codex/AGENTS.md` (the published install; respect native overrides and custom CODEX_HOME) then **THINK HARDER** to start working on the following plan follow the Orchestration Protocol, Core Responsibilities, Subagents Team and Development Rules:
 <plan>{{args}}<$evc-cmd-plan>
 
@@ -44,7 +53,10 @@ Before any delegation or parallel wave, follow `.codex/workflows/orchestration-p
 
 **Output:** `✓ Step 0: [Plan Name] - [Phase Name]`
 
-**Delegation:** Run the active installed orchestration protocol's preflight before each role dispatch. Return orchestration blockers unchanged without retries, repair, or finalization.
+**Subagent Pattern (use throughout):**
+```
+Ask Codex to spawn a subagent with type="[type]", prompt="[task description]", description="[brief]")
+```
 
 ---
 
@@ -87,7 +99,7 @@ Mark Step 2 complete in `update_plan`, mark Step 3 in_progress.
 
 ## Step 3: Testing
 
-Write tests covering happy path, edge cases and error cases. Assign `evc-tester` to run the scoped checks. Only verified check failure from a completed role enters the debugger, repair and retest cycle.
+Write tests covering happy path, edge cases, and error cases. Call `evc-tester` subagent: "Run test suite for plan phase [phase-name]". If ANY tests fail: STOP, call `evc-debugger` subagent: "Analyze failures: [details]", fix all issues, re-run `evc-tester`. Repeat until 100% pass.
 
 **Testing standards:** Unit tests may use mocks for external dependencies (APIs, DB). Integration tests use test environment. E2E tests use real but isolated data. Forbidden: commenting out tests, changing assertions to pass, TODO/FIXME to defer fixes.
 
@@ -103,14 +115,14 @@ Mark Step 3 complete in `update_plan`, mark Step 4 in_progress.
 
 Call `evc-code-reviewer` subagent: "Review code changes in **Step 2** of plan phase [phase-name]. Check security, performance, architecture, YAGNI/KISS/DRY. Return score (X/10), critical issues list, warnings list, suggestions list."
 
-Verify the reviewer's terminal result before assessment or advancement. Propagate orchestration blockers unchanged; do not replace a missing or failed reviewer.
+Wait for the reviewer's terminal result before assessment or advancement. A missing or failed reviewer is an incomplete gate: stop and report; do not replace it.
 
 **Auto-Handling Logic (max 3 cycles):**
 
 ```
 cycle = 0
 LOOP:
-  1. Run preflight and evc-code-reviewer → verify terminal result; get score, critical_count, warnings, suggestions
+  1. Run `evc-code-reviewer` subagent → wait for its terminal result; get score, critical_count, warnings, suggestions
   2. LOG findings: "Review: [score]/10 | Critical: [N] | Warnings: [N] | Suggestions: [N]"
   3. IF score >= 9.5 AND critical_count == 0:
      → Record auto-approval of review; proceed to Merge Risk Gate below
@@ -137,9 +149,9 @@ LOOP:
 3. Show the compact `show-me` visual and `merge-risk` card. Low or Medium → complete Step 4 and proceed to Step 5 automatically.
 4. High → output `⏸ Step 4: Merge risk HIGH - WAITING for user decision`; stop before Step 5 and use `request_user_input`:
    - **Mitigate risks** (offer once per phase): Run `$evc-cmd-review-x-risk` inline without `--assess-only`, with the same base and plan scope. Require explicit confirmation before edits.
-     - If files changed, run preflight and scoped `evc-tester`; require a verified passing terminal result. Invalidate the prior review approval and return to the Step 4 reviewer loop without resetting its auto-fix counter. After review resolves again, run `$evc-cmd-review-x-risk --assess-only` with the same scope and display the refreshed brief before deciding whether to proceed.
+     - If files changed, re-run `evc-tester` subagent (scoped); require a passing terminal result. Invalidate the prior review approval and return to the Step 4 reviewer loop without resetting its auto-fix counter. After review resolves again, run `$evc-cmd-review-x-risk --assess-only` with the same scope and display the refreshed brief before deciding whether to proceed.
      - If only new verification evidence was collected, refresh the brief via `$evc-cmd-review-x-risk --assess-only` with the same scope. If declined or unchanged, retain the initial brief.
-     - Propagate orchestration blockers unchanged; stop on failed verification or unresolved reassessment. Low/Medium after reassessment can proceed; if still High after the mitigation attempt, offer only **Proceed to commit anyway** or **Abort workflow**. Do not reuse review or mitigation approval.
+     - Stop on failed or incomplete verification or unresolved reassessment. Low/Medium after reassessment can proceed; if still High after the mitigation attempt, offer only **Proceed to commit anyway** or **Abort workflow**. Do not reuse review or mitigation approval.
    - **Proceed to commit anyway:** Record the explicit override and noted High risk, then proceed to Step 5.
    - **Abort workflow:** Stop without staging or committing.
 

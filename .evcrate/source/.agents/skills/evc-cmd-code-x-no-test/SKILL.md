@@ -11,8 +11,17 @@ Description: Start coding an existing plan (no testing)
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
+## Subagent Completion Contract
 
+Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
+
+- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
+- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
+- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
+- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
+- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
+- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
+- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 **MUST READ** `AGENTS.md` if present; otherwise read `~/.codex/AGENTS.md` (the published install; respect native overrides and custom CODEX_HOME) then **THINK HARDER** to start working on the following plan follow the Orchestration Protocol, Core Responsibilities, Subagents Team and Development Rules:
 <plan>{{args}}<$evc-cmd-plan>
 
@@ -40,7 +49,10 @@ Before any delegation or parallel wave, follow `.codex/workflows/orchestration-p
 
 **Output:** `✓ Step 0: [Plan Name] - [Phase Name]`
 
-**Delegation:** Run the active installed orchestration protocol's preflight before each role dispatch. Return orchestration blockers unchanged; do not retry or proceed to finalization.
+**Subagent Pattern (use throughout):**
+```
+Ask Codex to spawn a subagent with type="[type]", prompt="[task description]", description="[brief]")
+```
 
 ---
 
@@ -84,12 +96,12 @@ Mark Step 2 complete in update_plan, mark Step 3 in_progress.
 
 Call `evc-code-reviewer` subagent: "Review changes for plan phase [phase-name]. Check security, performance, architecture, YAGNI/KISS/DRY. Return score (X/10), critical issues list, warnings list, suggestions list."
 
-Verify the reviewer's terminal result before assessment or approval. Propagate orchestration blockers unchanged; do not replace a missing or failed reviewer.
+Wait for the reviewer's terminal result before assessment or approval. A missing or failed reviewer is an incomplete gate: stop and report; do not replace it.
 
 **Display + Approve Flow (optimized for speed):**
 
 ```
-1. Run preflight and evc-code-reviewer → verify terminal result; get score, critical_count, warnings, suggestions
+1. Run `evc-code-reviewer` subagent → wait for its terminal result; get score, critical_count, warnings, suggestions
 
 2. Run $evc-cmd-review-x-risk --assess-only inline. To pass the active plan, resolve a readable regular file inside the workspace and use $evc-cmd-review-x-risk "" "<plan-path>" --assess-only; never pass a plan directory or raw arguments.
    → On scope error, report it and request a valid base ref or abort; do not fabricate a card or advance without one.

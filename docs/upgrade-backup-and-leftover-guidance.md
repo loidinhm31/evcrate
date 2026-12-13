@@ -12,6 +12,20 @@ This document specifies the operational guidance and architectural invariants fo
 - **Mandatory User Backup**: Users and automation systems must back up any local customizations made to managed files **before** running `publish --apply`, `distribute publish`, `distribute all`, or the automated platform installer scripts (`install.sh`, `install.ps1`).
 - **Limitation of Automatic Rollback**: Installer recovery and publication transaction journals provide crash recovery and rollback for failed transactions, but they do **not** preserve obsolete files once a transaction successfully commits.
 
+### Whole-File Config Replacement (No Merge)
+`publish --apply` replaces these projected user-config files instead of merging them. User keys and third-party hooks in them are lost on apply:
+
+| HOME path | Behavior |
+|---|---|
+| `.claude/settings.json` | Replaced |
+| `.codex/config.toml`, `.codex/hooks.json` | Replaced |
+| `.gemini/config/hooks.json` | Replaced |
+| `.claude/.evcrateignore`, `.gemini/config/.evcrateignore`, `.omp/agent/evcrate/.evcrateignore` | Replaced |
+
+Exceptions: Copilot `settings.json` and Pi `agent/settings.json` merge only declared `managed_keys`. `.codex/.evcrate.json` is preserved (`preserve_paths`).
+
+Back up these files before apply. After apply, restore user keys and hooks into the new files and re-apply local `.evcrateignore` edits. The next publish overwrites restored content again.
+
 ---
 
 ## 2. Universal Unmanaged Collision Protection
@@ -87,7 +101,7 @@ Manual review recommended: these unmanaged files were preserved and not deleted.
 
 ## 5. Recommended Operator Upgrade Workflow
 
-1. **Back up customizations**: Copy any locally modified files in `.claude/`, `.omp/`, `.agents/`, `.codex/`, `.antigravity/`, `.pi/`, `.copilot/`, or project root instructions to an external backup location.
+1. **Back up customizations**: Copy any locally modified files in `.claude/`, `.omp/`, `.agents/`, `.codex/`, `.antigravity/`, `.pi/`, `.copilot/`, or project root instructions to an external backup location, including the whole-file config files in [section 1](#whole-file-config-replacement-no-merge).
 2. **Execute dry-run**:
    ```bash
    evcrate publish --dry-run
@@ -98,4 +112,5 @@ Manual review recommended: these unmanaged files were preserved and not deleted.
    ```bash
    evcrate publish --apply
    ```
-5. **Review leftovers**: Check human warning output or `legacyLeftovers` in JSON. Manually migrate any needed customizations from preserved untracked files into the new `evc-*` resources, then delete the obsolete files.
+5. **Restore config**: Re-add user keys and hooks from the backup into the replaced config files (see [section 1](#whole-file-config-replacement-no-merge)).
+6. **Review leftovers**: Check human warning output or `legacyLeftovers` in JSON. Manually migrate any needed customizations from preserved untracked files into the new `evc-*` resources, then delete the obsolete files.

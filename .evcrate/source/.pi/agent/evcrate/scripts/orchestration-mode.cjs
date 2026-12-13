@@ -274,9 +274,11 @@ function validateRoute(route) {
 
 function selectWorker(config, role, workClass) {
   const workers = config.workers;
-  if (role !== undefined && workers?.roles && Object.hasOwn(workers.roles, role)) return workers.roles[role];
-  if (workClass !== undefined && workers?.classes && Object.hasOwn(workers.classes, workClass)) return workers.classes[workClass];
-  return workers?.default ?? null;
+  if (role !== undefined && workers?.roles && Object.hasOwn(workers.roles, role)) return { worker: workers.roles[role], source: 'role' };
+  if (workClass !== undefined && workers?.classes && Object.hasOwn(workers.classes, workClass)) {
+    return { worker: workers.classes[workClass], source: 'class' };
+  }
+  return { worker: workers?.default ?? null, source: 'default' };
 }
 
 function readConfigAt(rootPath) {
@@ -307,7 +309,12 @@ function main(argv = process.argv.slice(2)) {
     const { root, role, workClass } = parseRootArg(argv);
     const config = readConfigAt(root) ?? readConfigAt(validateRoot(homedir())) ?? { mode: 'native' };
     const result = { ok: true, mode: config.mode };
-    if ((role !== undefined || workClass !== undefined) && config.mode === 'orca') result.worker = selectWorker(config, role, workClass);
+    if ((role !== undefined || workClass !== undefined) && config.mode === 'orca') {
+      const { worker, source } = selectWorker(config, role, workClass);
+      result.worker = worker;
+      // Tells the coordinator a listed role apart from a fallback route; no route, no source.
+      if (worker) result.source = source;
+    }
     process.stdout.write(`${JSON.stringify(result)}\n`);
     return 0;
   } catch (error) {
