@@ -6,7 +6,7 @@
 - Reuse (read-only): `src/filesystem/atomic.ts` (`writeAtomicFile` :114, `removePath` :48), `src/filesystem/locking.ts` (`withLock` :122), `src/filesystem/hashing.ts` (`hashBytes` :38, `hashFile` :42, `readBoundedFile` :86, `canonicalJsonBytes` :34, `compareCanonicalPaths` :113), `src/filesystem/paths.ts` (`assertNoSymlinkAncestors` :22, `containedPath` :45, `assertRegularFile` :62, `assertRealDirectory` :68, `isContained` :87), `src/errors/control-plane-error.ts`, `src/protocol/validation.ts` (`validateProjectId` :100)
 
 ## Overview
-Priority P1 · Pending · 8h. Pure library: template loading, SOUL rendering + managed blocks, seed-append, manifest, registry/discovery, change planning with drift, apply transaction. No CLI parsing here. Tests run against `dist/bots/*.js` with a fixture template under `tests/fixtures/bots/`.
+Priority P1 · DONE (2026-12-14 02:35, Asia/Saigon) · 8h. Pure library: template loading, SOUL rendering + managed blocks, seed-append, manifest, registry/discovery, change planning with drift, apply transaction. No CLI parsing here. Tests run against `dist/bots/*.js` with a fixture template under `tests/fixtures/bots/`.
 
 ## Key insights
 - No new filesystem primitives and no new error codes (`DRIFT_DETECTED`/`ALREADY_INSTALLED`/`IDENTITY_MISMATCH` are `conflict` payload codes).
@@ -139,14 +139,40 @@ Modify: none (`package.json` `test:bots` lands in phase 3).
 ]
 ```
 
-- [ ] <!-- evcrate-task:bots-template-loading --> Implement template registry/loader with templateHash, fixture kit and loader tests
-- [ ] <!-- evcrate-task:bots-content-renderers --> Implement SOUL renderer, managed-block parser and memory seed-append with tests
-- [ ] <!-- evcrate-task:bots-manifest-registry --> Implement bot manifest schema I/O and registry with discovery tests
-- [ ] <!-- evcrate-task:bots-change-planning --> Implement input validation and install/update change planning with drift detection
-- [ ] <!-- evcrate-task:bots-apply-and-operations --> Implement apply transaction with backup/CAS/rollback and list/status/install/update operations
+- [x] <!-- evcrate-task:bots-template-loading --> Implement template registry/loader with templateHash, fixture kit and loader tests
+- [x] <!-- evcrate-task:bots-content-renderers --> Implement SOUL renderer, managed-block parser and memory seed-append with tests
+- [x] <!-- evcrate-task:bots-manifest-registry --> Implement bot manifest schema I/O and registry with discovery tests
+- [x] <!-- evcrate-task:bots-change-planning --> Implement input validation and install/update change planning with drift detection
+- [x] <!-- evcrate-task:bots-apply-and-operations --> Implement apply transaction with backup/CAS/rollback and list/status/install/update operations
 
 ## Success criteria
-- `node --test tests/bots/*.test.mjs` green after build; every listed scenario covered; no edits outside `src/bots/`, `tests/bots/`, `tests/fixtures/bots/`.
+- `node --test tests/bots/*.test.mjs` green after build; every listed scenario covered; no edits outside `src/bots/`, `tests/bots/`, `tests/fixtures/bots/`. Evidence: build pass; `node --test tests/bots/*.test.mjs` 70/70 pass. Scoped test:cli 157 pass, 1 Windows skip. Review cycles 7/10 → 8/10 → 9/10, no critical.
+
+## Status (2026-12-14 02:35, Asia/Saigon)
+- Result: DONE. User approved with noted issues. Latest merge-risk report: `plans/reports/merge-risk-261214-orca-project-bot-phase-02-3.md`.
+- Library not wired to CLI yet (phase 3). Phase 3 also owns `test:bots` script.
+
+### Deviations (accepted)
+- Extra modules: `bot-drift`, `bot-inventory`, `bot-install-plan`, `bot-update-plan`, `bot-memory-write`.
+- Extra test: `tests/bots/bot-update-safety.test.mjs`.
+- Kit `bots/orca/project-bot/README.md` edited (outside src/tests-only criterion).
+- Template authoring rule: a managed `target` path must not change file<->folder.
+
+### Open warnings
+1. `bots/orca/project-bot/README.md:81` recovery advice "delete SOUL.md" loses owner notes. Fix: rename to `SOUL.md.old` instead.
+2. Identity-mismatch gives no reason when `bot.json` is corrupt (`src/bots/bot-inventory.ts:70-72`).
+
+### Behavior notes
+- `--force` never rewrites `SOUL.md` with unreadable markers.
+
+### Suggestions for phase 3
+- Unknown `templateId` shows `current`.
+- Some `update --all` errors do not name the bot.
+- `--template` can skip a bot with corrupt manifest and no registry entry.
+
+### Unresolved
+- Orca rename with same ID leaves status `current` with old name until `update --apply`.
+- Broken `.bak-*` copy blocks `update --all` (fails closed).
 
 ## Failure / rollback
 - New files only; delete them to roll back. Failing upstream task blocks `bots-change-planning`; do not stub around it.
