@@ -19,7 +19,7 @@ The kit is plain files. It has no scripts and grants no permissions.
 | `skills/evc-orca-coordinator/references/workflow-map.md` | EVCrate lifecycles as role steps and gates |
 | `skills/evc-orca-coordinator/references/task-spec-template.md` | Worker spec template with examples |
 | `skills/evc-orca-coordinator/references/harness-invocation.md` | Command and actor forms per harness |
-| `skills/evc-orca-coordinator/references/antigravity-cli-surface.md` | Fallback for workers that start as a chat |
+| `skills/evc-orca-coordinator/references/terminal-workers.md` | Opt-in: run workers in terminals instead of chats |
 
 ## Prerequisites
 
