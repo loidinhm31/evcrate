@@ -11,7 +11,7 @@ EVCrate provides registry-free unpack installers for Linux and Windows.
 
 ### Prerequisites
 
-- Node.js `>=22.19.0` on `$PATH` (both installers; CI qualifies on Node `24.21.0`).
+- Node.js `>=22.19.0` on `$PATH` (both installers; CI qualifies on Node `26.13.1`).
 - Linux x86_64, or Windows x64 with PowerShell 7+ (`pwsh.exe`).
 
 Download matching assets for the exact release tag (e.g. `v3.0.0`) from [GitHub Releases](https://github.com/EigenCrate/evcrate/releases) and keep each platform's files together locally. EVCrate is private (`npmPublish: false`); installers unpack offline local assets without querying npm.
@@ -49,7 +49,7 @@ Default locations: root/data `%LOCALAPPDATA%\EVCrate`, launcher `%LOCALAPPDATA%\
 Lifecycle: `.\install.ps1 repair`, `.\install.ps1 rollback <snapshot>`, `.\install.ps1 uninstall`.
 Options accept PowerShell/GNU syntax: `-RootDir`/`--root-dir`, `-DataDir`/`--data-dir`, `-StateDir`/`--state-dir`, `-BinDir`/`--bin-dir`, `-Archive`/`--archive`, `-Checksum`/`--checksum`, `-Metadata`/`--metadata`. Asset overrides require Archive/Checksum/Metadata together.
 
-**Bounded Windows support.** Qualification boundary is hosted `windows-2025` x64 (PowerShell 7 `pwsh.exe` and Node `24.21.0` in PR smoke `.github/workflows/windows-smoke.yml`, without release-time Windows candidate-byte qualification) for standalone installer smoke and clean-install `version --json`. General Windows runtime parity, desktop/UAC, SmartScreen, Authenticode, enterprise policy, ARM64, and execution-policy workarounds are not claimed. Production HOME publication remains operator-gated.
+**Bounded Windows support.** Qualification boundary is hosted `windows-2025` x64 (PowerShell 7 `pwsh.exe` and Node `26.13.1` in PR smoke `.github/workflows/windows-smoke.yml`, without release-time Windows candidate-byte qualification) for standalone installer smoke and clean-install `version --json`. General Windows runtime parity, desktop/UAC, SmartScreen, Authenticode, enterprise policy, ARM64, and execution-policy workarounds are not claimed. Production HOME publication remains operator-gated.
 
 ## Developer quick start
 

@@ -154,7 +154,7 @@ VS Code Local projects `cmd-*` command skills within plugin `evc`; other targets
 Nested commands retain the reserved `-x-` separator and reversible semantic identifiers.
 Resource names conform to spec64 (`^[a-z0-9]+(-[a-z0-9]+)*$`, <= 64 chars, no `_`, `:`, `--`); the colon in host-qualified `/evc:cmd-*` is not part of the resource name. Instructions author solely in `.evcrate/source/.claude/AGENTS.md`. Upgrades
 enforce ownership-based pruning with pre-upgrade customization backup warnings and unmanaged collision refusal.
-Releases qualify on `main` (`3.0.0`) on Linux before publication, while Windows qualification (`pwsh.exe` + Node `24.21.0` on `windows-2025`) runs on pull requests.
+Releases qualify on `main` (`3.0.0`) on Linux before publication, while Windows qualification (`pwsh.exe` + Node `26.13.1` on `windows-2025`) runs on pull requests.
 
 **Acceptance:** Core docs and all seven active target projections retain unified canonical identities,
 with container-local VS Code command names and zero compatibility aliases. Canonical naming authority is `src/adapters/resource-naming.ts`, enforced by

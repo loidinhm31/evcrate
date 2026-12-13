@@ -5,7 +5,7 @@
  * Requirements: WRQ-024–028, WRQ-060.
  * Node-builtins only: carries zero repository or npm dependencies.
  * Carried with the candidate artifact and PR smoke workflow to qualify Windows
- * installer lifecycle under PowerShell 7 (pwsh.exe) and Node 24.21.0.
+ * installer lifecycle under PowerShell 7 (pwsh.exe) and Node 26.13.1.
  *
  * Notice: This file deliberately does NOT use the `.test.mjs` suffix so the
  * Linux installer wildcard `tests/installers/*.test.mjs` does not execute it.
@@ -28,7 +28,7 @@ export const SCHEMA_CANDIDATE = 'evcrate-release-candidate/v1';
 
 export const ALLOWED_MODES = Object.freeze(['smoke', 'full']);
 export const ALLOWED_POWERSHELL = Object.freeze(['pwsh.exe']);
-export const ALLOWED_NODE_VERSIONS = Object.freeze(['v24.21.0']);
+export const ALLOWED_NODE_VERSIONS = Object.freeze(['v26.13.1']);
 
 export const EXPECTED_CANDIDATE_ASSET_COUNT = 7;
 export const EXPECTED_PREDECESSOR_ASSET_COUNT = 4;

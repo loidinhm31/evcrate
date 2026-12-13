@@ -613,7 +613,7 @@ Target manifests support declared overlay files (`overlay_root` in `.evcrate/tar
 <a id="43-unprivileged-windows-pr-smoke-phase-08"></a>
 ### 4.4 Unprivileged Windows PR smoke (Phase 08)
 `.github/workflows/windows-smoke.yml` triggers only `pull_request` and manual dispatch; `contents: read` plus canceling concurrency keep PR execution unprivileged.
-- On `windows-2025` x64 with Node `24.21.0` and PowerShell 7 (`pwsh.exe`), it runs `npm ci` after pinned checkout/setup-node actions.
+- On `windows-2025` x64 with Node `26.13.1` and PowerShell 7 (`pwsh.exe`), it runs `npm ci` after pinned checkout/setup-node actions.
 - It reads the checked-in version and current 40-hex SHA, builds diagnostic fixture assets with `--allow-fixture-identity`, verifies exact-seven files, and invokes the same smoke harness with explicit `--powershell pwsh.exe`.
 - It has no secrets, write scope, upload, semantic-release, privileged follow-up, or release handoff; status is diagnostic only.
 - `.releaserc.json` uses exact post-qualification labels `Windows x64 Archive` and `Windows Installer Entrypoint (install.ps1)`; other asset paths/labels and prepare authority remain unchanged.

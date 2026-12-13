@@ -46,7 +46,7 @@ The following patterns are strictly prohibited across the codebase:
 ### Release candidate and publication verification
 
 - `scripts/release/run-release-candidate.cjs` runs semantic-release against a disposable local bare mirror seeded at `sourceCommit` on `main`, verifies the exact-seven release assets, resolves the Windows predecessor, and stages `release-candidate/` (`candidate.json`, `assets/`, `predecessor/`, `qualification/`).
-- `.github/workflows/windows-smoke.yml` runs Windows PR qualification on `windows-2025` (`pwsh.exe` and Node `24.21.0`), while `.github/workflows/release.yml` proceeds directly from `release-candidate` to `publish` on `main`.
+- `.github/workflows/windows-smoke.yml` runs Windows PR qualification on `windows-2025` (`pwsh.exe` and Node `26.13.1`), while `.github/workflows/release.yml` proceeds directly from `release-candidate` to `publish` on `main`.
 - `scripts/release/publish-release.cjs` enforces `EVCRATE_RELEASE_ASSET_MODE=verify`, rejects prerelease versions and non-`main` branches, verifies `candidate.json` and all seven asset digests, prepares `dist/release`, and publishes the verified release on `main`.
 
 ## Repository structure and ownership
