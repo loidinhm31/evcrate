@@ -11,13 +11,20 @@ Description: Execute parallel or sequential phases based on plan structure
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
+## Subagent Completion Contract
 
+Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
+
+- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
+- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
+- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
+- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
+- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
+- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
+- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 Execute plan: <plan>{{args}}<$evc-cmd-plan>
 
 **IMPORTANT:** Activate needed skills. Ensure token efficiency. Sacrifice grammar for concision.
-
-Run the active installed orchestration protocol's preflight before each wave and all follow-on roles. Return orchestration blockers with the original evidence and IDs; do not retry or dispatch dependents.
 
 ## Workflow
 
@@ -28,7 +35,7 @@ Run the active installed orchestration protocol's preflight before each wave and
 
 ### 2A. Parallel Execution
 1. Parse execution strategy (which phases concurrent/sequential, file ownership)
-2. Assign the `evc-fullstack-developer` role to each independent phase through the selected backend.
+2. Launch multiple `evc-fullstack-developer` agents simultaneously for parallel phases
    - Pass: phase file path, environment info, file ownership boundaries
 3. Wait for parallel group completion, verify no conflicts
 4. Execute sequential phases (one agent per phase after dependencies)
@@ -45,20 +52,25 @@ Follow `./.codex/workflows/primary-workflow.md`:
 
 ### 3. Testing
 - Use `evc-tester` for full suite (NO fake data/mocks)
-- Only verified test failures from a completed `evc-tester` result enter `evc-debugger` → fix → retest.
+- If fail: `evc-debugger` → fix → repeat
 
 ### 4. Code Review (Interactive Cycle)
 
 Call `evc-code-reviewer` subagent: "Review all changes from parallel/sequential execution. Check security, performance, architecture, YAGNI/KISS/DRY. Return score (X/10), critical issues list, warnings list, suggestions list."
+
+Wait for the reviewer's terminal result before assessment or approval. A missing or failed reviewer is an incomplete gate: stop and report; do not replace it.
 
 **Interactive Review-Fix Cycle (max 3 cycles):**
 
 ```
 cycle = 0
 LOOP:
-  1. Run evc-code-reviewer → get score, critical_count, warnings, suggestions
+  1. Run `evc-code-reviewer` subagent → wait for its terminal result; get score, critical_count, warnings, suggestions
 
-  2. DISPLAY FULL FINDINGS TO USER:
+  2. Run $evc-cmd-review-x-risk --assess-only inline. To pass the active plan, resolve a readable regular file inside the workspace and use $evc-cmd-review-x-risk "" "<plan-path>" --assess-only; never pass a plan directory or raw arguments.
+     → On scope error, report it and obtain a valid base ref or abort; do not fabricate a card or advance without one. Reuse a supplied base throughout this cycle.
+
+  3. DISPLAY FULL FINDINGS + SUMMARY TO USER:
      ┌─────────────────────────────────────────┐
      │ Code Review Results: [score]/10         │
      ├─────────────────────────────────────────┤
@@ -68,32 +80,32 @@ LOOP:
      │  - [issue] at [file:line]               │
      │ Suggestions ([N]): NICE TO HAVE         │
      │  - [suggestion]                         │
+     │ Show-me: [compact visual]              │
+     │ Merge Risk Card: [five verdicts]       │
      └─────────────────────────────────────────┘
 
-  3. Use request_user_input (header: "Review"):
+  4. If cycle >= 3, output "⚠ 3 review cycles completed. Final decision required."
+     → request_user_input: "Approve with noted issues" → Step 5; "Abort workflow" → stop. Offer no further fixes or mitigation.
+
+  5. Otherwise use request_user_input (header: "Review"):
      IF critical_count > 0:
-       - "Fix critical issues" → implement critical fixes, re-run evc-tester
-       - "Fix all issues" → implement all fixes, re-run evc-tester
-       - "Approve anyway" → proceed with noted issues
+       - "Fix critical issues" / "Fix all issues" → implement requested fixes, then step 7
+       - "Mitigate risks" → follow step 6
+       - "Approve anyway" → proceed to Step 5 with noted issues
        - "Abort" → stop workflow
      ELSE:
-       - "Fix warnings/suggestions" → implement selected fixes
-       - "Approve" → proceed
+       - "Fix warnings/suggestions" → implement selected fixes, then step 7
+       - "Mitigate risks" → follow step 6
+       - "Approve" → proceed to Step 5
        - "Abort" → stop workflow
 
-  4. IF user selects fix option AND cycle < 3:
-     → Implement requested fixes
-     → Re-run evc-tester to verify no regressions
-     → cycle++
-     → GOTO LOOP (re-run evc-code-reviewer)
+  6. Mitigation: run $evc-cmd-review-x-risk inline without --assess-only, with the same base and plan scope. Require explicit confirmation before edits.
+     → If declined or no mitigation applied and no new evidence, return to the decision prompt without claiming a change.
+     → If only new verification evidence was collected, refresh the assessment and decision prompt without another fix cycle.
+     → If mitigation applied, follow step 7.
 
-  5. IF cycle >= 3 AND still has issues:
-     → Output: "⚠ 3 review cycles completed. Final decision required."
-     → Use request_user_input:
-       - "Approve with noted issues"
-       - "Abort workflow"
-
-  6. ON APPROVE: PROCEED to Step 5
+  7. Re-run `evc-tester` subagent (scoped) → require a passing terminal result, then cycle++ and GOTO LOOP for fresh review and assessment.
+     → Stop on failed or incomplete verification.
 ```
 
 ### 5. Project Management & Docs

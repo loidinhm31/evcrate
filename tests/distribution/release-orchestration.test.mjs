@@ -771,9 +771,9 @@ test('WRQ-042: .github/workflows/windows-smoke.yml enforces read-only PR trigger
   assert.match(content, /concurrency:\s*\n\s*group:\s*windows-smoke-/u);
   assert.match(content, /cancel-in-progress:\s*true/u);
 
-  // Job definition: windows-2025, Node 24.21.0, explicit pwsh.exe
+  // Job definition: windows-2025, Node 26.13.1, explicit pwsh.exe
   assert.match(content, /runs-on:\s*windows-2025/u);
-  assert.match(content, /node-version:\s*'24\.21\.0'/u);
+  assert.match(content, /node-version:\s*'26\.13\.1'/u);
   assert.match(content, /architecture:\s*x64/u);
   assert.match(content, /--powershell\s+pwsh\.exe/u);
 

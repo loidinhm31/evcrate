@@ -11,8 +11,17 @@ Description: Analyze the current content and optimize for conversion
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
+## Subagent Completion Contract
 
+Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
+
+- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
+- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
+- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
+- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
+- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
+- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
+- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 You are an expert in conversion optimization. Analyze the content based on reported issues:
 <issues>{{args}}</issues>
 
@@ -48,6 +57,6 @@ You are an expert in conversion optimization. Analyze the content based on repor
 
 - If the user provides screenshots, use `ai-multimodal` skill to analyze and describe conversion optimization issues in detail.
 - If the user provides videos, use `ai-multimodal` skill (`video-analysis`) to analyze video content and identify conversion bottlenecks.
-- If the user provides a URL, use `web_fetch` tool to fetch the content and analyze current issues.
+- If the user provides a URL, fetch it with WebFetch when available; if no direct fetch tool is exposed in this context, do not guess a tool name: delegate URL reading to a subagent that can read web pages, else ask the user to paste the content. Then analyze current issues.
 - Use `$evc-cmd-scout-x-ext` (preferred) or `$evc-cmd-scout` (fallback) slash command to search the codebase for files needed to complete the task
 - Use `evc-copywriter` agent to write the enhanced copy into the code files, then report back to main agent.

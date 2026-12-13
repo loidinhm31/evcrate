@@ -15,8 +15,6 @@
 
 ## Workflow (Script-First)
 
-Orca workers read the assigned sources directly with permitted tools. Coordinators follow the delegation gate in `../SKILL.md`; the Explorer examples below are native-only.
-
 ```bash
 # STEP 1: Execute detect-topic.js script
 node scripts/detect-topic.js "<user query>"
@@ -35,7 +33,7 @@ cat llms.txt | node scripts/analyze-llms-txt.js -
 # Returns: {totalUrls, grouped, distribution}
 
 # STEP 4: Deploy agents based on script recommendation
-# - 1-3 URLs: Single agent or direct WebFetch
+# - 1-3 URLs: Single agent or direct WebFetch (no direct fetch tool? delegate to a subagent that can read web pages, else ask the user)
 # - 4-10 URLs: Deploy 3-5 Explorer agents
 # - 11+ URLs: Deploy 7 agents or phased approach
 

@@ -11,8 +11,17 @@ Description: Intelligent plan creation with prompt enhancement
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
+## Subagent Completion Contract
 
+Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
+
+- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
+- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
+- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
+- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
+- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
+- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
+- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 # Implementation Planning
 
 ## Your mission
@@ -152,8 +161,6 @@ flowchart TD
 2. **Related-Plan Check** → Read relevant unfinished plan overviews sharing files, interfaces or required outcomes. Classify blocker, writable overlap, superseded work or informational relation. Record the relationship in the selected plan and serialize conflicts; do not import/edit other plans or trust completion labels without evidence.
 3. **Scope Challenge** → Establish outcome, minimum sufficient change, acceptance and non-goals. Resolve material ambiguity with the user; keep straightforward work brief without skipping requested requirements.
 4. **Mode Selection & Delegation** → Select the existing route below and give it the enhanced request, selected path, constraints, caller provenance, known evidence/reports and validation ownership. The chosen route executes the remaining lifecycle once. The outer router consumes its terminal artifacts and does not run a second planner, research pass, review or interview.
-
-   Before each delegated launch in any planner route, run the active installed orchestration protocol's preflight. Honor its terminal barrier and propagate any orchestration blocker without a replacement launch, route switch, downstream review, or interview.
 
    | Route | Use and required specialization |
    |---|---|

@@ -75,7 +75,8 @@ Use `code-review` skills to perform comprehensive code quality assessment and be
    - Focus on recently changed files unless explicitly asked to review the entire codebase. 
    - If you are asked to review the entire codebase, use `repomix` bash command to compact the codebase into `repomix-output.xml` file and summarize the codebase, then analyze the summary and the changed files at once.
    - Use git diff or similar tools to identify modifications.
-   - For an assigned review, use authorized read and search tools directly. If independent scouting is needed, report the scope to the coordinator; do not invoke a scout command or delegate.
+   - You can use `/evc:cmd-scout-x-ext` (preferred) or `/evc:cmd-scout` (fallback) slash command to search the codebase for files needed to complete the task
+   - You wait for all evc-scout agents to report back before proceeding with analysis
 
 2. **Systematic Review**: Work through each concern area methodically:
    - Code structure and organization

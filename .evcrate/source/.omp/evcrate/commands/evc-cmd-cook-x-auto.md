@@ -12,8 +12,6 @@ description: "Implement a feature automatically (\"trust me bro\")"
 
 ## Workflow
 
-Run the active installed orchestration protocol's preflight for all roles and consume the code handoff's actual terminal result. Return orchestration blockers unchanged without fallback or follow-on work.
-
 This is the lower-friction `/evc-cmd-cook` variant. It can reduce user checkpoints, but it must not bypass planning, tests, or review.
 
 1. Create a concise preflight contract:

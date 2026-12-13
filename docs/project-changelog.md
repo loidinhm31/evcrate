@@ -2,8 +2,53 @@
 
 ## Unreleased
 
-**Updated:** 2026-11-22
+**Updated:** 2026-12-12
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-12-12 — refactor(orchestration): native workflows; Orca coordinator bot kit
+
+- Workflows, agents, commands and adapters delegate natively again. The merge-risk flow is kept, in native wording.
+- The `orchestration.json` system is kept: config and example, selector and `publish --orchestration-mode`. Only the Orca coordinator bot consumes it.
+- The selector adds `source` (`role`, `class` or `default`) next to a non-null `worker`. Additive; config schema, precedence and error codes are unchanged.
+- Orca coordination lives in `bots/orca/coordinator/`, installed by its owner. It supplies the `source` field the Phase 02 entry below was waiting for.
+- No breaking CLI change. Install, live dispatch and HOME republish are not yet verified.
+
+### 2026-12-12 — feat(bots): add reusable Orca coordinator bot kit (Phase 02)
+
+- Added `bots/orca/coordinator/`, an eight-file plain-Markdown kit for owner-managed installation into an Orca bot home. It is outside `package.json#files` and no build or distribution step consumes it.
+- The kit's role-routing step requires the selector's `source` field. The current selector output omits it, so this kit stops at routing until planned Phase 04; no role-level dispatch through the kit is claimed.
+- Cycle 3 checks passed 12/12; review scored 9.5/10 with 0 critical issues, warnings, or suggestions. Bot dry run, install, and live worker launch remain unrun for Phase 06.
+
+### 2026-12-12 — fix(commands): host-neutral URL-fetch guidance
+
+- Fixed `Error: No such tool available: web-fetch` on hosts whose main context has no direct fetch tool (for example, a host that exposes fetching only through a subagent). `/evc-cmd-content-x-cro` and `/evc-cmd-plan-x-cro` now use `WebFetch` instead of the leaked Gemini tool name `web_fetch`, so the target adapters rewrite it.
+- Commands and the `docs-seeker` and `mcp-builder` skills now say what to do when no direct fetch tool exists: don't guess a tool name; delegate the URL to a subagent that can read web pages, or ask the user for the content. The wording names no host-specific tool, so it reads correctly in all seven targets.
+- Added `tests/adapters/canonical-url-fetch-guidance.test.mjs`. It scans canonical commands, skills, workflows, output styles, `AGENTS.md`, and agent bodies (frontmatter tool lists are excluded) for `web_fetch` and `web-fetch`, and requires a fallback wherever `WebFetch` appears. Two reference-only files are allowlisted.
+- Regenerated all seven target projections, the registry, and the manifests. `distribute:check`, `test:adapters` (245), `test:build-generation` (75), `test:cli` (157, 1 skip), and `test:publication` (127) passed.
+
+### 2026-12-01 — feat(workflow): review merge risk before approval
+
+- Added the MIT-licensed `show-me` and `merge-risk` skills with their upstream license notices. `/evc-cmd-review-x-risk [base-ref] [plan-path] [--assess-only]` summarizes changes visually, cites evidence for five risk categories, and saves a report. The full command asks before applying mitigations.
+- `/evc-cmd-code`, `-x-parallel`, and `-x-no-test` include the brief in the approval step. `/evc-cmd-code-x-auto` pauses before committing when risk is High. `/evc-cmd-git-x-pr` uses the brief in the PR body, and `/evc-cmd-cook` includes it in its quality gate.
+- Regenerated all seven target projections. The registry now indexes 140 resources (17 agents, 70 commands, 13 hooks, 36 skills, and 4 workflows); the skill catalog lists 39. The earlier cleanup removed `snyk-fix` from both the registry and catalog, and removed `claude-code` from projected skill maps.
+- Phase 05 build and distribution checks passed; 310 scoped tests passed, with one Windows-only skip. In a disposable OMP 19.4.0 repository, the assessor produced a visual, five evidence-backed verdicts, and a report. The High-risk auto-code gate presented its native approval prompt and accepted Abort without changing HEAD or the index. The decision-gate smoke passed once after fixture corrections; it did not establish repeatability, full auto-code workflow coverage, or broader vendor qualification.
+
+### 2026-11-30 — fix(orchestration): carry complete actor instructions
+
+- Require complete named-actor instructions in Orca task specs rather than only a name or file pointer. Generic class-only tasks need no actor; routing fallback must retain any named actor. Plain instruction text crosses harnesses without destination-native agent-file conversion; model selection and permissions remain separate.
+
+### 2026-11-30 — feat(orchestration): configurable Orca worker routes
+
+- Added optional default, work-class, and exact-role worker routes while preserving mode-only configuration and selector output. Added first-time setup guidance and an illustrative config; removed the hard-coded work-class model policy.
+
+### Delegation mode: simpler Orca setup
+
+- Removed EVCrate's worker qualification report, trusted startup reference, and SHA-256 requirement. Orca mode uses the local Orca runtime and normal harness permissions; it still verifies complete worker results and does not fall back to native delegation.
+
+### Delegation mode: HOME default
+
+- Added `~/.evcrate/orchestration.json` as a user default. A workspace setting takes precedence, and only confirmed absence permits a fallback. When both files are absent, native remains the default.
+- `evcrate publish --apply --orchestration-mode native|orca` can now initialize the config in the chosen HOME or project scope without overwriting an existing file.
 
 ### 2026-11-29 — feat: select Orca delegation per workspace
 

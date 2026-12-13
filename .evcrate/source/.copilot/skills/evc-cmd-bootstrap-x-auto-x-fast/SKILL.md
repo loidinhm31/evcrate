@@ -49,8 +49,6 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 
 ## Workflow:
 
-Run the active installed orchestration protocol's preflight for all roles. Return orchestration blockers unchanged without retries, repair or follow-on dispatch.
-
 Follow strictly these following steps:
 
 **First thing first:** check if Git has been initialized, if not, use `evc-git-manager` subagent to quickly initialize it (use `main` branch).

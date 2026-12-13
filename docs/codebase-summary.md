@@ -1,6 +1,6 @@
 # Codebase Summary
 
-**Maintained:** 2026-10-22
+**Maintained:** 2026-12-12
 **Source:** Canonical resources and TypeScript control-plane contracts for the 3.0.0 release on `main`, including completed advisor subsystem retirement cutover, VS Code `evc`/`cmd-*` container mapping, and Phase 09 integrated companion qualification; interactive Copilot Chat qualification remains blocked.
 **Package:** Private npm package `evcrate` 3.0.0; Node `>=22.19.0`.
 Single binary: `evcrate` (`dist/cli/evcrate.js`).
@@ -50,6 +50,7 @@ generation does not establish seven-host journal execution.
 | `scripts/` | Generation, package, release, benchmark (`benchmark-build-generation.mjs`), companion extension packaging (`build-vscode-companion.mjs`, `verify-vscode-companion.mjs`), and TypeScript incremental build tooling (`build-typescript.mjs`, `typescript-build-cache.mjs`, `typescript-build-receipt.mjs`) | Follow each script's declared authority; generated outputs are not edited by hand. |
 | `tests/` | Contract and behavior suites | Focused regression and integration tests, not live vendor qualification. |
 | `ext/snyk-expert/` | Standalone common `.agents` extension package | Author standalone installer, common `.agents` bundle (`snyk-expert`, `cmd-snyk-remediate` coordinator, `snyk-fix`, `snyk-cli`, `dependency-upgrade-review`; 12 assets registered in `lib/inventory.js`), and package tests; maintained outside canonical target projections. |
+| `bots/orca/coordinator/` | Plain-Markdown Orca coordinator bot kit | Owner-installed by hand into a bot home; outside the npm allowlist and build/distribution inputs. Resolves each role from `orchestration.json` through the selector's `source` field; only `source: role` starts an Orca worker, while other routes use native subagents. Owner install verified 2026-12-13 (installed `skills/` matches kit as of this check). Live smoke partial: terminal fallback for non-`agy` harnesses and question-tool notification not retested; mitigation ask not exercised. [Phase 06 report](../plans/261212-1033-native-rollback-and-orca-coordinator-bot/reports/phase-06-smoke.md). |
 | `docs/`, `plans/` | Maintained documentation and work plans | See the documentation map below. |
 | `ext/` | Standalone extension packages | Author standalone extensions outside canonical harness (e.g. Snyk specialist, SonarQube test quality). |
 
@@ -321,7 +322,7 @@ transitions and downloads were integrated into the full matrix qualification in 
 - **Qualification harness (Phase 05)**: `tests/installers/windows-release-qualification.mjs` runs strict CLI/host/byte preflight, safe PowerShell/`cmd.exe` invocation, and smoke/full lifecycle/negative flows.
 - **Candidate & publisher (Phase 06)**: `run-release-candidate.cjs` uses a bare mirror and stages exact assets plus receipt; `publish-release.cjs` verifies receipt/hashes and copies only verified assets.
 - **Release workflow (Phase 07)**: `.github/workflows/release.yml` implements least-privilege producer (`contents: read`), exact-ID handoff, and publisher (`contents: write`) directly after `release-candidate`.
-- **PR smoke (Phase 08)**: `.github/workflows/windows-smoke.yml` provides unprivileged diagnostic qualification on `windows-2025` x64 with PowerShell 7 (`pwsh.exe`) + Node 24.21.0 and fixture identities; `.releaserc.json` locks exact Windows labels.
+- **PR smoke (Phase 08)**: `.github/workflows/windows-smoke.yml` provides unprivileged diagnostic qualification on `windows-2025` x64 with PowerShell 7 (`pwsh.exe`) + Node 26.13.1 and fixture identities; `.releaserc.json` locks exact Windows labels.
 - **Integrated qualification (Phase 09)**: Proved full gate sequence, bare-mirror isolation, tamper rejection, 4-row matrix routing, irreversible predecessor transitions, rerun boundaries, and final seven-file byte identity.
 - **Support cutover (Phase 10)**: Updated `README.md` and core docs with bounded installer/version support and explicit runtime/desktop/signing exclusions.
 ## Native command context

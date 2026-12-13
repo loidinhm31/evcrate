@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -109,6 +109,7 @@ test('real authority apply matches the typed plan on repeat', async () => {
     assert.equal(await main(['publish', '--apply', '--target', 'omp', '--home', home, '--json'],
       runtime(home, applied)), 0);
     assert.equal(JSON.parse(applied.values[0]).status, 'published');
+    assert.equal(existsSync(join(home, '.evcrate', 'orchestration.json')), false);
     const marker = readReleaseMarker(join(home, '.evcrate', 'publication'));
     assert.equal(marker.schema_version, 3);
     assert.deepEqual(Object.keys(marker.records), ['harness']);
@@ -122,6 +123,59 @@ test('real authority apply matches the typed plan on repeat', async () => {
       .every(({ action }) => action === 'noop' || action === 'preserve'));
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('explicit publish seeds the chosen scope and preserves a user edit on republish', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'evcrate-cli-seed-mode-'));
+  try {
+    const home = join(root, 'home');
+    const project = join(root, 'project');
+    mkdirSync(home);
+    mkdirSync(project);
+    const homeConfig = join(home, '.evcrate', 'orchestration.json');
+    const projectConfig = join(project, '.evcrate', 'orchestration.json');
+    const publish = async (scope, mode, handler) => {
+      const captured = capture();
+      const code = await main([
+        'publish', '--apply', '--target', 'omp', '--home', home, '--scope', scope,
+        '--project-root', project, '--orchestration-mode', mode, '--json'
+      ], runtime(home, captured, handler));
+      return { code, result: JSON.parse(captured.values[0]) };
+    };
+
+    const failed = await publish('home', 'orca', {
+      publishApply() { throw new ControlPlaneError('PUBLICATION_FAILED'); }
+    });
+    assert.equal(failed.result.status, 'error');
+    assert.equal(existsSync(homeConfig), false);
+
+    const homePublish = await publish('home', 'orca');
+    assert.equal(homePublish.code, 0);
+    assert.equal(homePublish.result.status, 'published');
+    assert.equal(readFileSync(homeConfig, 'utf8'), '{"mode":"orca"}\n');
+    assert.equal(existsSync(projectConfig), false);
+
+    const projectPublish = await publish('project', 'native');
+    assert.equal(projectPublish.code, 0);
+    assert.equal(projectPublish.result.status, 'published');
+    assert.equal(readFileSync(projectConfig, 'utf8'), '{"mode":"native"}\n');
+    assert.equal(readFileSync(homeConfig, 'utf8'), '{"mode":"orca"}\n');
+
+    const userBytes = '{ "mode": "native" }\n';
+    writeFileSync(homeConfig, userBytes);
+    assert.equal((await publish('home', 'orca')).code, 0);
+    assert.equal(readFileSync(homeConfig, 'utf8'), userBytes);
+
+    rmSync(projectConfig);
+    symlinkSync(homeConfig, projectConfig);
+    const unsafe = await publish('project', 'orca');
+    assert.equal(unsafe.code, 3);
+    assert.equal(unsafe.result.status, 'published', 'the harness transaction already committed');
+    assert.equal(lstatSync(projectConfig).isSymbolicLink(), true);
+    assert.equal(readFileSync(homeConfig, 'utf8'), userBytes);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

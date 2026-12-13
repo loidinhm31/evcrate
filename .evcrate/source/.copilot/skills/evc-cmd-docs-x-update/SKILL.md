@@ -23,7 +23,7 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 
 1. Scan the codebase and calculate the number of files with LOC in each directory (skip credentials, cache or external modules directories, such as `.copilot`, `.opencode`, `.git`, `tests`, `node_modules`, `__pycache__`, `secrets`, etc.)
 2. Target directories **that actually exist** - adapt to project structure, don't hardcode paths
-3. Run the active installed orchestration protocol's preflight and assign `evc-scout` roles through the selected backend:
+3. Main agent spawns multiple `evc-scout` subagents via agent tool:
    - Write a detailed instructions prompt for each scout subagent with exact directories or files it should read
    - Each scout subagent has less than 200K tokens of context window
    - Amount of scouts depends on the current system resources available and project size in step 1
@@ -38,8 +38,8 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 2. Get LOC: `wc -l docs/*.md 2>/dev/null | sort -rn`
 3. Strategy:
    - 1-3 files: Skip parallel reading, docs-manager reads directly
-   - 4-6 files: Assign 2-3 `evc-scout` roles
-   - 7+ files: Assign 4-5 `evc-scout` roles (max 5)
+   - 4-6 files: Spawn 2-3 `Explore` agents
+   - 7+ files: Spawn 4-5 `Explore` agents (max 5)
 4. Distribute files by LOC (larger files get dedicated agent)
 5. Each agent prompt: "Read these docs, extract: purpose, key sections, areas needing update. Files: {list}"
 6. Merge results into context for docs-manager

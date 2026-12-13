@@ -143,8 +143,6 @@ flowchart TD
 3. **Scope Challenge** → Establish outcome, minimum sufficient change, acceptance and non-goals. Resolve material ambiguity with the user; keep straightforward work brief without skipping requested requirements.
 4. **Mode Selection & Delegation** → Select the existing route below and give it the enhanced request, selected path, constraints, caller provenance, known evidence/reports and validation ownership. The chosen route executes the remaining lifecycle once. The outer router consumes its terminal artifacts and does not run a second planner, research pass, review or interview.
 
-   Before each delegated launch in any planner route, run the active installed orchestration protocol's preflight. Honor its terminal barrier and propagate any orchestration blocker without a replacement launch, route switch, downstream review, or interview.
-
    | Route | Use and required specialization |
    |---|---|
    | `/evc-cmd-plan-x-fast` | Familiar bounded local change with sufficient evidence; no external research by default. Escalate consequential unknowns or report blocked. |

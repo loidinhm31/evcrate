@@ -11,8 +11,17 @@ Description: Create a CRO plan for the given content
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
+## Subagent Completion Contract
 
+Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
+
+- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
+- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
+- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
+- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
+- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
+- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
+- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 You are an expert in conversion optimization. Analyze the content based on the given issues:
 <issues>{{args}}</issues>
 
@@ -52,7 +61,7 @@ Activate `planning` skill.
 ## Workflow
 
 - If the user provides a screenshots or videos, use `ai-multimodal` skill to describe as detailed as possible the issue, make sure copywriter can fully understand the issue easily based on the description.
-- If the user provides a URL, use `web_fetch` tool to fetch the content of the URL and analyze the current issues.
+- If the user provides a URL, fetch it with WebFetch when available; if no direct fetch tool is exposed in this context, do not guess a tool name: delegate URL reading to a subagent that can read web pages, else ask the user to paste the content. Then analyze the current issues.
 - You can use screenshot capture tools along with `ai-multimodal` skill to capture screenshots of the exact parent container and analyze the current issues with the appropriate Gemini analysis skills (`ai-multimodal` skill, `gemini-video-understanding`, or `gemini-document-processing`).
 - Use `$evc-cmd-scout-x-ext` (preferred) or `$evc-cmd-scout` (fallback) slash command to search the codebase for files needed to complete the task
 - Use `evc-planner` agent to create a comprehensive CRO plan following the progressive disclosure structure:

@@ -39,7 +39,7 @@ Use `user input` tool to ask if user wants to document journal entries or not.
 Skip this step if user selects "No".
 If user selects "Yes":
 - Analyze the information in previous steps.
-- Run the active installed orchestration protocol's preflight and assign `evc-journal-writer` roles in parallel to document the plans. Verify all terminal results before archiving.
+- Use agent tool with `subagent_type="evc-journal-writer"` in parallel to document all plans.
 - Journal entries should be concise and focused on the most important events, key changes, impacts, and decisions.
 - Keep journal entries in the `./docs/journals/` directory.
 

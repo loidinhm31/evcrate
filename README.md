@@ -11,7 +11,7 @@ EVCrate provides registry-free unpack installers for Linux and Windows.
 
 ### Prerequisites
 
-- Node.js `>=22.19.0` on `$PATH` (both installers; CI qualifies on Node `24.21.0`).
+- Node.js `>=22.19.0` on `$PATH` (both installers; CI qualifies on Node `26.13.1`).
 - Linux x86_64, or Windows x64 with PowerShell 7+ (`pwsh.exe`).
 
 Download matching assets for the exact release tag (e.g. `v3.0.0`) from [GitHub Releases](https://github.com/EigenCrate/evcrate/releases) and keep each platform's files together locally. EVCrate is private (`npmPublish: false`); installers unpack offline local assets without querying npm.
@@ -49,7 +49,7 @@ Default locations: root/data `%LOCALAPPDATA%\EVCrate`, launcher `%LOCALAPPDATA%\
 Lifecycle: `.\install.ps1 repair`, `.\install.ps1 rollback <snapshot>`, `.\install.ps1 uninstall`.
 Options accept PowerShell/GNU syntax: `-RootDir`/`--root-dir`, `-DataDir`/`--data-dir`, `-StateDir`/`--state-dir`, `-BinDir`/`--bin-dir`, `-Archive`/`--archive`, `-Checksum`/`--checksum`, `-Metadata`/`--metadata`. Asset overrides require Archive/Checksum/Metadata together.
 
-**Bounded Windows support.** Qualification boundary is hosted `windows-2025` x64 (PowerShell 7 `pwsh.exe` and Node `24.21.0` in PR smoke `.github/workflows/windows-smoke.yml`, without release-time Windows candidate-byte qualification) for standalone installer smoke and clean-install `version --json`. General Windows runtime parity, desktop/UAC, SmartScreen, Authenticode, enterprise policy, ARM64, and execution-policy workarounds are not claimed. Production HOME publication remains operator-gated.
+**Bounded Windows support.** Qualification boundary is hosted `windows-2025` x64 (PowerShell 7 `pwsh.exe` and Node `26.13.1` in PR smoke `.github/workflows/windows-smoke.yml`, without release-time Windows candidate-byte qualification) for standalone installer smoke and clean-install `version --json`. General Windows runtime parity, desktop/UAC, SmartScreen, Authenticode, enterprise policy, ARM64, and execution-policy workarounds are not claimed. Production HOME publication remains operator-gated.
 
 ## Developer quick start
 
@@ -111,6 +111,82 @@ Current targets: `claude`, `codex`, `antigravity`, `pi`, `omp`, `copilot`, `vsco
 HOME and project publication each run one scoped harness transaction. Project publication does not acquire HOME locks. Failure returns `PUBLICATION_FAILED` (exit 5), or `ROLLBACK_FAILED` (exit 5) if restoration failed. Failed transaction evidence is retained for recovery.
 Publication state is scope-isolated: HOME at `$HOME/.evcrate/publication/`, Project at `stateRoot/project-publication/<canonical SHA-256 identity>`. Before recovery, stop agent processes and ensure roots are owner-controlled, non-symlink paths. Installer rollback and publication recovery are not interchangeable.
 
+### Coordinator bot routing
+
+EVCrate workflows delegate natively in every target. `orchestration.json` and the
+selector `scripts/orchestration-mode.cjs` configure the
+[Orca coordinator bot](bots/orca/coordinator/README.md), which dispatches a role
+to an Orca worker when `workers.roles` lists it. Workflows do not read this file.
+
+Seed a user default or a workspace override when publishing:
+
+```bash
+evcrate publish --apply --target omp --orchestration-mode orca
+evcrate publish --apply --target omp --scope project --project-root /path/to/project --orchestration-mode native
+```
+
+The option accepts `native` or `orca`. After a successful harness publish, it
+creates `.evcrate/orchestration.json` in the chosen scope (HOME by default)
+only if absent. Plain publish and republish without the option do not touch
+the file, and the option never overwrites it. A failed seed reports an error
+and exits nonzero without rolling back the successful harness publish.
+
+The workspace file takes precedence over the HOME file. If both are absent, the
+mode is `native`. Invalid or unreadable config stops the bot's dispatch. For Orca
+dispatch, run the bot in Orca with the desired worker harness installed and
+enabled. No separate qualification report or hash is needed. See
+[coordinator bot routing](docs/system-architecture.md#coordinator-bot-routing).
+
+### First-time Orca worker setup
+
+Start from [`.evcrate/orchestration.example.json`](.evcrate/orchestration.example.json).
+It is an example, not an active setting. The selector reads only `orchestration.json`.
+
+1. Build and publish **before** adding `workers` to your active config; older
+   installed selectors reject those fields or omit `source`, which the bot needs:
+   ```bash
+   npm run build
+   npm run generate:registry
+   npm run generate:manifests
+   node dist/cli/evcrate.js publish --apply --target claude
+   ```
+2. Install the [coordinator bot kit](bots/orca/coordinator/README.md). Confirm
+   the worker harnesses you want are installed and enabled. Model IDs are
+   harness-specific; the example's explicit model is illustrative, not an
+   availability guarantee for your host.
+3. Edit the example for your setup, then put its contents in the workspace
+   `.evcrate/orchestration.json`, or `~/.evcrate/orchestration.json` for a user
+   default. Back up any existing file before replacing it. For the smallest
+   setup, keep `mode: "orca"` and one `workers.roles` entry, such as
+   `"evc-tester": { "harness": "omp" }`; without `model`, that worker uses its
+   harness's normal default.
+4. Validate a role with the selector from the installation you just published:
+   ```bash
+   node ~/.claude/scripts/orchestration-mode.cjs \
+     --root /absolute/path/to/workspace --role evc-tester
+   ```
+   This is the HOME selector the bot runs. Require exit 0, `ok: true` and
+   `source: "role"`. This checks config and resolves the route; it
+   does not check live harness/model availability or launch a worker.
+
+`workers.default` is the selector's fallback route. `workers.classes`
+sets reusable policies for `coding` (implementation), `heavy` (debug/research/
+review/design), `small` (scout/test/Git) and `hard-blocker` (explicit blocker
+reasoning). Choose the class by actual work, not the actor's name.
+`workers.roles` lists the roles the bot sends to Orca workers, such as
+`evc-code-reviewer`. Resolution is **role override → work class → default worker**. Each route is
+complete: omitting its model uses that harness's normal default, never another
+route's model. `agy` is accepted for `antigravity`. `--role` and `--work-class`
+can also be used separately; a role alone never implies a work class.
+Workspace config replaces the entire HOME config; fields are not merged.
+Unavailable configured choices block dispatch rather than silently falling back.
+
+The selector reports where a route came from as `source`: `role`, `class` or
+`default`. The bot starts an Orca worker only for `role`; other roles run as
+native subagents. A worker spec embeds the role's complete installed actor body;
+a role name or file pointer alone is insufficient. Model choices and actual tool
+permissions remain separate.
+
 ## Development and modification workflow
 
 1. Edit canonical sources:
@@ -146,7 +222,7 @@ Generated projections, manifests, and registry are never hand-edited. TypeScript
 Starting in version 3.0.0, EVCrate enforces universal `evc-*` resource naming and single `AGENTS.md` instruction authority across all supported targets:
 
 ### Naming invariants
-- **Canonical Commands**: All 69 canonical commands use `evc-cmd-*` (e.g. `/evc-cmd-code`, `/evc-cmd-plan`). VS Code Local projects container-local `cmd-*` skills under plugin `evc`; other targets retain `evc-cmd-*`.
+- **Canonical Commands**: All 70 canonical commands use `evc-cmd-*` (e.g. `/evc-cmd-code`, `/evc-cmd-plan`). VS Code Local projects container-local `cmd-*` skills under plugin `evc`; other targets retain `evc-cmd-*`.
 - **Nested Commands**: Subcommands use reserved separator `-x-` (e.g. `/evc-cmd-code-x-auto`, `/evc-cmd-fix-x-hard`), mapping reversibly to semantic IDs (`code/auto`, `fix/hard`).
 - **Universal Agents**: All 17 canonical custom agents use prefix `evc-*` (e.g. `evc-planner`, `evc-code-reviewer`, `evc-debugger`).
 - **Copilot Skills & Styles**: Copilot ordinary skills are renamed to `evc-<skill>` and styles to `evc-style-<style>`.
@@ -159,7 +235,9 @@ Author canonical target instructions only in `.evcrate/source/.claude/AGENTS.md`
 ### Pre-upgrade customization backup warning
 > **CRITICAL WARNING**: Deletion of obsolete artifacts during upgrade is strictly controlled by **recorded ownership**, not file modification timestamps. If you locally edited any managed legacy file, **those files will be deleted upon upgrading**. You **MUST** back up your local customizations before running `publish --apply` or upgrading via installers.
 
-Untracked user files are never deleted and are reported during publication. Any unmanaged collision at a migrated destination halts publication atomically (`PUBLICATION_FAILED`). See [Pre-Upgrade Backup & Leftover Guidance](./docs/upgrade-backup-and-leftover-guidance.md).
+Untracked user files are never deleted and are reported during publication. Any unmanaged collision at a migrated destination halts publication atomically (`PUBLICATION_FAILED`).
+
+`publish --apply` replaces, not merges, `.claude/settings.json`, `.codex/config.toml`, `.codex/hooks.json`, `.gemini/config/hooks.json`, and the `.evcrateignore` files. User keys and third-party hooks in them are lost. Back them up first and restore them after apply. See [Pre-Upgrade Backup & Leftover Guidance](./docs/upgrade-backup-and-leftover-guidance.md).
 
 ## VS Code Local native support
 

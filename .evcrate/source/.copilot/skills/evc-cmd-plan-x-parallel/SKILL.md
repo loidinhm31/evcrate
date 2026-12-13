@@ -27,8 +27,6 @@ $ARGUMENTS
 </task>
 
 ## Parallel policy
-
-Run the active installed orchestration protocol's preflight for each delegated role. Return orchestration blockers unchanged; do not retry or start dependent work.
 Read the `evc-cmd-plan` command's **Process Flow (Authoritative)** and **Workflow Process** as the lifecycle specification, not a recursive router invocation. Execute it once with this parallel policy. Parallel is an ownership/dependency design, not an instruction to inflate research or split dependent work artificially.
 
 - Select/reuse the plan under shared rules; pass its path, constraints, evidence and caller provenance to each delegate.

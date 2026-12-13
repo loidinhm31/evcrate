@@ -123,11 +123,7 @@ test('vscode-projection: complete end-to-end build and validation', () => {
     assert.equal(croParsed.fields['user-invocable'], true);
     assert.equal(croParsed.fields['disable-model-invocation'], true);
 
-    // 5. Verify skills (39)
-    // Normalized lowercase claude-code/skill.md -> skills/claude-code/SKILL.md
-    const claudeCodeSkill = join(stageRoot, 'skills/claude-code/SKILL.md');
-    assert.ok(existsSync(claudeCodeSkill), 'skills/claude-code/SKILL.md must exist');
-
+    // 5. Verify skills
     // Flattened document-skills/docx -> skills/docx/SKILL.md
     const docxSkill = join(stageRoot, 'skills/docx/SKILL.md');
     assert.ok(existsSync(docxSkill), 'skills/docx/SKILL.md must exist');
@@ -149,7 +145,7 @@ test('vscode-projection: complete end-to-end build and validation', () => {
     const commandsDataPath = join(stageRoot, 'evcrate/scripts/commands_data.yaml');
     assert.ok(existsSync(commandsDataPath), 'commands_data.yaml must exist');
     const commandsData = parseCatalogYaml(readFileSync(commandsDataPath, 'utf8'));
-    assert.equal(commandsData.length, 69, 'All 69 commands must be in commands_data.yaml');
+    assert.equal(commandsData.length, 70, 'All 70 commands must be in commands_data.yaml');
     const croCatalogItem = commandsData.find((c) => c.source === 'evc-cmd-plan-x-cro.md');
     assert.ok(croCatalogItem);
     assert.equal(croCatalogItem.name, '/evc:cmd-plan-x-cro');
@@ -158,7 +154,7 @@ test('vscode-projection: complete end-to-end build and validation', () => {
     const skillsDataPath = join(stageRoot, 'evcrate/scripts/skills_data.yaml');
     assert.ok(existsSync(skillsDataPath), 'skills_data.yaml must exist');
     const skillsData = parseCatalogYaml(readFileSync(skillsDataPath, 'utf8'));
-    assert.equal(skillsData.length, 38, 'All 38 catalog skills must be in skills_data.yaml');
+    assert.equal(skillsData.length, 39, 'All 39 catalog skills must be in skills_data.yaml');
     assert.equal(
       skillsData.some((s) => s.name === 'template-skill'),
       false,
@@ -171,7 +167,7 @@ test('vscode-projection: complete end-to-end build and validation', () => {
     const commandMapPath = join(stageRoot, 'evcrate/command-name-map.json');
     assert.ok(existsSync(commandMapPath));
     const commandMapJson = JSON.parse(readFileSync(commandMapPath, 'utf8'));
-    assert.equal(commandMapJson.commands.length, 69);
+    assert.equal(commandMapJson.commands.length, 70);
     assert.equal(commandMapJson.schema, 'evcrate-vscode-command-name-map-v1');
     assert.equal(commandMapJson.plugin_id, 'evc');
     for (const [canonicalName, semanticId, localName] of [

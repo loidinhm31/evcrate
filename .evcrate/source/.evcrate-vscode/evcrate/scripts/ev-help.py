@@ -64,7 +64,7 @@ TASK_MAPPINGS = {
     "docs": ["document", "readme", "docs", "explain", "comment", "documentation"],
     "git": ["commit", "push", "pr", "merge", "branch", "pull", "request", "git"],
     "design": ["ui", "ux", "style", "layout", "visual", "css", "component", "page", "responsive"],
-    "review": ["review", "audit", "inspect", "quality", "refactor", "clean"],
+    "review": ["review", "audit", "inspect", "quality", "refactor", "clean", "risk", "merge risk"],
     "content": ["copy", "text", "marketing", "content", "blog", "seo"],
     "skill": ["skill", "agent", "automate", "workflow"],
     "scout": ["find", "search", "locate", "explore", "scan", "where"],
@@ -153,6 +153,7 @@ CATEGORY_GUIDES = {
         "title": "Code Review",
         "workflow": [
             ("Full review", "`/evc:cmd-review-x-codebase`"),
+            ("Merge risk", "`/evc:cmd-review-x-risk`"),
         ],
         "tip": "Review before merging to main",
     },

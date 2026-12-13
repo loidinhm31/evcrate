@@ -228,7 +228,6 @@ test('Codex and Antigravity project flat evc command and agent identities', () =
   }
 
   const codexScout = readFileSync(join(codex, '.codex/agents/evc-scout-external.toml'), 'utf8');
-  assert.match(codexScout, /External command strategy \(native mode only\)/u);
   assert.match(codexScout, /agy -p \\"\[prompt\]\\" --model gemini-3\.7-flash-high/u);
 });
 
@@ -407,12 +406,17 @@ test('installed runtime entrypoints resolve children from their own roots and ke
   assert.equal(pi.resourceRoot, join(installed, '.pi/agent/evcrate'));
 });
 
-test('installed runtime entrypoints resolve the workspace orchestration switch in all seven projections', () => {
+test('installed runtime entrypoints resolve workspace and HOME precedence in all seven projections', () => {
   const workspace = temporaryDirectory();
   const foreignCwd = temporaryDirectory();
+  const userHome = temporaryDirectory();
+  const homeDefault = join(userHome, '.evcrate', 'orchestration.json');
+  mkdirSync(dirname(homeDefault));
+  writeFileSync(homeDefault, '{"mode":"orca"}');
+  const env = { HOME: userHome, USERPROFILE: userHome };
   const switchPath = join(workspace, '.evcrate', 'orchestration.json');
   mkdirSync(dirname(switchPath));
-  writeFileSync(switchPath, '{"mode":"orca"}');
+  writeFileSync(switchPath, '{"mode":"native"}');
   const vscode = createStagedRoot(fixtureRoot, '.orchestration-vscode-');
   stages.push(vscode);
   vscodeAdapter.build(createProjectionBuildContext(registry.targets.get('vscode'), canonicalRoot, vscode));
@@ -424,33 +428,41 @@ test('installed runtime entrypoints resolve the workspace orchestration switch i
   for (const [target, root] of Object.entries(roots)) {
     const stage = target === 'vscode' ? vscode : materialize(target).stage;
     const resourceRoot = join(stage.path, root);
-    const protocol = readFileSync(join(resourceRoot, 'workflows', 'orchestration-protocol.md'), 'utf8');
-    const primary = readFileSync(join(resourceRoot, 'workflows', 'primary-workflow.md'), 'utf8');
-    // A raw installed workflow must not depend on a command-expansion marker or a CWD-first fallback.
-    assert.match(primary, /active installed EVCrate resource root.*`workflows\/orchestration-protocol\.md`/u, target);
-    const relativeSelector = /Resolve `(scripts\/[^`]+)` relative to/u.exec(protocol)?.[1];
-    assert.equal(relativeSelector, 'scripts/orchestration-mode.cjs', target);
-    if (target === 'pi') {
-      assert.match(protocol, /Run\/Task\/Dispatch/u);
-      assert.ok(!protocol.includes('{{evcrate:scripts/orchestration-mode'));
-    }
-    const selector = join(resourceRoot, relativeSelector);
-    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace], foreignCwd, {})), { ok: true, mode: 'orca' }, target);
-    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', foreignCwd], workspace, {})), { ok: true, mode: 'native' }, target);
-  }
-});
-
-test('take propagates delegation blockers through projected code and cook handoffs', () => {
-  for (const [target, root] of [['claude', '.claude/commands'], ['omp', '.omp/evcrate/commands']]) {
-    const stage = materialize(target).stage.path;
-    const command = (name) => readFileSync(join(stage, root, `evc-cmd-${name}.md`), 'utf8');
-    const take = command('take');
-    assert.match(take, /Return an orchestration blocker from the owning command unchanged.*unknown launch with or without IDs/u);
-    assert.match(take, /Do not release ownership, dispatch a debugger or dependents, rerun code/u);
-    assert.match(take, /Only verified product\/check failures from completed roles/u);
-    assert.match(take, /In native mode outside an unresolved ownership hold.*native delegated gate failures/u);
-    assert.match(command('cook'), /Return orchestration blockers unchanged before starting repair/u);
-    assert.match(command('code'), /Return orchestration blockers unchanged.*without debugger\/fix, retries or finalization/u);
+    const selector = join(resourceRoot, 'scripts', 'orchestration-mode.cjs');
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace], foreignCwd, env)), { ok: true, mode: 'native' }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', foreignCwd], workspace, env)), { ok: true, mode: 'orca' }, target);
+    const workerConfig = JSON.stringify({
+      mode: 'orca',
+      workers: {
+        default: { harness: 'omp', model: '@worker' },
+        classes: { coding: { harness: 'codex', model: 'provider/model' }, heavy: { harness: 'claude' } },
+        roles: { 'evc-scout': { harness: 'agy' } }
+      }
+    });
+    writeFileSync(switchPath, workerConfig);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace], foreignCwd, env)), { ok: true, mode: 'orca' }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--role', 'evc-scout'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'antigravity' }, source: 'role' }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--role', 'evc-planner'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'omp', model: '@worker' }, source: 'default' }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--role', 'evc-planner', '--work-class', 'coding'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'codex', model: 'provider/model' }, source: 'class' }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--work-class', 'heavy'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'claude' }, source: 'class' }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--work-class', 'coding', '--role', 'evc-scout'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'antigravity' }, source: 'role' }, target);
+    writeFileSync(homeDefault, workerConfig);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', foreignCwd, '--role', 'evc-planner'], workspace, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'omp', model: '@worker' }, source: 'default' }, target);
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', foreignCwd, '--work-class', 'coding'], workspace, env)),
+      { ok: true, mode: 'orca', worker: { harness: 'codex', model: 'provider/model' }, source: 'class' }, target);
+    writeFileSync(switchPath, '{"mode":"orca"}');
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--role', 'evc-scout'], foreignCwd, env)),
+      { ok: true, mode: 'orca', worker: null }, target);
+    writeFileSync(switchPath, '{"mode":"native"}');
+    assert.deepEqual(JSON.parse(invokeRuntime([selector, '--root', workspace, '--role', 'evc-planner'], foreignCwd, env)),
+      { ok: true, mode: 'native' }, target);
+    writeFileSync(homeDefault, '{"mode":"orca"}');
   }
 });
 

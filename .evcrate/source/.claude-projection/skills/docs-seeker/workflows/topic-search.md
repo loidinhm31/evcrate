@@ -15,8 +15,6 @@
 
 ## Workflow (Script-First)
 
-Orca workers read the assigned sources directly with permitted tools. Coordinators follow the delegation gate in `../SKILL.md`; the Explorer examples below are native-only.
-
 ```bash
 # STEP 1: Execute detect-topic.js script
 node scripts/detect-topic.js "<user query>"
@@ -29,7 +27,7 @@ node scripts/fetch-docs.js "<user query>"
 # Returns: llms.txt content with 1-5 URLs
 
 # STEP 3: Process results based on URL count
-# - 1-3 URLs: Read directly with WebFetch tool
+# - 1-3 URLs: Read directly with WebFetch tool (no direct fetch tool? delegate to a subagent that can read web pages, else ask the user)
 # - 4-5 URLs: Deploy 2-3 Explorer agents in parallel
 
 # STEP 4: Present findings
@@ -48,7 +46,7 @@ node scripts/fetch-docs.js "How do I use date picker in shadcn?"
 # Script fetches: context7.com/shadcn-ui/ui/llms.txt?topic=date
 # Returns: 2-3 date-specific URLs
 
-# Read URLs directly with WebFetch
+# Read URLs directly with WebFetch (no direct fetch tool? delegate to a subagent that can read web pages, else ask the user)
 # Present date picker documentation
 ```
 

@@ -26,6 +26,7 @@ export interface CliOptions {
   readonly projectId?: string;
   readonly projectRoot?: string;
   readonly scope: PublicationScope;
+  readonly orchestrationMode?: 'native' | 'orca';
   readonly targets: readonly PersistedTarget[];
   readonly registerVscodeSettings?: boolean;
   readonly installVscodeCompanion?: boolean;
@@ -59,7 +60,7 @@ const VALUE_OPTIONS = new Set([
   '--source', '--home', '--state-home', '--project-id', '--project-root', '--scope', '--target',
   '--id', '--kind', '--import-source', '--destination', '--provenance', '--approve-capability',
   '--preview-token', '--mutation', '--expected-revision', '--expiry', '--limit', '--cursor', '--request-file', '--protocol-version', '--timeout',
-  '--vscode-editor', '--vscode-profile'
+  '--vscode-editor', '--vscode-profile', '--orchestration-mode'
 ]);
 const SCALAR_OPTIONS = new Set([...VALUE_OPTIONS].filter((option) => option !== '--target' && option !== '--approve-capability'));
 
@@ -204,6 +205,11 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
   const acceptsScope = command.kind === 'publish' || command.kind === 'recover'
     || (command.kind === 'distribute' && ['publish', 'all', 'recover'].includes(command.action));
   if (values.scope !== undefined && !acceptsScope) fail('USAGE_INVALID');
+  const orchestrationMode = values.orchestrationmode;
+  if (orchestrationMode !== undefined) {
+    if (command.kind !== 'publish' || command.action !== 'apply') fail('USAGE_INVALID');
+    if (orchestrationMode !== 'native' && orchestrationMode !== 'orca') fail('VALIDATION_INVALID');
+  }
   if (registerVscodeSettings !== undefined) {
     const acceptsRegistration = (command.kind === 'publish' && (command.action === 'apply' || command.action === 'dry-run'))
       || (command.kind === 'distribute' && (command.action === 'publish' || command.action === 'all'))
@@ -241,6 +247,7 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
     projectId: values.projectid,
     projectRoot: values.projectroot,
     scope,
+    ...(orchestrationMode === undefined ? {} : { orchestrationMode }),
     targets: Object.freeze([...targets]),
     registerVscodeSettings,
     installVscodeCompanion,

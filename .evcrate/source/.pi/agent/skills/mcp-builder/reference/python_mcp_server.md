@@ -41,6 +41,7 @@ The official MCP Python SDK provides FastMCP, a high-level framework for buildin
 
 **For complete SDK documentation, use web research to load:**
 `https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/main/README.md`
+(no direct fetch tool? delegate to a subagent that can read web pages, else ask the user)
 
 ## Server Naming Convention
 

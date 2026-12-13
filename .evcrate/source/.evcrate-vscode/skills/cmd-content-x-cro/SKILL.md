@@ -42,6 +42,6 @@ You are an expert in conversion optimization. Analyze the content based on repor
 
 - If the user provides screenshots, use `ai-multimodal` skill to analyze and describe conversion optimization issues in detail.
 - If the user provides videos, use `ai-multimodal` skill (`video-analysis`) to analyze video content and identify conversion bottlenecks.
-- If the user provides a URL, use `web_fetch` tool to fetch the content and analyze current issues.
+- If the user provides a URL, fetch it with WebFetch when available; if no direct fetch tool is exposed in this context, do not guess a tool name: delegate URL reading to a subagent that can read web pages, else ask the user to paste the content. Then analyze current issues.
 - Use `/evc:cmd-scout-x-ext` (preferred) or `/evc:cmd-scout` (fallback) slash command to search the codebase for files needed to complete the task
 - Use `evc-copywriter` agent to write the enhanced copy into the code files, then report back to main agent.

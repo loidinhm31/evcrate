@@ -4,7 +4,7 @@
 **Target Topology:** `3.0.0` (stable on `main`).
 **Status:** Core architecture for the completed advisor subsystem retirement and 7-target harness-only cutover; Phase 09 records integrated companion qualification and isolated Windows host checks, while interactive Copilot Chat qualification remains blocked.
 **Windows support:** Standalone installer lifecycle and clean-install `version --json` remain the general package boundary. Phase 09 qualifies only the isolated companion scenarios recorded below, not broad Windows runtime parity.
-**Updated:** 2026-10-22
+**Updated:** 2026-12-12
 
 **Authority:** TypeScript control plane and canonical harness resources.
 
@@ -16,7 +16,7 @@ turns these contracts into requirements.
 
 **Status:** Completed in repository cutover (2026-10-11); live vendor/native-host qualification remains separate.
 The advisor subsystem, `advisory-interview.md`, `plan-progress.md`, and `/evc-cmd-advise`
-are retired across all 69 canonical commands. Preserve generic JSON/resource/publication
+are retired across all 70 canonical commands. Preserve generic JSON/resource/publication
 contracts, target context/privacy guards, user-owned settings/history/state, and immutable historical records.
 BuildManifest v3, publication journal v4/marker v3, release metadata v2, and native
 context versions follow the approved advisor subsystem retirement interface freeze
@@ -74,7 +74,7 @@ flowchart TD
 
 | Area | Owner | Editing rule |
 |---|---|---|
-| Canonical harness resources | `.evcrate/source/.claude/` | Author 138 resources: 17 agents, 69 commands, 13 hooks, 35 skills, 4 workflows. Do not hand-edit projections. |
+| Canonical harness resources | `.evcrate/source/.claude/` | Author 140 resources: 17 agents, 70 commands, 13 hooks, 36 skills, 4 workflows. Do not hand-edit projections. |
 | Target policy | `.evcrate/targets/*/manifest.json` and declared overlays | Change policy/overlays, then rebuild. |
 | Generated projections | `.evcrate/source/.claude-projection`, `.agents/skills`, `.codex`, `.antigravity`, `.pi`, `.omp`, `.copilot`, `.evcrate-vscode`, and declared native project documents | Generated output; never hand-edit. |
 | Resource registry | `.evcrate/registry.json` | Schema-2 resource records; separate from schema-2 target definitions and schema-3 build manifests. |
@@ -118,23 +118,64 @@ compaction retains an earlier startup message, outgoing context supersedes
 only that startup content; reminders, user/other-extension instructions, and
 session history remain intact. Failed rebuilds still require a fresh safe read.
 
-### Workspace delegation mode
+### Coordinator bot routing
 
-EVCrate delegates through its current harness by default. The workspace owner can
-choose Orca for all delegated roles by setting `.evcrate/orchestration.json` to
-`{"mode":"orca"}`. A missing file or `{"mode":"native"}` selects native. The
-selector shipped with the active policy reads the workspace file only. Supply
-the absolute, real filesystem spelling of the workspace. Malformed, unsafe, or
-unreadable config blocks delegation. There is no HOME mode override or new target.
+Workflows delegate natively in every target; none of them reads
+`orchestration.json` or runs the selector. The owner-installed Orca coordinator
+bot (`bots/orca/coordinator/`, outside `package.json#files` and
+build/distribution) is the consumer: it runs EVCrate lifecycles as role steps
+and resolves each role with the projected `scripts/orchestration-mode.cjs`.
 
-The installed orchestration protocol distinguishes EVCrate roles from Orca
-worker harnesses. It requires an operator-qualified local profile, exact launch
-and terminal receipts, and no native, subprocess, or nested-agent fallback.
-Unknown writable outcomes retain ownership, even if the selector later returns
-native. Account for outstanding work before switching modes. This is projected
-guidance, not interception of native tools. Prompt reminders reinforce it.
-Live host qualification, trusted admission, and writable recovery remain separate
-from projection checks; Windows behavior has not been qualified.
+The selector checks the following in order:
+
+1. `<workspace>/.evcrate/orchestration.json` — workspace override.
+2. `~/.evcrate/orchestration.json` — user default, checked only when the first file is absent.
+3. `native` — when both files are confirmed absent.
+
+Either file requires `mode`: `orca` or `native`, and optionally accepts
+`workers.default`, `workers.classes`, and `workers.roles`. The selector uses
+the explicit real workspace root and the coordinator process's OS home
+directory. Malformed, unsafe or unreadable paths block delegation and never
+fall through. There is no per-target mode override.
+
+Each worker route is complete: required `harness`, optional `model`, and no
+partial inheritance. A missing model uses that harness's normal default, not
+a model from another route. `agy` is an input alias for `antigravity`.
+`workers.classes` supplies reusable routes: `coding` (implementation), `heavy`
+(debug/research/brainstorm/review/design), `small` (scout/test/Git), and explicitly
+designated `hard-blocker` reasoning. Choose the class from actual work, not the
+actor. `workers.roles` provides exact canonical `evc-*` exceptions.
+Resolution is exact role, supplied work class, then default. No role-to-class
+mapping or wildcards are inferred. A workspace config replaces the entire HOME
+config; fields are never merged.
+
+The strict selector bounds config to 16 KiB, role routes to 64, and model IDs
+to 256 UTF-8 bytes. `--role <evc-role>` and `--work-class <class>` may be used
+independently or together, in either order after `--root <workspace>`.
+Without routing options, success retains `{ "ok": true, "mode": "..." }`;
+native mode retains that result even with routing options. Routed Orca calls
+add `worker`, the selected route or `null`, and with a route `source`: `role`,
+`class` or `default`. Selection validates config only: it does not launch
+workers or verify live harness/model availability.
+
+An explicit `publish --apply --orchestration-mode native|orca` on the CLI
+can initialize the file in the selected HOME or project scope after the harness
+transaction commits. It creates only, never overwrites, and does not add the file
+to the managed inventory or recovery journal. A seeding error is reported on
+stderr with a nonzero exit; the JSON result remains the committed harness receipt.
+
+Dispatch is role-level. With `mode: "orca"`, only a `source: "role"` result starts
+an Orca worker, on exactly that route; `class`, `default` and `null` results run
+as native subagents. A failed selector, or a route without `source`, stops the
+step with no fallback. Worker specs embed the role's complete installed actor
+body; launch receipts, completion evidence and owner gates are defined in the
+kit's [coordination ability](../bots/orca/coordinator/skills/evc-orca-coordinator/SKILL.md).
+Choosing Orca does not grant write access. This is coordinator guidance, not tool
+interception; repository checks do not prove live bot or worker behavior. See
+[first-time setup](../README.md#first-time-orca-worker-setup), the
+[illustrative configuration](../.evcrate/orchestration.example.json) and the
+[validation report](../plans/261130-0937-configurable-orca-workers/reports/tester-classes-validation.md)
+for the earlier selector checks.
 
 Help helpers resolve their installed target and command catalog from adjacent
 `scanner-layout.json`, not the caller's working directory. Declared adapter inputs
@@ -474,6 +515,9 @@ snapshot/digest feeds a single harness transaction in scalar `--scope home|proje
      (`.agents/skills`, `.codex`, `.pi`, `.gemini/config`, `.omp`, `.claude`, `.copilot`, `.evcrate-vscode`,
      without `.evcrate/bin`). Codex owns `.agents/skills` and `.codex/AGENTS.md`; Antigravity maps to
      `.gemini/config`, never its vendor parent. Native leaf ownership preserves unrelated siblings.
+     Projected config files without `shared_json` (Claude `settings.json`, Codex `config.toml`/`hooks.json`,
+     Gemini `hooks.json`, `.evcrateignore`) are whole-file updates: user keys and third-party hooks are not
+     merged. Copilot and Pi merge only declared `managed_keys`. See [upgrade guidance](./upgrade-backup-and-leftover-guidance.md).
    - Project output binds only under the approved canonical `--project-root`,
      in deterministic declared order. Installed wrappers resolve resources from
      their installation location, not project cwd. Runtime cwd is task context.
@@ -569,7 +613,7 @@ Target manifests support declared overlay files (`overlay_root` in `.evcrate/tar
 <a id="43-unprivileged-windows-pr-smoke-phase-08"></a>
 ### 4.4 Unprivileged Windows PR smoke (Phase 08)
 `.github/workflows/windows-smoke.yml` triggers only `pull_request` and manual dispatch; `contents: read` plus canceling concurrency keep PR execution unprivileged.
-- On `windows-2025` x64 with Node `24.21.0` and PowerShell 7 (`pwsh.exe`), it runs `npm ci` after pinned checkout/setup-node actions.
+- On `windows-2025` x64 with Node `26.13.1` and PowerShell 7 (`pwsh.exe`), it runs `npm ci` after pinned checkout/setup-node actions.
 - It reads the checked-in version and current 40-hex SHA, builds diagnostic fixture assets with `--allow-fixture-identity`, verifies exact-seven files, and invokes the same smoke harness with explicit `--powershell pwsh.exe`.
 - It has no secrets, write scope, upload, semantic-release, privileged follow-up, or release handoff; status is diagnostic only.
 - `.releaserc.json` uses exact post-qualification labels `Windows x64 Archive` and `Windows Installer Entrypoint (install.ps1)`; other asset paths/labels and prepare authority remain unchanged.

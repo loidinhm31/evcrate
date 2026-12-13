@@ -328,6 +328,12 @@
   description: Ultrathink edge cases, then parallel verify with code-reviewers
   argument_hint: '[scope-or-prompt]'
   category: review
+- source: evc-cmd-review-x-risk.md
+  name: '/evc:cmd-review-x-risk'
+  path: cmd-review-x-risk/SKILL.md
+  description: Assess merge risk with a visual summary and optional risk mitigation
+  argument_hint: '[base-ref] [plan-path] [--assess-only]'
+  category: review
 - source: evc-cmd-scout.md
   name: '/evc:cmd-scout'
   path: cmd-scout/SKILL.md

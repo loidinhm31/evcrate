@@ -14,8 +14,6 @@ Use this only when work can be split into independent phases with clear dependen
 
 ## Workflow
 
-Run the active installed orchestration protocol's preflight for every wave and follow-on role. Return orchestration blockers unchanged, without repair or re-entry.
-
 ### 1. Preflight & Research
 - Scout codebase with `/evc-cmd-scout-x-ext` before planning
 - Define output, acceptance criteria, scope boundary, side-effect risks, and testing strategy
@@ -42,18 +40,18 @@ Run the active installed orchestration protocol's preflight for every wave and f
 - Sequential phases: launch one agent at a time
 
 ### 4. Testing
-- Use `evc-tester` for the scoped checks specified by the plan
+- Use `evc-tester` subagent for full test suite
 - NO fake data/mocks/cheats
-- Only a completed tester's verified check failure enters the authorized debugger, fix and retest flow.
+- If fail: use `evc-debugger`, fix, repeat
 
 ### 5. Code Review
 - Use `evc-code-reviewer` for all changes
-- Only verified material findings in a completed review enter the authorized fix, retest and review flow.
+- If critical issues: fix, retest, rerun review
 
 ### 6. Project Management & Docs
 - If approved: use `evc-project-manager` + `evc-docs-manager` in parallel
 - Update plan files, docs, roadmap
-- If the user rejects verified product changes and authorizes revision, fix the specified issues and repeat affected gates. An orchestration blocker is not a product rejection.
+- If rejected: fix and repeat
 
 ### 7. Final Report
 - Summary of all parallel phases

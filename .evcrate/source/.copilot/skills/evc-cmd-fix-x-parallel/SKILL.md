@@ -25,8 +25,6 @@ Read the mandatory documentation ownership policy at `@evcrate/workflows/documen
 
 ## Workflow
 
-Run the active installed orchestration protocol's preflight for every wave and follow-on role. Do not enter repair/retest from an orchestration blocker.
-
 ### 1. Issue Analysis
 - Use `evc-debugger` subagent to analyze root causes
 - Use `/evc-cmd-scout-x-ext` to find related files

@@ -11,8 +11,17 @@ Description: [AUTO] Start coding & testing an existing plan (\"trust me bro\")
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
+## Subagent Completion Contract
 
+Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
+
+- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
+- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
+- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
+- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
+- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
+- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
+- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 **MUST READ** `AGENTS.md` if present; otherwise read `~/.codex/AGENTS.md` (the published install; respect native overrides and custom CODEX_HOME) then **THINK HARDER** to start working on the following plan follow the Orchestration Protocol, Core Responsibilities, Subagents Team and Development Rules:
 <plan>{{args}}<$evc-cmd-plan>
 
@@ -44,7 +53,10 @@ Before any delegation or parallel wave, follow `.codex/workflows/orchestration-p
 
 **Output:** `✓ Step 0: [Plan Name] - [Phase Name]`
 
-**Delegation:** Run the active installed orchestration protocol's preflight before each role dispatch. Return orchestration blockers unchanged without retries, repair, or finalization.
+**Subagent Pattern (use throughout):**
+```
+Ask Codex to spawn a subagent with type="[type]", prompt="[task description]", description="[brief]")
+```
 
 ---
 
@@ -87,7 +99,7 @@ Mark Step 2 complete in `update_plan`, mark Step 3 in_progress.
 
 ## Step 3: Testing
 
-Write tests covering happy path, edge cases and error cases. Assign `evc-tester` to run the scoped checks. Only verified check failure from a completed role enters the debugger, repair and retest cycle.
+Write tests covering happy path, edge cases, and error cases. Call `evc-tester` subagent: "Run test suite for plan phase [phase-name]". If ANY tests fail: STOP, call `evc-debugger` subagent: "Analyze failures: [details]", fix all issues, re-run `evc-tester`. Repeat until 100% pass.
 
 **Testing standards:** Unit tests may use mocks for external dependencies (APIs, DB). Integration tests use test environment. E2E tests use real but isolated data. Forbidden: commenting out tests, changing assertions to pass, TODO/FIXME to defer fixes.
 
@@ -103,16 +115,17 @@ Mark Step 3 complete in `update_plan`, mark Step 4 in_progress.
 
 Call `evc-code-reviewer` subagent: "Review code changes in **Step 2** of plan phase [phase-name]. Check security, performance, architecture, YAGNI/KISS/DRY. Return score (X/10), critical issues list, warnings list, suggestions list."
 
+Wait for the reviewer's terminal result before assessment or advancement. A missing or failed reviewer is an incomplete gate: stop and report; do not replace it.
+
 **Auto-Handling Logic (max 3 cycles):**
 
 ```
 cycle = 0
 LOOP:
-  1. Run evc-code-reviewer → get score, critical_count, warnings, suggestions
+  1. Run `evc-code-reviewer` subagent → wait for its terminal result; get score, critical_count, warnings, suggestions
   2. LOG findings: "Review: [score]/10 | Critical: [N] | Warnings: [N] | Suggestions: [N]"
   3. IF score >= 9.5 AND critical_count == 0:
-     → Output: "✓ Step 4: Code reviewed - [score]/10 - Auto-approved ([warnings] warnings logged)"
-     → PROCEED to Step 5
+     → Record auto-approval of review; proceed to Merge Risk Gate below
   4. ELSE IF critical_count > 0 AND cycle < 3:
      → Output: "⚙ Step 4: Auto-fixing [critical_count] critical issues (cycle [cycle+1]/3)"
      → Implement fixes for critical issues
@@ -122,22 +135,37 @@ LOOP:
      → ESCALATE TO USER (auto-fix exhausted)
      → DISPLAY all findings to user (critical, warnings, suggestions with file:line)
      → Use request_user_input:
-       - "Fix remaining issues manually" → implement, restart cycle counter
-       - "Approve with noted issues" → proceed with warnings
+       - "Fix remaining issues manually" → implement, re-run evc-tester, restart cycle counter, GOTO LOOP
+       - "Approve with noted issues" → proceed to Merge Risk Gate below; review approval does not override High risk
        - "Abort workflow" → stop
   6. ELSE (no critical, but score < 9.5):
-     → Output: "✓ Step 4: Code reviewed - [score]/10 - Approved ([warnings] warnings, [suggestions] suggestions logged)"
-     → PROCEED to Step 5
+     → Record review approval with logged warnings/suggestions; proceed to Merge Risk Gate below
 ```
+
+**Merge Risk Gate — before Step 4 completes:**
+
+1. Run `$evc-cmd-review-x-risk --assess-only` inline after the review gate resolves. To pass the active plan, resolve a readable regular file inside the workspace and use `$evc-cmd-review-x-risk "" "<plan-path>" --assess-only`; never pass a plan directory or raw arguments.
+2. On scope error or missing risk verdict, report the error; obtain a valid base ref and reassess, or abort. Keep any supplied base for mitigation and reassessment. Never advance on unresolved risk.
+3. Show the compact `show-me` visual and `merge-risk` card. Low or Medium → complete Step 4 and proceed to Step 5 automatically.
+4. High → output `⏸ Step 4: Merge risk HIGH - WAITING for user decision`; stop before Step 5 and use `request_user_input`:
+   - **Mitigate risks** (offer once per phase): Run `$evc-cmd-review-x-risk` inline without `--assess-only`, with the same base and plan scope. Require explicit confirmation before edits.
+     - If files changed, re-run `evc-tester` subagent (scoped); require a passing terminal result. Invalidate the prior review approval and return to the Step 4 reviewer loop without resetting its auto-fix counter. After review resolves again, run `$evc-cmd-review-x-risk --assess-only` with the same scope and display the refreshed brief before deciding whether to proceed.
+     - If only new verification evidence was collected, refresh the brief via `$evc-cmd-review-x-risk --assess-only` with the same scope. If declined or unchanged, retain the initial brief.
+     - Stop on failed or incomplete verification or unresolved reassessment. Low/Medium after reassessment can proceed; if still High after the mitigation attempt, offer only **Proceed to commit anyway** or **Abort workflow**. Do not reuse review or mitigation approval.
+   - **Proceed to commit anyway:** Record the explicit override and noted High risk, then proceed to Step 5.
+   - **Abort workflow:** Stop without staging or committing.
+
+No explicit answer to a High-risk prompt means stop without staging or committing.
 
 **Critical issues:** Security vulnerabilities (XSS, SQL injection, OWASP), performance bottlenecks, architectural violations, principle violations.
 
 **Output formats:**
-- Auto-approved: `✓ Step 4: Code reviewed - 9.8/10 - Auto-approved (2 warnings logged)`
-- After auto-fix: `✓ Step 4: Code reviewed - 7.2/10 → Auto-fixed 2 critical → 9.5/10 - Approved`
+- Auto-approved: `✓ Step 4: Code reviewed - 9.8/10 - Auto-approved (2 warnings logged) - Merge risk Low`
+- After auto-fix: `✓ Step 4: Code reviewed - 7.2/10 → Auto-fixed 2 critical → 9.5/10 - Approved - Merge risk Medium`
 - Escalation: `⚠ Step 4: 3 fix cycles exhausted, [N] critical remain - User input required`
+- High risk overridden: `✓ Step 4: Code reviewed - [score]/10 - Merge risk High (user override)`
 
-**Validation:** Step 4 INCOMPLETE if critical issues > 0 AND user hasn't approved.
+**Validation:** Step 4 is incomplete until review is resolved (zero critical issues or explicit review approval) and merge risk is assessed as Low/Medium or explicitly overridden as High.
 
 Mark Step 4 complete in update_plan, mark Step 5 in_progress.
 
@@ -154,7 +182,7 @@ Mark Step 4 complete in update_plan, mark Step 5 in_progress.
 
 3. **AUTO-COMMIT (after steps 1 and 2 completes):**
 - **Call** `evc-git-manager` subagent to handle git operation.
-- Run only if: Steps 1 and 2 successful + Tests passed
+- Run only if: Steps 1 and 2 successful + Tests passed + Step 4 review and merge-risk gates passed. High risk requires mitigation below High or an explicit High-risk override; unresolved risk always blocks.
 - Auto-stage, commit with conventional commit message based on actual changes
 
 **Validation:** Steps 1 and 2 must complete successfully. Step 3 (auto-commit) runs only if conditions met.
@@ -197,7 +225,7 @@ Use `request_user_input` tool to ask these questions:
 
 **Blocking gates:**
 - Step 3: Tests must be 100% passing
-- Step 4: Critical issues must be 0
+- Step 4: Review and merge-risk gates both passed; do not stage or commit on unresolved risk or High risk without an explicit override.
 
 **REMEMBER:**
 - Do not skip steps. Do not proceed if validation fails.

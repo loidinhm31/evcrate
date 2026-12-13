@@ -3,7 +3,7 @@
 **IMPORTANT:** Analyze the skills catalog and activate the skills that are needed for the task during the process.
 **IMPORTANT**: Ensure token efficiency while maintaining high quality.
 
-**Delegation gate:** From the active installed EVCrate resource root described in AGENTS, read `workflows/orchestration-protocol.md` before every delegated call or wave. Collect and verify one terminal result per assignment using the selected backend. Orchestration blockers stop dependents and finalization; do not retry or treat them as product failures.
+**Subagent gate:** Every delegated step is blocking. Wait for the delegated agent's terminal response, verify the requested report/artifact, and only then proceed. For parallel steps, wait for all agents and require one result per agent; interrupted or partial work does not satisfy the gate. A no-completion poll is non-terminal: repeat the native wait on the same agent set.
 
 #### 1. Code Implementation
 - Before you start, delegate to `evc-planner` agent to create an implementation plan with TODO tasks in `./plans` directory, then wait for and verify its terminal report.

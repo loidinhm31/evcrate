@@ -30,9 +30,6 @@ SCALE: $2 (defaults to 3)
 RELEVANT_FILE_OUTPUT_DIR: Use `Report:` from `## Naming` section
 
 ## Workflow:
-
-Select the backend using the active installed orchestration protocol. In Orca mode assign `evc-scout-external` to qualified Orca workers for direct read-only search, with no shell AI, native fallback or nested workers. Verify terminal evidence before synthesis. The recipe below applies only in native mode.
-
 - Write a prompt for 'SCALE' number of agents to the `Task` tool that will immediately call the `Bash` tool to run these commands to kick off your agents to conduct the search:
   - `gemini -p "[prompt]" --model gemini-2.5-flash-preview-09-2025` (if count <= 3)
   - `opencode run "[prompt]" --model opencode/grok-code` (if count > 3 and count < 6)

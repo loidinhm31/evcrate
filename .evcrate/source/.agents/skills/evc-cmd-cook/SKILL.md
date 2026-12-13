@@ -11,8 +11,17 @@ Description: Implement a feature [step by step]
 
 Codex note: when this recipe says to run another `$evc-cmd-…` command, invoke the matching `evc-cmd-*` skill for that path.
 
-Before any delegation or parallel wave, follow `.codex/workflows/orchestration-protocol.md` from the active installation (`~/.codex/workflows/orchestration-protocol.md` for a default HOME install). If policy or preflight is unavailable, stop delegation; inline work may continue.
+## Subagent Completion Contract
 
+Delegation is blocking by default. The parent agent must wait for each delegated agent's terminal response before starting dependent work, touching shared files, marking a step complete, or replying with a final result.
+
+- Parallel prompt format: **spawn N agents; wait for all N to finish; collect one terminal result from each; then summarize**.
+- Wait protocol: use the native agent wait/poll operation for the same agent set. **"No agents completed yet" is a non-terminal poll result; wait again.** Do not treat this as a timeout, sleep instead of polling, restart, interrupt, or advance the workflow.
+- A polling interval or retry count is not a delegation deadline. Do not invent a wall-clock limit. Continue polling until a terminal result, explicit user stop, or an actual parent-runtime termination.
+- Treat an interrupted, timed-out, missing, or partial result as a failed gate. Do not continue from partial output or silently restart it.
+- Sequential prompt format: **run one agent; wait for its terminal response before continuing**.
+- Every delegated prompt must define scope, file ownership, expected report, and validation signal.
+- A spawn acknowledgement or file change does not mean completion; completion requires the terminal response and requested validation.
 Think harder to plan & start working on these tasks follow the Orchestration Protocol, Core Responsibilities, Subagents Team and Development Rules:
 <tasks>{{args}}</tasks>
 
@@ -48,7 +57,7 @@ Think harder to plan & start working on these tasks follow the Orchestration Pro
 - `$evc-cmd-code` owns file edits, compile/typecheck, tests, code review, approval, docs/project updates, and finalization.
 - Do not edit code directly from `$evc-cmd-cook`. Use `$evc-cmd-code <plan-path>` after the plan is ready.
 
-**Delegation:** Apply the active installed orchestration protocol's preflight and terminal barrier to every role, wave and command handoff. Return orchestration blockers unchanged before starting repair or follow-on roles. Only verified product or check failures from completed roles enter the owning route's authorized repair policy.
+**Subagent synchronization:** Treat every planner, researcher, scout, tester, debugger, reviewer, project-manager, or docs-manager delegation as a blocking call. Wait for the terminal result, verify the requested report/artifact, and do not hand off, continue, or finalize from partial output. For parallel work, wait for every requested agent and require one result per agent.
 
 ## Workflow
 
@@ -62,7 +71,7 @@ Think harder to plan & start working on these tasks follow the Orchestration Pro
 
 ### 2. Scout First
 
-* Scout before proposing implementation details. Prefer `$evc-cmd-scout-x-ext` if supported, otherwise use `$evc-cmd-scout`. Do not use another scout route after an orchestration blocker.
+* Use `$evc-cmd-scout-x-ext` (preferred) or `$evc-cmd-scout` (fallback) before proposing implementation details.
 * Scout for:
   - relevant code files and tests
   - docs and architecture references
@@ -125,9 +134,10 @@ Before handoff, verify the plan accounts for:
 * Tests cover happy path, edge cases, and error cases.
 * No fake data, mocks, cheats, tricks, or temporary changes just to pass builds.
 * `evc-tester` subagent runs validation and reports results.
-* `evc-debugger` investigates verified check failures from completed tester assignments, then fixes are retested; do not dispatch a debugger for an orchestration blocker.
+* `evc-debugger` subagent investigates failures, then fixes are retested.
 * `evc-code-reviewer` subagent reviews security, performance, architecture, and YAGNI/KISS/DRY.
 * Critical review issues are fixed and retested before completion unless user explicitly approves otherwise.
+* `$evc-cmd-review-x-risk` produces an evidence-backed merge-risk card and `show-me` visual in `$evc-cmd-code` Step 4.
 
 ### 9. Project Management & Documentation
 

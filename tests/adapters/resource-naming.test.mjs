@@ -68,6 +68,7 @@ const MAPPED_COMMAND_NAMES = [
   'evc-cmd-plan-x-validate',
   'evc-cmd-review-x-codebase',
   'evc-cmd-review-x-codebase-x-parallel',
+  'evc-cmd-review-x-risk',
   'evc-cmd-scout',
   'evc-cmd-scout-x-ext',
   'evc-cmd-skill-x-add',
@@ -86,8 +87,8 @@ const MAPPED_COMMAND_NAMES = [
 
 const validationInvalid = { name: 'ControlPlaneError', code: 'VALIDATION_INVALID' };
 
-test('all 69 mapped command names round-trip through parse/format', () => {
-  assert.equal(MAPPED_COMMAND_NAMES.length, 69);
+test('all 70 mapped command names round-trip through parse/format', () => {
+  assert.equal(MAPPED_COMMAND_NAMES.length, 70);
   for (const name of MAPPED_COMMAND_NAMES) {
     const parsed = parseCommandName(name);
     assert.equal(formatCommandName(parsed.segments), name);

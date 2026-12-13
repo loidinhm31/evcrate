@@ -11,7 +11,7 @@ Technical question or architecture challenge:
 Current development workflows, system constraints, scale requirements, and business context will be considered:
 - Primary workflow: `./.omp/evcrate/workflows/primary-workflow.md` if present; otherwise read `~/.omp/agent/evcrate/workflows/primary-workflow.md`
 - Development rules: `./.omp/evcrate/workflows/development-rules.md` if present; otherwise read `~/.omp/agent/evcrate/workflows/development-rules.md`
-- Orchestration protocol: `workflows/orchestration-protocol.md` under the active installed EVCrate resource root; required only before delegation.
+- Orchestration protocols: `./.omp/evcrate/workflows/orchestration-protocol.md` if present; otherwise read `~/.omp/agent/evcrate/workflows/orchestration-protocol.md`
 - Documentation management: `./.omp/evcrate/workflows/documentation-management.md` if present; otherwise read `~/.omp/agent/evcrate/workflows/documentation-management.md`
 
 **Project Documentation:**
