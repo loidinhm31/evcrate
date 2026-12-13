@@ -7,7 +7,7 @@
 - Conventions: `tests/cli/arguments.test.mjs` (`codeOf`), `tests/cli/dispatch.test.mjs` (`capture`, `runtime`), `tests/cli/package-smoke.test.mjs` :38-50
 
 ## Overview
-Priority P1 · Pending · 4h. Add `evcrate bots list|status|install|update`, a non-resource `evcrate-cli` result (F7), packaging of `bots/orca/**`, `test:bots` script, CLI tests and an e2e test against the real kit.
+Priority P1 · DONE (2026-12-14, Asia/Saigon) · 4h. Add `evcrate bots list|status|install|update`, a non-resource `evcrate-cli` result (F7), packaging of `bots/orca/**`, `test:bots` script, CLI tests and an e2e test against the real kit.
 
 ## Key insights
 - `arguments.ts` (275 LOC) and `dispatch.ts` (464 LOC) are already over the 200-LOC target: add only minimal hooks there; put bots logic in new `src/cli/bots-arguments.ts` and `src/cli/bots-command.ts`.
@@ -118,13 +118,30 @@ Modify: `src/cli/arguments.ts`, `src/cli/dispatch.ts`, `src/cli/main.ts`, `src/c
 ]
 ```
 
-- [ ] <!-- evcrate-task:bots-cli-arguments --> Parse evcrate bots actions and options with a strict per-action matrix
-- [ ] <!-- evcrate-task:bots-cli-dispatch-output --> Dispatch bots commands to the library and render CliBotsResult with correct exit codes
-- [ ] <!-- evcrate-task:bots-packaging-and-scripts --> Package bots/orca kits, add test:bots to npm test and extend package smoke
-- [ ] <!-- evcrate-task:bots-kit-integration-test --> End-to-end bots CLI test against the real project-bot kit in a temp HOME
+- [x] <!-- evcrate-task:bots-cli-arguments --> Parse evcrate bots actions and options with a strict per-action matrix
+- [x] <!-- evcrate-task:bots-cli-dispatch-output --> Dispatch bots commands to the library and render CliBotsResult with correct exit codes
+- [x] <!-- evcrate-task:bots-packaging-and-scripts --> Package bots/orca kits, add test:bots to npm test and extend package smoke
+- [x] <!-- evcrate-task:bots-kit-integration-test --> End-to-end bots CLI test against the real project-bot kit in a temp HOME
 
 ## Success criteria
-- `npm run build`, `npm run test:cli`, `npm run test:bots` green; existing CLI tests unchanged and passing.
+- `npm run build`, `npm run test:cli`, `npm run test:bots` green; existing CLI tests unchanged and passing. Evidence: build OK; test:cli 175 tests, 174 pass, 1 Windows-only skip; test:bots 75/75; release:check OK.
+
+## Status (2026-12-14, Asia/Saigon)
+- Result: DONE. Review cycle 1 9/10 (two text-output warnings), fixed; cycle 2 10/10. User approved.
+- Reports: `plans/reports/merge-risk-261214-orca-project-bot-phase-03.md`, `plans/reports/merge-risk-261214-orca-project-bot-phase-03-2.md`.
+- Not run here (phase 6): full `npm test`, `distribute:check`.
+
+### Deviations (accepted)
+- Additive `orcaBotName` in install/update payload.
+- Additive text lines `<bot> backup <path>` and `<bot> error <reason>` (user-approved).
+- Unbundled `--template` on list/update → `CAPABILITY_UNSUPPORTED`.
+- No separate A1 stub (folded into the CLI tasks).
+
+### Suggestions for phase 5 (docs)
+- `printable()` passes U+2028 / bidi overrides; sanitize or document.
+- Document `--debug` for error detail.
+- Document trailing-slash `--project-root` refusal.
+- Document that `status` compares against the bundled kit even after `--template-dir` installs.
 
 ## Failure / rollback
 - Revert the four modified `src/cli` files, `package.json`, package-smoke edits; delete new files. Exit-code regressions in existing tests block completion.

@@ -16,7 +16,7 @@ Design authority: [ADR rev 2](../reports/brainstorm-261213-1802-project-bot-impl
 Review: [plan-review.md](./reports/plan-review.md), 12/12 accepted (A1–A12). Validation: 2026-12-14 mode=prompt, V1–V4 applied (design brief "Validation decisions").
 
 <!-- evcrate-progress:start -->
-Tasks: 8/23 completed; remaining: 15.
+Tasks: 12/23 completed; remaining: 11.
 <!-- evcrate-progress:end -->
 
 ## Phases
@@ -25,7 +25,7 @@ Tasks: 8/23 completed; remaining: 15.
 |---|---|---|---|---|
 | 1 | Project-bot template kit (F1–F3 content) | DONE (2026-12-14, Asia/Saigon) | 2h | [phase-01](./phase-01-project-bot-template-kit.md) |
 | 2 | `src/bots/` library + unit tests (F1–F5, F8) | DONE (2026-12-14 02:35, Asia/Saigon; approved with noted issues, review 9/10) | 8h | [phase-02](./phase-02-bots-library-and-tests.md) |
-| 3 | CLI wiring, output, packaging, integration test (F6–F7) | Pending | 4h | [phase-03](./phase-03-cli-wiring-and-packaging.md) |
+| 3 | CLI wiring, output, packaging, integration test (F6–F7) | DONE (2026-12-14, Asia/Saigon; user approved, review 10/10) | 4h | [phase-03](./phase-03-cli-wiring-and-packaging.md) |
 | 4 | Coordinator kit: bot-implementor branch + routing | Pending | 3h | [phase-04](./phase-04-coordinator-kit-edits.md) |
 | 5 | Docs: orca-bot-architecture + links/summaries + changelog condense (V3) | Pending | 2h | [phase-05](./phase-05-docs.md) |
 | 6 | Full verification gates | Pending | 1h | [phase-06](./phase-06-verification-gates.md) |
