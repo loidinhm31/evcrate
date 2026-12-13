@@ -29,6 +29,7 @@ import { createResourceHandler, defaultResourceHandler } from '../imports/handle
 import type { ResourceHandler } from '../imports/handler.js';
 import type { CliRuntime } from './types.js';
 import { seedPublishedOrchestrationMode } from './orchestration-mode-seed.js';
+import { runBotsCommand } from './bots-command.js';
 import { coordinateVscodeSettingsRegistration } from './vscode-settings-registration.js';
 import { coordinateVscodeCompanionInstallation } from './vscode-companion-installation.js';
 
@@ -433,6 +434,10 @@ export async function dispatchInvocation(
       case 'changes': {
         const requestValue = cliResourceRequest(requestId, invocation, context);
         return dispatchRequest(requestValue as unknown as JsonValue, invocation, context, runtime);
+      }
+      case 'bots': {
+        const result = runBotsCommand(invocation.command.action, invocation, context, runtime, requestId);
+        return { result, exitCode: exitCodeForResult(result) };
       }
     }
   })();

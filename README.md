@@ -75,7 +75,13 @@ evcrate resources list|get
 evcrate imports preview|apply
 evcrate scopes list|get|assign|remove|enable|disable
 evcrate changes preview|apply
+evcrate bots list [--template orca-project-bot]
+evcrate bots status --name <bot>|--all
+evcrate bots install --template orca-project-bot --name <bot> --project-id <id> --project-name <name> --project-root <path> --dry-run|--apply [--force]
+evcrate bots update --name <bot>|--all --dry-run|--apply [--force]
 ```
+
+`bots` installs and updates Orca project bots from the `orca-project-bot` template in `bots/orca/project-bot/` ([kit README](bots/orca/project-bot/README.md)). `status`/`update` take exactly one of `--name`/`--all`; `install`/`update` take exactly one of `--dry-run`/`--apply`.
 
 ### Release test gate
 

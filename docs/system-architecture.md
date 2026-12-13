@@ -122,8 +122,8 @@ session history remain intact. Failed rebuilds still require a fresh safe read.
 
 Workflows delegate natively in every target; none of them reads
 `orchestration.json` or runs the selector. The owner-installed Orca coordinator
-bot (`bots/orca/coordinator/`, outside `package.json#files` and
-build/distribution) is the consumer: it runs EVCrate lifecycles as role steps
+bot (`bots/orca/coordinator/`, packaged via `package.json#files` `bots/orca/**`
+but not a build/distribution input) is the consumer: it runs EVCrate lifecycles as role steps
 and resolves each role with the projected `scripts/orchestration-mode.cjs`.
 
 The selector checks the following in order:

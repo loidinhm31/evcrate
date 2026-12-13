@@ -5,6 +5,7 @@ import { validatePublicationScope, type PublicationScope } from '../protocol/pub
 import { validateCompanionCliOptions } from '../adapters/vscode/companion-cli-contracts.js';
 import { ContractValidationError } from '../adapters/vscode/companion-package-contracts.js';
 import type { ControlPlaneErrorCode } from '../errors/control-plane-error.js';
+import { BOTS_ACTIONS, BOTS_VALUE_OPTIONS, validateBotsOptions, type BotsAction } from './bots-arguments.js';
 
 export const MAX_CLI_TIMEOUT_MS = 900_000;
 
@@ -17,6 +18,7 @@ export type CliCommand =
   | { readonly kind: 'imports'; readonly action: 'preview' | 'apply' }
   | { readonly kind: 'scopes'; readonly action: 'list' | 'get' | 'assign' | 'remove' | 'enable' | 'disable' }
   | { readonly kind: 'changes'; readonly action: 'preview' | 'apply' }
+  | { readonly kind: 'bots'; readonly action: BotsAction }
   | { readonly kind: 'request-file' };
 
 export interface CliOptions {
@@ -45,6 +47,17 @@ export interface CliOptions {
   readonly limit?: string;
   readonly cursor?: string;
   readonly requestFile?: string;
+  readonly template?: string;
+  readonly name?: string;
+  readonly projectName?: string;
+  readonly botHome?: string;
+  readonly branch?: string;
+  readonly stack?: string;
+  readonly templateDir?: string;
+  readonly all?: boolean;
+  readonly force?: boolean;
+  /** `--apply` was given (false means `--dry-run` or neither). */
+  readonly apply?: boolean;
   readonly json: boolean;
   readonly debug: boolean;
   readonly protocolVersion: 1;
@@ -60,7 +73,8 @@ const VALUE_OPTIONS = new Set([
   '--source', '--home', '--state-home', '--project-id', '--project-root', '--scope', '--target',
   '--id', '--kind', '--import-source', '--destination', '--provenance', '--approve-capability',
   '--preview-token', '--mutation', '--expected-revision', '--expiry', '--limit', '--cursor', '--request-file', '--protocol-version', '--timeout',
-  '--vscode-editor', '--vscode-profile', '--orchestration-mode'
+  '--vscode-editor', '--vscode-profile', '--orchestration-mode',
+  ...BOTS_VALUE_OPTIONS
 ]);
 const SCALAR_OPTIONS = new Set([...VALUE_OPTIONS].filter((option) => option !== '--target' && option !== '--approve-capability'));
 
@@ -126,6 +140,11 @@ function commandFromPositionals(
     && ['preview', 'apply'].includes(positionals[1])) {
     return { kind: 'changes', action: positionals[1] as 'preview' | 'apply' };
   }
+  if (positionals.length === 2 && positionals[0] === 'bots') {
+    const action = BOTS_ACTIONS.find((item) => item === positionals[1]);
+    const writes = action === 'install' || action === 'update';
+    if (action && (writes ? dryRun !== apply : !dryRun && !apply)) return { kind: 'bots', action };
+  }
   fail('USAGE_INVALID');
 }
 
@@ -177,11 +196,16 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
       installVscodeCompanion = token === '--install-vscode-companion';
       continue;
     }
+    if (token === '--all' || token === '--force') {
+      if (seen.has(token)) fail('USAGE_INVALID');
+      seen.add(token);
+      continue;
+    }
     const equals = token.indexOf('=');
     const option = equals < 0 ? token : token.slice(0, equals);
     if (!VALUE_OPTIONS.has(option)) fail('USAGE_INVALID');
     if (SCALAR_OPTIONS.has(option) && seen.has(option)) fail('USAGE_INVALID');
-    if (SCALAR_OPTIONS.has(option)) seen.add(option);
+    seen.add(option);
     const [value, nextIndex] = optionValue(argv, index, option);
     index = nextIndex;
     if (option === '--target') {
@@ -201,6 +225,7 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
     }
   }
   const command = commandFromPositionals(positionals, values.requestfile !== undefined, dryRun, apply);
+  validateBotsOptions(command.kind === 'bots' ? command.action : null, seen);
   const scope = values.scope === undefined ? 'home' : validatePublicationScope(values.scope);
   const acceptsScope = command.kind === 'publish' || command.kind === 'recover'
     || (command.kind === 'distribute' && ['publish', 'all', 'recover'].includes(command.action));
@@ -266,6 +291,16 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
     limit: values.limit,
     cursor: values.cursor,
     requestFile: values.requestfile,
+    template: values.template,
+    name: values.name,
+    projectName: values.projectname,
+    botHome: values.bothome,
+    branch: values.branch,
+    stack: values.stack,
+    templateDir: values.templatedir,
+    all: seen.has('--all'),
+    force: seen.has('--force'),
+    apply,
     json,
     debug,
     protocolVersion: 1,
