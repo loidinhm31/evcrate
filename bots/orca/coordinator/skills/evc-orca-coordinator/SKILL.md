@@ -12,8 +12,8 @@ Run one lifecycle as role steps with gates. Pick the lifecycle in [workflow-map]
 ## 12 steps
 
 1. **Intake.** Get a plan file and phase, or a task. Code work without a plan goes through the plan lifecycle first.
-2. **Size and delegate gate.** Do small read-only work inline. Otherwise follow the map.
-3. **Baseline and interface lock.** Start from a clean, committed base (the run ledger aside) and record its SHA. Parallel steps need disjoint owned paths, frozen interfaces and their own `new-child` worktrees.
+2. **Size and delegate gate.** Do small read-only work inline. Otherwise follow the map and its [routing patterns](references/workflow-map.md#routing-patterns). Pattern B on a project with a discovered project bot: [project-bot-implementor](references/project-bot-implementor.md).
+3. **Baseline and interface lock.** Start from a clean, committed base (the run ledger aside) and record its SHA. Parallel steps need disjoint owned paths, frozen interfaces and their own `new-child` worktrees (project-bot phases: bare worktrees).
 4. **Route.** Run for each role, with `<repo>` as the absolute project checkout:
    `node ~/.claude/scripts/orchestration-mode.cjs --root <repo> --role <role> [--work-class <c>]`
 
@@ -40,7 +40,7 @@ Run one lifecycle as role steps with gates. Pick the lifecycle in [workflow-map]
    ```
 
    Launch only when it prints `actor-ok`; a missing or empty actor file stops the step. Never summarize, trim or retype the body. A native subagent gets the same spec without this section.
-6. **Launch.** If the owner's request or `<repo>/AGENTS.md` asks for terminal (CLI) workers, follow [terminal-workers](references/terminal-workers.md) for steps 6, 7 and 11.
+6. **Launch.** If the owner's request or `<repo>/AGENTS.md` asks for terminal (CLI) workers, follow [terminal-workers](references/terminal-workers.md) for steps 6, 7 and 11. For the implement role of a project bot, its handoff replaces run, task, `worker-start` and the receipt of step 7.
 
    ```text
    orca orchestration run-create --environment local --objective "<goal>" --json
@@ -52,11 +52,11 @@ Run one lifecycle as role steps with gates. Pick the lifecycle in [workflow-map]
 
    Placement: `path:<repo>` for the project checkout; `new-child --name <short> --repo id:<repoId> --base-branch <ref>` for isolated work; `current` only when you already run inside that checkout (a bot chat's own workspace is the bot home). Pass no `--name`, `--repo` or `--base-branch` for an existing checkout. `<repoId>` comes from `orca repo list --json`.
 7. **Receipt.** A worker may run in a terminal or as an Orca Chat (`mode`). Both take the same orchestration commands, so the mode is never a reason to stop. Require requested = effective harness, plus the model when the route sets one. A receipt that splits a routed `<model>-<effort>` into `model` and `effort` matches. On a mismatch, stop the worker, check HEAD and the diff for work it already did (it may have committed), and tell the owner.
-8. **Wake and evidence.** End your turn; do not poll. On `worker_done`, match Run, Task and Dispatch. Check that the diff stays inside the owned paths and that verification output is fresh. Progress is not done; a missing or partial result is an open gate.
+8. **Wake and evidence.** End your turn; do not poll. On `worker_done`, match Run, Task and Dispatch. A project bot's `reply` wakes you too; verify it as its reference says. Check that the diff stays inside the owned paths and that verification output is fresh. Progress is not done; a missing or partial result is an open gate.
    On a `question`: answer with `orca orchestration reply --id <msg>` when the plan or repository settles it; otherwise ask the owner and record the pending ID.
 9. **Review.** Use a fresh-context reviewer step, as the map says. Never accept an author's own review.
-10. **Integrate** (separate worktrees only, with the owner's authorization). Require a clean target (the run ledger aside) and record its pre-integration SHA. Run the post-merge checks. On a merge conflict, `git merge --abort`. If the checks fail after the merge, `git reset --keep <pre-integration-sha>`: it keeps local edits to files the merge did not change, the ledger included, and refuses when a changed file has local edits. Never `reset --hard`. Keep the failed worktree.
-11. **Cleanup.** Follow the `worker-list` `next` hint. Release settled workers. Remove only clean, integrated worktrees.
+10. **Integrate** (separate worktrees only, with the owner's authorization). Require a clean target (the run ledger aside) and record its pre-integration SHA. Run the post-merge checks. On a merge conflict, `git merge --abort`. If the checks fail after the merge, `git reset --keep <pre-integration-sha>`: it keeps local edits to files the merge did not change, the ledger included, and refuses when a changed file has local edits. Never `reset --hard`. Keep the failed worktree. A project bot's branch follows [project-bot-implementor](references/project-bot-implementor.md) step 5.
+11. **Cleanup.** Follow the `worker-list` `next` hint. Release settled workers. Remove only clean, integrated worktrees (a project-bot worktree with `orca worktree rm`).
 12. **Report** in the bot chat: outcome, evidence, open gates, unresolved questions.
 
 ## Rules
@@ -64,6 +64,7 @@ Run one lifecycle as role steps with gates. Pick the lifecycle in [workflow-map]
 - Ask every owner decision with the harness's [question tool](references/harness-invocation.md#owner-question-tool), not only as reply text. This includes a question at the end of a stop report.
 - Model-critical roles (plan, review, any route with a model) get a fresh worker. A reused terminal may report `model: null`: never backfill or waive it.
 - Mail to a finished worker starts a follow-up Dispatch. Record it and gate it on its own receipt and `worker_done`.
+- A project bot's role moves to an `orchestration.json` worker only on the owner's request or approval.
 - Only a verified failure from a settled worker enters repair. After 3 repair cycles, stop and escalate with the diff and failing output.
 - A worker reports with a waking message (`worker_done`, `question`, `handoff`, `reply`). `status` never wakes a bot, so require a waking type from `agy`.
 - Unresolved outcome: reconcile from `task-list`, `worker-list` and `orca orchestration inbox`. No blind retry, no backend switch, and its owned files stay with it.

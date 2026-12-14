@@ -8,6 +8,18 @@ Rules for all lifecycles:
 - Ask owner gates with the harness's question tool; typing the question in a reply is enough only when that [tool is missing](harness-invocation.md#owner-question-tool). Silence, a timeout or a worker's opinion is not approval.
 - Record each decision in the run ledger.
 
+## Routing patterns
+
+Classify a lifecycle, a standalone command or a new `evc-cmd-*` by what it changes.
+
+| Pattern | Covers | You (inline) | Project bot | `orchestration.json` workers |
+|---|---|---|---|---|
+| A, read-only check | `test`, `scout`, `review-x-codebase`, `review-x-risk --assess-only` | Scope, gates, ledger | Never tests or reviews; optional `--type question` for context | `evc-tester`, `evc-code-reviewer`, `evc-scout` |
+| B, code change | `code` implement step, `code, parallel`, `code, auto`, `code, no tests`, `cook`, fix edits, risk mitigation | Intake, ownership, worktrees, gates, merge and rollback | Implements, repairs, applies approved mitigation | Test, debug, review, project, docs and git roles; `evc-fullstack-developer` without a project bot or on approved fallback |
+| C, plan, docs, git, meta | `plan`, `brainstorm`, `docs`, `git-*`, `journal` | Intake, gates | Optional read-only `--type question` advisor | Researcher, planner, docs, git and journal roles |
+
+In Pattern B, "project bot" means one that passes discovery in [project-bot-implementor](project-bot-implementor.md), with a route `mode` other than `native`; that file holds the commands.
+
 ## code
 
 Source: `evc-cmd-code`, sections "Step 0: Plan Detection & Phase Selection" to "Step 5: Finalize". One plan phase per run.
@@ -15,7 +27,7 @@ Source: `evc-cmd-code`, sections "Step 0: Plan Detection & Phase Selection" to "
 | # | Step | Role | Gate to pass |
 |---|---|---|---|
 | 1 | Select the phase, extract tasks, list blockers | inline | Owner settles real ambiguities |
-| 2 | Implement: give it the phase file, owned paths and frozen interfaces | `evc-fullstack-developer` | Diff inside owned paths, compile check passes |
+| 2 | Implement: give it the phase file, owned paths and frozen interfaces | `bot:<orcaBotName>` (Pattern B) or `evc-fullstack-developer` (no project bot, or approved fallback) | Diff inside owned paths, compile check passes |
 | 3 | Test the scope | `evc-tester` | All scoped tests pass. A verified failure goes to `evc-debugger`, repair, retest |
 | 4 | Review, then merge risk in the same review worker | `evc-code-reviewer` | Terminal report: score, critical, warnings, suggestions, Show-me, Merge Risk Card |
 | 5 | Owner decision | owner | Explicit answer |
@@ -40,9 +52,13 @@ Do not give step 2 to `/evc-cmd-code`: it would run its own tester and reviewer.
 - declined or nothing changed: return to the decision, no cycle added;
 - only new evidence collected: refresh the risk card, no fix cycle.
 
+With a project bot, the mitigation step goes to it instead: it proposes edits by `reply`, never `orca orchestration ask`, and you answer with `reply` after the owner decides.
+
 **Step 6.** The two run in parallel on separate files: project manager owns plan status and roadmap, docs manager owns the other docs. Then report onboarding needs (keys, environment variables, configuration).
 
-Unlike the native command, nothing is committed until the owner asks.
+Unlike the native command, nothing is committed until the owner asks, apart from a project bot's own worktree commit.
+
+**With a project bot**, its branch is merged after the step 5 approval and before step 6, so finalize sees the code. The step 5 question says that approving merges the branch. That approval covers the bot's commit and the `merge --no-ff` commit; nothing is pushed.
 
 ## code, no tests
 
@@ -62,6 +78,7 @@ Source: `evc-cmd-code-x-auto`, "Step 4: Code Review (Smart Auto-Handling)" and "
 - Mitigation that changes files voids the review approval: retest, review again (same cycle count), then reassess. If risk is still High, offer only Proceed to commit anyway / Abort.
 - After finalize, `evc-git-manager` commits locally without a further question. Do not push.
 - With all phases selected, continue to the next phase; stop on any open gate.
+- With a project bot, the auto request does not cover the merge: once the risk gate clears, ask the owner to OK it, then merge and finalize.
 
 ## code, parallel
 
@@ -70,6 +87,7 @@ Source: `evc-cmd-code-x-parallel`, sections "1. Plan Analysis" to "7. Final Repo
 - One `evc-fullstack-developer` per independent phase, each in its own `new-child` worktree, with disjoint owned paths and frozen interfaces. Dependent phases run sequentially.
 - Each developer commits on its own branch, and you integrate one branch at a time (SKILL step 10). Both need the owner's OK first.
 - Test the integrated result, then review it as one change.
+- With a project bot: one bare worktree and one `--chat new` handoff per independent phase, at most 4, instead of developer workers. The bot commits on each branch without a further OK; integration still needs one. One serialized wrap-up follows.
 
 ## plan
 
@@ -90,7 +108,7 @@ Source: `evc-cmd-fix`, "Decision Tree"; `evc-cmd-fix-x-hard`, "Fix the issue"; `
 1. `evc-debugger` finds the root cause with evidence.
 2. Debug only: report and stop. No fix without the owner's request.
 3. Hard issue: go through **plan** first.
-4. Implement → test → review and owner decision, as in **code**.
+4. Implement → test → review and owner decision, as in **code**: a project bot implements and repairs.
 
 ## test
 

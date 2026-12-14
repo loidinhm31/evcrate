@@ -167,7 +167,9 @@ stderr with a nonzero exit; the JSON result remains the committed harness receip
 Dispatch is role-level. With `mode: "orca"`, only a `source: "role"` result starts
 an Orca worker, on exactly that route; `class`, `default` and `null` results run
 as native subagents. A failed selector, or a route without `source`, stops the
-step with no fallback. Worker specs embed the role's complete installed actor
+step with no fallback. This covers selector-routed workers only: when a project
+has a project bot, its implement role goes to `bot:<orcaBotName>` instead, per
+[project-bot-implementor](../bots/orca/coordinator/skills/evc-orca-coordinator/references/project-bot-implementor.md). Worker specs embed the role's complete installed actor
 body; launch receipts, completion evidence and owner gates are defined in the
 kit's [coordination ability](../bots/orca/coordinator/skills/evc-orca-coordinator/SKILL.md).
 Choosing Orca does not grant write access. This is coordinator guidance, not tool
