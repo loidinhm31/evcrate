@@ -7,7 +7,7 @@
 - Reply contract: [phase-01 Architecture](./phase-01-project-bot-template-kit.md#architecture) (identical wording)
 
 ## Overview
-Priority P1 · Pending · 3h. Add the hub-and-spoke Step 2 branch: when a project bot exists for the repo, the implement role goes to `bot:<orcaBotName>` via bare worktree + `--chat new` handoff + `reply`, not `worker-start`. Add 3-pattern A/B/C routing, fail-closed hybrid fallback, serialized memory wrap-up, discovery. Keep `SKILL.md` concise: detail lives in one new reference. Runs in parallel with phases 1–2.
+Priority P1 · DONE (2026-12-14, Asia/Saigon) · 3h. Add the hub-and-spoke Step 2 branch: when a project bot exists for the repo, the implement role goes to `bot:<orcaBotName>` via bare worktree + `--chat new` handoff + `reply`, not `worker-start`. Add 3-pattern A/B/C routing, fail-closed hybrid fallback, serialized memory wrap-up, discovery. Keep `SKILL.md` concise: detail lives in one new reference. Runs in parallel with phases 1–2.
 
 ## Key insights
 - Q1: coordinator kit stays manually installed (README runbook); no `template.json`/managed markers here.
@@ -100,12 +100,18 @@ Modify: `bots/orca/coordinator/skills/evc-orca-coordinator/SKILL.md`, `bots/orca
 ]
 ```
 
-- [ ] <!-- evcrate-task:coordinator-project-bot-reference --> Write coordinator project-bot-implementor reference: state machine, handoff, reply, fallback, wrap-up
-- [ ] <!-- evcrate-task:coordinator-skill-and-workflow-map --> Add Pattern B project-bot branch pointers to SKILL.md and 3-pattern routing to workflow-map
-- [ ] <!-- evcrate-task:coordinator-soul-seed-readme --> Update coordinator SOUL, memory seed and README for project bots
+- [x] <!-- evcrate-task:coordinator-project-bot-reference --> Write coordinator project-bot-implementor reference: state machine, handoff, reply, fallback, wrap-up
+- [x] <!-- evcrate-task:coordinator-skill-and-workflow-map --> Add Pattern B project-bot branch pointers to SKILL.md and 3-pattern routing to workflow-map
+- [x] <!-- evcrate-task:coordinator-soul-seed-readme --> Update coordinator SOUL, memory seed and README for project bots
 
 ## Success criteria
 - Kit describes a complete, owner-gated Pattern B path with zero double-hop; existing worker routing unchanged; phase 7 smoke follows it without improvisation.
+
+## Status (2026-12-14, Asia/Saigon)
+- Result: DONE. Review cycles 7/10 → 8.5/10 → 9/10, 0 critical. User approved.
+- Tester cycle 3 PASS: build, `test:bots` 75/75, package smoke 3/3, links, actor-ok.
+- Reports: `plans/reports/merge-risk-261214-orca-project-bot-phase-04.md`, `plans/reports/merge-risk-261214-orca-project-bot-phase-04-2.md`, `plans/reports/merge-risk-261214-orca-project-bot-phase-04-3.md`.
+- Carried to phase 07: `orca orchestration reply` may not wake the bot (fallback: follow-up handoff). Owner decision: merging a project bot branch always needs owner OK, incl. `code, auto`.
 
 ## Failure / rollback
 - `git checkout -- bots/orca/coordinator` and delete the new reference. Live bot untouched until phase 7 (backup first).

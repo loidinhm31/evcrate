@@ -112,6 +112,10 @@ Modify: `docs/orca-bot-architecture.md` (permission-mode subsection), `bots/orca
 - [ ] <!-- evcrate-task:live-smoke-parallel-and-fallback --> Smoke (c) parallel chats with read-only memory and serialized wrap-up and (d) fail-closed hybrid fallback
 - [ ] <!-- evcrate-task:record-orca-permission-mode --> Record the verified Orca permission mode for project bots in docs and kit README
 
+## Notes (carried from phase 04, 2026-12-14)
+- Unverified: `orca orchestration reply` may not wake the project bot. If so, use a follow-up handoff (`--chat <chat-id> --type handoff`) as the wake path; record the outcome in the smoke (a)/(b) report.
+- Owner decision: merging a project bot branch always needs owner OK, including `code, auto` mode.
+
 ## Success criteria
 - ADR §6 gate 5 passes with evidence; Q3 answered in docs; environment cleaned.
 
