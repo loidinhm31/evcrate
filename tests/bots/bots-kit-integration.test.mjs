@@ -13,6 +13,8 @@ import {
 
 const packageRoot = fileURLToPath(new URL('../..', import.meta.url)).replace(/[/\\]+$/u, '');
 const kitRoot = join(packageRoot, 'bots', 'orca', 'project-bot');
+/** Frozen copy of the 1.0.0 kit as committed at 45e48d4c: the managed files the live bots were installed from. */
+const kit100 = join(packageRoot, 'tests', 'fixtures', 'bots', 'orca-project-bot-1.0.0');
 const BOT = 'projector-a';
 const ORCA_NAME = 'Projector A';
 
@@ -34,6 +36,11 @@ const manifestOf = (botHome) => JSON.parse(readText(join(botHome, '.evcrate', 'b
 /** SOUL.md with every managed block removed: what the project owns. */
 const ownedSoul = (botHome) => readText(join(botHome, 'SOUL.md'))
   .replace(/<!-- evcrate:managed:start id="[^"]+" -->[\s\S]*?<!-- evcrate:managed:end id="[^"]+" -->/gu, '<block>');
+const nextMinor = (version) => {
+  const [major, minor] = version.split('.').map(Number);
+  return `${major}.${minor + 1}.0`;
+};
+const kitVersion = () => JSON.parse(readText(join(kitRoot, 'template.json'))).templateVersion;
 const purposeSentence = (text) => text.split(/\n{2,}/u).map((part) => part.trim())
   .find((part) => part !== '' && !part.startsWith('#'));
 
@@ -84,9 +91,11 @@ test('a new template version updates managed content only', async (t) => {
   const owned = ownedSoul(botHome);
   const untouched = snapshotProtected(botHome);
 
-  const copy = join(env.root, 'kit-1.1.0');
+  const current = kitVersion();
+  const next = nextMinor(current);
+  const copy = join(env.root, `kit-${next}`);
   cpSync(kitRoot, copy, { recursive: true });
-  editText(join(copy, 'template.json'), '"1.0.0"', '"1.1.0"');
+  editText(join(copy, 'template.json'), `"${current}"`, `"${next}"`);
   editText(join(copy, 'SOUL.template.md'), '- I never approve an owner gate.', '- I never approve any owner gate.');
   writeText(join(copy, SKILL_DIR, 'references', 'memory-protocol.md'), '# Memory protocol, version two\n');
 
@@ -98,7 +107,88 @@ test('a new template version updates managed content only', async (t) => {
   assert.equal(ownedSoul(botHome), owned);
   assert.equal(readText(join(botHome, 'skills', 'acme-deploy', 'SKILL.md')), '# Acme deploy, project edited\n');
   assert.deepEqual(snapshotProtected(botHome), untouched);
-  assert.equal(manifestOf(botHome).templateVersion, '1.1.0');
+  assert.equal(manifestOf(botHome).templateVersion, next);
+});
+
+test('the real kit installs, reports current and carries the scoped command rules', async (t) => {
+  const { env, botHome } = setup(t);
+  assert.equal((await run(env, install(env, '--apply'))).exitCode, 0);
+  const manifest = manifestOf(botHome);
+  assert.equal(manifest.templateVersion, kitVersion());
+  assert.ok(manifest.appliedMemorySeedIds.includes('scoped-command-reference'));
+  const [status] = (await run(env, ['bots', 'status', '--name', BOT])).result.payload.bots;
+  assert.equal(status.state, 'current');
+  const soul = readText(join(botHome, 'SOUL.md'));
+  assert.doesNotMatch(soul, /never run `\/evc-cmd-code`/u);
+  assert.match(soul, /## Command Reference/u);
+  assert.match(soul, /`worker-start`/u);
+  assert.match(soul, /subagents/u);
+  assert.match(readText(join(botHome, 'MEMORY.md')), /Read an evc-cmd-\* file only when a Coordinator handoff/u);
+  assert.match(readText(skillPath(botHome)), /## Scoped Command Execution/u);
+});
+
+test('a bot installed from the frozen 1.0.0 kit updates to the real kit', async (t) => {
+  const { env, botHome } = setup(t);
+  const frozenVersion = JSON.parse(readText(join(kit100, 'template.json'))).templateVersion;
+  assert.equal(frozenVersion, '1.0.0');
+  // The 1.0.0 fixture omits the unmanaged kit README.md on purpose.
+  assert.equal((await run(env, [...install(env, '--apply'), '--template-dir', kit100])).exitCode, 0);
+  assert.equal(manifestOf(botHome).templateVersion, '1.0.0');
+  assert.match(readText(join(botHome, 'SOUL.md')), /I never run `\/evc-cmd-code`/u);
+  assert.ok(!manifestOf(botHome).appliedMemorySeedIds.includes('scoped-command-reference'));
+  assert.doesNotMatch(readText(join(botHome, 'MEMORY.md')), /Read an evc-cmd-\* file only when/u);
+
+  editText(join(botHome, 'SOUL.md'), '- (owner adds project-specific practices here)', '- Run the smoke suite first.');
+  const memoryPath = join(botHome, 'MEMORY.md');
+  writeFileSync(memoryPath, `${readText(memoryPath)}- Acme deploys on Fridays never.\n`);
+  writeText(join(botHome, 'skills', 'acme-deploy', 'SKILL.md'), '# Acme deploy, project edited\n');
+  const owned = ownedSoul(botHome);
+  const untouched = snapshotProtected(botHome);
+  const memoryBefore = readText(memoryPath);
+
+  const before = snapshot(botHome);
+  const preview = await run(env, ['bots', 'update', '--name', BOT, '--dry-run']);
+  assert.equal(preview.exitCode, 0);
+  assert.equal(preview.result.status, 'preview');
+  assert.deepEqual(snapshot(botHome), before);
+  const ops = Object.fromEntries(preview.result.payload.bots[0].actions.map((action) => [action.path, action.op]));
+  assert.equal(ops['SOUL.md'], 'update');
+  assert.equal(ops[`${SKILL_DIR}/SKILL.md`], 'update');
+  assert.equal(ops[`${SKILL_DIR}/references/reply-and-handoff.md`], 'update');
+  assert.equal(ops[`${SKILL_DIR}/references/memory-protocol.md`], 'unchanged');
+  assert.equal(ops[`${SKILL_DIR}/references/verification-checklist.md`], 'unchanged');
+  assert.equal(ops['MEMORY.md'], 'append-seed');
+
+  const applied = await run(env, ['bots', 'update', '--name', BOT, '--apply']);
+  assert.equal(applied.exitCode, 0);
+  assert.equal(applied.result.status, 'applied');
+  assert.equal(manifestOf(botHome).templateVersion, kitVersion());
+  for (const file of ['SKILL.md', 'references/reply-and-handoff.md']) {
+    assert.equal(readText(join(botHome, SKILL_DIR, file)), readText(join(kitRoot, SKILL_DIR, file)));
+  }
+  const soul = readText(join(botHome, 'SOUL.md'));
+  assert.doesNotMatch(soul, /never run `\/evc-cmd-code`/u);
+  assert.match(soul, /## Command Reference/u);
+  assert.match(soul, /`worker-start`/u);
+  assert.match(soul, /subagents/u);
+  assert.equal(ownedSoul(botHome), owned);
+  assert.match(soul, /- Run the smoke suite first\./u);
+  const memory = readText(memoryPath);
+  for (const line of memoryBefore.split('\n').filter((line) => line.startsWith('- '))) assert.ok(memory.includes(line), line);
+  assert.match(memory, /- Acme deploys on Fridays never\./u);
+  assert.equal(memory.match(/Read an evc-cmd-\* file only when a Coordinator handoff/gu).length, 1);
+  assert.ok(manifestOf(botHome).appliedMemorySeedIds.includes('scoped-command-reference'));
+  assert.equal(readText(join(botHome, 'skills', 'acme-deploy', 'SKILL.md')), '# Acme deploy, project edited\n');
+  const protectedNow = snapshotProtected(botHome);
+  for (const path of Object.keys(untouched).filter((path) => path !== 'MEMORY.md')) {
+    assert.equal(protectedNow[path], untouched[path], path);
+  }
+
+  const again = await run(env, ['bots', 'update', '--name', BOT, '--apply']);
+  assert.equal(again.exitCode, 0);
+  assert.ok(again.result.payload.bots[0].actions.every((action) => action.op === 'unchanged'));
+  assert.equal(again.result.payload.bots[0].backup, null);
+  assert.equal(readText(memoryPath), memory);
 });
 
 test('the real kit renders a bounded purpose sentence for the longest project name', async (t) => {

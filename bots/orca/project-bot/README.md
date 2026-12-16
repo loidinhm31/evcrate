@@ -7,6 +7,8 @@ Two layers:
 - **EVCrate** supplies the roles, commands and rules. It runs natively in whatever harness loads it.
 - **This kit** makes one Orca bot the implementer for one project: it edits only the worktree the [coordinator bot](../coordinator/README.md) hands it, commits locally there, replies with evidence and keeps the project's memory.
 
+Since template `1.1.0` the bot also runs scoped EVCrate commands. When a Coordinator handoff or question carries a `## Command Reference`, the bot reads each cited `evc-cmd-*` file once and does only its Execute scope: code (`evc-cmd-code` Steps 1–2), fix (`evc-cmd-fix-x-*`), plan writing (`evc-cmd-plan*`, `evc-cmd-cook`) and brainstorm. It never runs a command's test, review, subagent, docs, journal, commit-to-main or publish steps, and a missing command file stops the turn with `Status: blocked`.
+
 The kit is plain files. It has no scripts and grants no permissions. `evcrate bots` installs and updates it.
 
 ## Contents
@@ -101,7 +103,7 @@ See the [memory protocol](skills/evc-project-implementor/references/memory-proto
 
 ## Permissions
 
-The bot edits worktrees outside its own folder. See `docs/orca-bot-architecture.md` for the permission mode (recorded after the live smoke test).
+The bot edits worktrees outside its own folder (`~/orca/workspaces/<repo>/<worktree>/`). In Phase 7 live smoke (`plans/261213-2319-orca-project-bot-implementor/reports/phase-07-smoke-a-b.md`), an `antigravity` Orca bot ran with default Orca bot settings (`"agent": "antigravity"`, no extra permission overrides) and edited external worktrees with zero interactive prompts; other harnesses were not tested in that role. See `docs/orca-bot-architecture.md#7-orca-permission-mode-verified-in-live-smoke`.
 
 ## Restore and uninstall
 

@@ -7,3 +7,4 @@ Lines that `evcrate bots install` and `update` add to the bot's `MEMORY.md`, eac
 - [seed:parallel-memory-read-only] In parallel turns and in every Coordinator turn except wrap-up, do not write MEMORY.md or memory/; list facts under Candidate Memory Facts.
 - [seed:canonical-docs-pointer] Canonical docs live in {{project.root}}/docs/ and {{project.root}}/AGENTS.md; read them, never copy them.
 - [seed:project-skills-location] Project-only skills live in skills/<project>-*/ in this bot home or in Orca skillProjects; template updates leave them alone.
+- [seed:scoped-command-reference] Read an evc-cmd-* file only when a Coordinator handoff or question provides ## Command Reference; follow only its Execute scope, never its test, review, subagent or publish steps.
