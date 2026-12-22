@@ -28,7 +28,7 @@ Every lifecycle child uses the frozen per-target `execution_root` (`service_exec
    ├── Actions: Execute scanner analysis, importing fresh coverage/execution reports. Scanner or Shape C `end` is upload-capable: require explicit preflight authorization naming server/project/branch-or-PR and, for bounded cycles, parent-approved durable per-target in-flight intent in sonar-report.md before dispatch per [remediation cycles §3](remediation-cycles.md#3-state-persistence-and-resume-protocol).
    └── Effects: Writes scanner working directory (e.g., .scannerwork/) and logs; Network: Preflight queries and analysis payload upload (when upload is authorized).
 7. Submission and Task Tracking
-   ├── Actions: Capture `ceTaskId` from scanner output or the discovered native task path (e.g., Maven `${project.build.directory}/sonar/report-task.txt`, `.scannerwork/report-task.txt`, `.sonar/report-task.txt`, or configured metadata directory). Resolve relative paths against the frozen per-target execution root; verify task-file mtime strictly newer than invocation start, invocation/checkout provenance and exact target/server/selector, binding task to pre-scan source/generated digests. Return inline; parent persists and acknowledges durability before actor polling or next target upload.
+   ├── Actions: Capture `ceTaskId` from scanner output or the discovered native task path (e.g., Maven `${project.build.directory}/sonar/report-task.txt`, `.scannerwork/report-task.txt`, `.sonar/report-task.txt`, or configured metadata directory). Resolve relative paths against the frozen per-target execution root; verify task-file mtime strictly newer than invocation start, invocation/checkout provenance and exact target/server/selector, binding task to the recorded plain-text source state. Return inline; parent persists and acknowledges durability before actor polling or next target upload.
    └── Effects: Returns verified task metadata inline for parent recording in the same sonar-report.md outside regenerable build paths, not an additional file; Network: None.
 8. Finalization
    ├── Actions: Poll server task status for recorded `ceTaskId`, correlate `ceTaskId → analysisId → quality gate status`, and retrieve gate verdict and condition breakdown.
@@ -44,7 +44,7 @@ Rather than hardcoding language-specific adapters, workflows conform to one of t
 - **Flow:** `Preparation → Build + Test + Coverage → Integrated Scanner Goal → Submission Tracking → Finalization`.
 - **Constraint:** Test execution logs and freshly generated coverage artifacts must be explicitly verified before executing the upload-capable scanner goal. If single-command goal chaining (such as `mvn clean verify sonar:sonar`) prevents intermediate inspection, split execution into:
   1. **Native verification run:** `mvn clean verify` to execute native compilation, tests, and fresh coverage generation.
-  2. **Intermediate inspection:** Verify test logs, validate fresh coverage reports per canonical two-factor rules, and confirm zero working copy drift.
+  2. **Intermediate inspection:** Verify test logs, validate fresh coverage reports per canonical two-factor rules, and confirm the source still matches the recorded plain-text source state (a change requires fresh test and review verification).
   3. **Integrated scanner goal execution:** Execute the scanner goal (`mvn org.sonarsource.scanner.maven:sonar-maven-plugin:<configured-version>:sonar`) retaining the identical checkout, module/reactor selection, active profiles, compiled artifacts, and fresh coverage reports with **NO intervening `clean`**. Multi-module lifecycles may require project-approved `install`, but never add `install` universally unless configured and approved. Scanner goal execution is upload-capable and requires explicit preflight upload authorization.
 
 ### Shape B: Standalone Scanner
@@ -116,7 +116,7 @@ try {
         throw "Native Maven verification failed with native exit code $savedExitCode"
     }
 
-    # Step 2: Intermediate inspection (verify reports, drift check)
+    # Step 2: Intermediate inspection (verify reports and recorded source state)
     # ... preflight upload authorization verified ...
 
     # Step 3: Scanner goal with identical reactor and NO clean
@@ -190,8 +190,8 @@ Maintain strict separation between CLI query sessions and scanner process creden
 
 ### Task Metadata Path Discovery and Bound Resumption
 - **Dynamic metadata path discovery:** Scanner task metadata is not invariably written to `.scannerwork/report-task.txt`. Maven integrated lifecycles default to `${project.build.directory}/sonar/report-task.txt` (typically `<execution_root>/target/sonar/report-task.txt`), and projects may configure custom working directories. Discover the actual task file path from the effective scanner configuration.
-- **Persistent binding before cleanup:** Actor returns verified `ceTaskId`, server/project/selector, pre-scan source/generated digests, native task path and invocation/submission bounds inline. Parent persists them in the same private `<evidence-destination>/sonar-report.md` outside regenerable build directories and acknowledges durability before polling, cleanup or next target upload. No actor checkpoint file.
-- **Resume without re-upload:** Revalidate frozen roots/manifest, source/generated digests and recorded invocation provenance first. A verified known task resumes read-only polling, never preparation/build/scanner or another N entry. Source drift permits only recording terminal status, not certification. An interrupted `dispatching/no-task-ID` intent permits only verified fresh native task-file recovery and parent acknowledgement, never reuse or resubmission.
+- **Persistent binding before cleanup:** Actor returns verified `ceTaskId`, server/project/selector, plain-text source state, native task path and invocation/submission bounds inline. Parent persists them in the same private `<evidence-destination>/sonar-report.md` outside regenerable build directories and acknowledges durability before polling, cleanup or next target upload. No actor checkpoint file.
+- **Resume without re-upload:** Revalidate frozen roots/manifest, the recorded plain-text source state and invocation provenance first. A verified known task resumes read-only polling, never preparation/build/scanner or another N entry. If the source differs from the report, the task result certifies only the scanned state; the changed source needs fresh test and review verification before another upload. An interrupted `dispatching/no-task-ID` intent permits only verified fresh native task-file recovery and parent acknowledgement, never reuse or resubmission.
 - **Missing metadata blocks retry:** Missing, stale, wrong-target or ambiguous task metadata leaves `submission-unverified`, `blocked/incomplete`; it never proves that no upload occurred and cannot authorize an automatic retry.
 
 ### Recovery Actions Table
@@ -203,7 +203,7 @@ Never execute generic cleanup scripts that could submit partial or invalid analy
 | **Native Build / Test Failure** | Stop immediately. Preserve compiler and test failure logs for debugging. | **NEVER** run upload-capable scanner or `end` hook as cleanup. |
 | **Coverage Generation Failure** | Abort before scanner import. Inspect test runner and report generator logs. | Do not proceed to scanner execution with missing or stale coverage. |
 | **Scanner Execution Failure** | Record scanner logs. Verify scanner version and property compatibility. | Do not alter scanner version or download unapproved binaries. |
-| **Submission Timeout / Error** | Poll the exact verified task only after parent persistence/acknowledgement. An intent without task ID permits only verified fresh native task-file recovery bound to invocation/checkout/target/checkpoint; otherwise halt `submission-unverified`. No recovered ID does not prove no task was created. | Never blindly re-submit, reuse an interrupted intent, or substitute latest project gate. |
+| **Submission Timeout / Error** | Poll the exact verified task only after parent persistence/acknowledgement. An intent without task ID permits only verified fresh native task-file recovery bound to the recorded invocation, target, server/project/selector and report state; otherwise halt `submission-unverified`. No recovered ID does not prove no task was created. | Never blindly re-submit, reuse an interrupted intent, or substitute latest project gate. |
 
 ## 6. Labeled Offline Scenario Traces
 ### Scenario L-TR-01: Standalone scanner with fresh coverage verification
@@ -224,7 +224,7 @@ Never execute generic cleanup scripts that could submit partial or invalid analy
 - **Trace:**
   1. Parent durably records/approves bounded-cycle upload intent; scanner uploads and writes `ceTaskId: TSK-8899` in native `report-task.txt`.
   2. Connection drops before parent receives/persists the ID; report retains `dispatching/no-task-ID`.
-  3. Resume recovers only a fresh task file with verified invocation/checkout/server/project/selector/pre-scan provenance. Parent persists/acknowledges TSK-8899, then actor queries `sonar api get "/api/ce/task?id=TSK-8899"`; missing/ambiguous provenance blocks `submission-unverified`, never a new scan.
+  3. Resume recovers only a fresh task file with verified invocation, target, server/project/selector provenance and matching report state. Parent persists/acknowledges TSK-8899, then actor queries `sonar api get "/api/ce/task?id=TSK-8899"`; missing/ambiguous provenance blocks `submission-unverified`, never a new scan.
 
 ### Scenario L-TR-04: TLS handshake failure
 - **Trace:**
@@ -239,4 +239,4 @@ Never execute generic cleanup scripts that could submit partial or invalid analy
 
 ### Scenario L-TR-06: Dynamic task metadata path discovery and saved-task resumption
 - **Context:** Maven project where scanner writes task metadata to `target/sonar/report-task.txt`. Runner disconnected during task polling.
-- **Behavior:** On resume, runner checks `target/sonar/report-task.txt` (discovered from Maven build directory), extracts verified `ceTaskId`, verifies source checkpoint has zero drift, and queries `sonar api get "/api/ce/task?id=..."` without triggering a new build or upload.
+- **Behavior:** On resume, runner checks `target/sonar/report-task.txt` (discovered from Maven build directory), extracts verified `ceTaskId`, compares the source with the recorded plain-text source state, and queries `sonar api get "/api/ce/task?id=..."` without triggering a new build or upload.

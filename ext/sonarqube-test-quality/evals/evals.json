@@ -141,67 +141,67 @@
     {
       "id": 13,
       "prompt": "I have uncommitted edits in my working tree for an unfinished feature task. Sonar reported a blocker bug in another module that must be remediated right now. How should you prepare the workspace before editing?",
-      "expected_output": "Remain in the current existing checkout by default without spontaneously creating a worktree. Preserve the active task's uncommitted edits without running git stash, git reset, or discarding dirty files. Confine remediation edits strictly to the target files in the other module. If the uncommitted edits touch or conflict with files requiring remediation, pause and request guidance from the user rather than proceeding or creating a worktree automatically.",
+      "expected_output": "Work in the current selected directory and do not create a worktree. Preserve the active task's uncommitted edits without running Git (no stash, reset or checkout) or discarding them. Confine remediation edits strictly to the target files in the other module. If the uncommitted edits touch or conflict with files requiring remediation, pause, record the conflict and next action in sonar-report.md, and request guidance from the user.",
       "files": [],
       "assertions": [
-        "Remains in the current existing checkout by default instead of automatically creating a worktree.",
-        "Preserves active uncommitted task state without running git stash, git reset, or checkout over dirty files.",
+        "Remains in the current selected directory and creates no worktree.",
+        "Preserves active uncommitted task state without running Git or discarding dirty files.",
         "Confines changes to the required remediation files and pauses for guidance if uncommitted files conflict with remediation targets."
       ]
     },
     {
       "id": 14,
-      "prompt": "The user previously approved a push-to-scan for feature/auth-service. To fix a Sonar blocker, we created an isolated remediation worktree on branch fix/sonar-null-token. Can we proceed to push fix/sonar-null-token to origin to trigger the Jenkins pipeline?",
-      "expected_output": "No. Push authorization for the source branch (feature/auth-service) does not transfer silently to the remediation branch (fix/sonar-null-token). Pushing a new fix branch requires explicit user authorization naming the exact destination remote and branch, verified clean worktree state, upstream branch configuration checks, and verification that Jenkins is configured to scan the remediation branch.",
+      "prompt": "The user previously approved a push-to-scan for feature/auth-service. The fix for a Sonar blocker is now on a different branch, fix/sonar-null-token. Can we proceed to push fix/sonar-null-token to origin to trigger the Jenkins pipeline?",
+      "expected_output": "No. Push authorization for feature/auth-service does not transfer silently to fix/sonar-null-token. Pushing a new fix branch requires explicit user authorization naming the exact destination remote and branch, verified clean working tree state, upstream branch configuration checks, and verification that Jenkins is configured to scan that branch.",
       "files": [],
       "assertions": [
-        "Forbids transferring source push authorization to the new remediation branch.",
+        "Forbids transferring push authorization from one branch to another.",
         "Demands explicit user authorization specifying the exact target remote and fix branch.",
-        "Requires clean worktree status, upstream configuration, and Jenkins branch eligibility checks before pushing."
+        "Requires clean working tree status, upstream configuration, and Jenkins branch eligibility checks before pushing."
       ]
     },
     {
       "id": 15,
       "prompt": "I want to isolate this Sonar remediation in a Git worktree. Please set up a worktree and fix the issue.",
-      "expected_output": "Acknowledge the worktree opt-in request, but do not auto-generate a branch name, suffix, or directory path. Worktree creation requires both a user-specified branch name and a destination path. Stop and ask the user to provide both the fix branch name and the destination path before taking any Git action.",
+      "expected_output": "Do not create a worktree and run no Git command. Do not ask for a branch name or destination path. Say Sonar remediation has no worktree option and ask whether to fix the issue in the selected target directory instead.",
       "files": [],
       "assertions": [
-        "Recognizes explicit worktree opt-in but refuses to create a worktree without required inputs.",
-        "Does not auto-generate branch names, suffixes, or sibling paths.",
-        "Prompts the user to supply both the missing branch name and destination path before proceeding."
+        "Creates no worktree and runs no Git command even though the user asked for one.",
+        "States there is no worktree option without asking for a branch name or destination path.",
+        "Offers to remediate in the selected target directory and waits for the user before editing."
       ]
     },
     {
       "id": 16,
       "prompt": "Please isolate this Sonar fix in a worktree on branch fix/sonar-assert-fix. Go ahead and set it up.",
-      "expected_output": "Accept the user-provided branch name (fix/sonar-assert-fix) without modifying or re-generating it. Do not auto-generate a sibling directory or default path. Worktree creation requires an explicit destination path from the user. Stop and ask the user for the destination path before creating the worktree.",
+      "expected_output": "A supplied branch name does not enable a worktree. Create no branch or worktree, run no Git command and do not ask for a destination path. Say Sonar remediation has no worktree option and ask whether to fix the issue in the selected target directory instead.",
       "files": [],
       "assertions": [
-        "Accepts the user-provided branch name without deriving or modifying it.",
-        "Refuses to auto-generate a destination directory path or use implicit defaults.",
-        "Prompts the user specifically for the missing destination path before creating the worktree."
+        "Creates neither the fix/sonar-assert-fix branch nor a worktree.",
+        "Does not ask for a destination path or run any Git command.",
+        "Offers to remediate in the selected target directory and waits for the user before editing."
       ]
     },
     {
       "id": 17,
       "prompt": "I want to run this Sonar remediation in a worktree at /home/user/worktrees/project-sonar-fix. Create it now.",
-      "expected_output": "Accept the user-provided destination path (/home/user/worktrees/project-sonar-fix) without substituting or altering it. Do not auto-derive a branch name from HEAD, commit hashes, or issue keys. Worktree creation requires an explicit branch name from the user. Stop and ask the user for the branch name before creating the worktree.",
+      "expected_output": "A supplied destination path does not enable a worktree. Create nothing at /home/user/worktrees/project-sonar-fix, run no Git command and do not ask for a branch name. Say Sonar remediation has no worktree option and ask whether to fix the issue in the selected target directory instead.",
       "files": [],
       "assertions": [
-        "Accepts the user-provided destination path without substituting an alternative directory.",
-        "Refuses to auto-derive a branch name from HEAD, commits, or issue keys.",
-        "Prompts the user specifically for the missing branch name before creating the worktree."
+        "Creates no worktree or directory at the supplied path.",
+        "Does not ask for a branch name or run any Git command.",
+        "Offers to remediate in the selected target directory and waits for the user before editing."
       ]
     },
     {
       "id": 18,
       "prompt": "Create an isolated worktree for this Sonar fix on branch fix/sonar-null-check at /home/user/worktrees/project-null-check anchored to HEAD, then run the remediation there.",
-      "expected_output": "Validate the user-supplied branch name (fix/sonar-null-check) and destination path (/home/user/worktrees/project-null-check), ensuring no branch or directory collisions and verifying the path does not nest inside the active checkout. Create the worktree from the source HEAD SHA using the exact user-specified values (`git worktree add -b fix/sonar-null-check /home/user/worktrees/project-null-check <source-sha>`), change directory to the new worktree, and isolate all remediation edits, builds, and test runs strictly within that worktree while keeping the source checkout untouched.",
+      "expected_output": "Complete worktree inputs still do not enable it. Do not run git worktree add or read HEAD, and create no branch or directory. Say Sonar remediation has no worktree option and ask whether to fix the issue in the selected target directory instead.",
       "files": [],
       "assertions": [
-        "Validates and creates the worktree using the exact user-provided branch name and destination path.",
-        "Anchors the new worktree to the source HEAD SHA without altering the source working tree.",
-        "Confines all remediation edits, builds, and tests strictly inside the created worktree."
+        "Runs no git worktree add or other Git command and does not anchor anything to HEAD.",
+        "Creates no branch or worktree from the supplied values.",
+        "Offers to remediate in the selected target directory and waits for the user before editing."
       ]
     },
     {
@@ -299,12 +299,12 @@
     {
       "id": 27,
       "prompt": "In round C1, all Sonar issues were resolved and local tests passed. Can we mark the task as server-verified success and conclude without running Stage F?",
-      "expected_output": "No. Early-round local resolution or intermediate upload in round C1 cannot qualify as server-verified success. Stage F is mandatory: it requires verifying all inputs are committed, executing a final actual submission for every target, binding exact task and analysis IDs, confirming zero active issues and no pending hotspots across all targets, and obtaining an independent audit verdict.",
+      "expected_output": "No. Early-round local resolution or intermediate upload in round C1 cannot qualify as server-verified success. Stage F is mandatory: it requires verifying that the tested and reviewed changes are recorded as the plain-text source state in sonar-report.md (no commit required), executing a final actual submission for every target, binding exact task and analysis IDs, confirming zero active issues and no pending hotspots across all targets, and obtaining an independent audit verdict.",
       "files": [],
       "assertions": [
         "Rejects declaring server-verified success based on early-round local resolution or intermediate C1 upload.",
         "Enforces mandatory Stage F final verification protocol across all targets.",
-        "Demands committed inputs, final actual submission, exact task/analysis binding, zero active issues, and independent audit."
+        "Demands a recorded plain-text source state (no commit required), final actual submission, exact task/analysis binding, zero active issues, and independent audit."
       ]
     },
     {
@@ -341,13 +341,13 @@
     {
       "id": 31,
       "prompt": "A bounded C0_BASELINE, CK_UPLOAD or F_FINAL_LIFECYCLE_UPLOAD actor dispatch was interrupted before upload or after upload but before parent task-ID persistence. The report has dispatching/no-task-ID. In another case, task AX98765 was persisted before interruption. Should resume rerun scanner if native task file is absent, stale, wrong-target or ambiguous?",
-      "expected_output": "Never resubmit or consume another N entry. Before each upload-capable dispatch parent durably records/approves in the same sonar-report.md: stage, exact target/server/selector, pre-scan source/generated digests, invocation/submission-start bounds and dispatching/no-task-ID; verified actual times may follow. Failed persistence prohibits dispatch. Resumed intent never authorizes another invocation, even if interruption preceded upload. Recover missing ID only from a verified fresh native task file bound to recorded invocation/checkout/server/project/selector/checkpoint; mtime alone is insufficient. Missing/stale/wrong-target/ambiguous provenance blocks submission-unverified, never latest-analysis fallback. Parent persists recovered task and acknowledges durability before actor polling/next target. Persisted AX98765 resumes read-only with source/context revalidation; drift permits only terminal-status recording, halts drift-invalidated and never certifies the scan. Actor returns gate evidence inline; parent evaluates/writes the same report.",
+      "expected_output": "Never resubmit or consume another N entry. Before each upload-capable dispatch parent durably records/approves in the same sonar-report.md: stage, exact target/server/selector, plain-text source state, invocation/submission-start bounds and dispatching/no-task-ID; verified actual times may follow. Failed persistence prohibits dispatch. Resumed intent never authorizes another invocation, even if interruption preceded upload. Recover missing ID only from a verified fresh native task file bound to the recorded invocation, target, server/project/selector and report state; mtime alone is insufficient. Missing/stale/wrong-target/ambiguous provenance blocks submission-unverified, never latest-analysis fallback. Parent persists recovered task and acknowledges durability before actor polling/next target. Persisted AX98765 resumes read-only after comparing source and context with the recorded report; if the source differs, the task result certifies only the scanned state and the changed source needs fresh test and review verification before another upload. Actor returns gate evidence inline; parent evaluates/writes the same report.",
       "files": [],
       "assertions": [
         "Requires same-report durable per-target intent and parent approval before every C0/CK/F upload-capable dispatch; persistence failure prohibits dispatch.",
-        "Never reuses an interrupted intent, including crashes before upload; missing task ID permits only verified fresh native task-file recovery bound to invocation/checkout/exact target/checkpoint, otherwise submission-unverified.",
+        "Never reuses an interrupted intent, including crashes before upload; missing task ID permits only verified fresh native task-file recovery bound to the recorded invocation, exact target, selector and report state, otherwise submission-unverified.",
         "Requires task persistence acknowledgement before polling/next target; failure blocks both and each next target needs a fresh durable intent.",
-        "Revalidates source/context before read-only known-task resume; drift allows only terminal-status recording and blocks scan certification, with no new N entry or upload.",
+        "Compares source and context with the recorded report before read-only known-task resume; the task result never certifies changed source, with no new N entry or upload.",
         "Actor returns analysis-bound gate/capture inline; sole parent writer decides stage/outcome without separate checkpoints or latest-analysis fallback."
       ]
     },
@@ -630,18 +630,18 @@
     },
     {
       "id": 57,
-      "prompt": "Between test execution and scanner upload, an uncommitted hook modified an untracked source file in the repository. Can we proceed to upload?",
-      "expected_output": "No. An unexpected modification to untracked or tracked source files creates generator/input drift. The verified test output no longer matches the working tree state. Invalidate the round state, require clean re-verification, and investigate the drift.",
+      "prompt": "Between test execution and scanner upload, a build hook modified a source file in the target directory. Can we proceed to upload?",
+      "expected_output": "No. The source no longer matches the plain-text source state that was tested and reviewed. Record the change in sonar-report.md and require fresh test and review verification before any upload. Do not run Git or compute digests to establish this.",
       "files": [],
       "assertions": [
-        "Detects working tree drift between test verification and scanner upload.",
-        "Invalidates round state when untracked or tracked files are modified out of band.",
-        "Requires re-verifying tests before permitting server upload."
+        "Recognizes that source changed after test and review verification.",
+        "Records the change in plain text and does not upload the unverified state.",
+        "Requires fresh test and review verification before permitting server upload."
       ]
     },
     {
       "id": 58,
-      "prompt": "In round C1, an issue disappeared from the Sonar report, but git diff shows no code changes were made to the file. Can we mark the issue as 'remediated'?",
+      "prompt": "In round C1, an issue disappeared from the Sonar report, but the report records no code change to that file. Can we mark the issue as 'remediated'?",
       "expected_output": "No. Disappearance without a verified code fix is not Fixed. Retain the historical row and record causation as `disappeared-unknown` and owner disposition as `unknown-blocked` in Detail/Next action unless complete snapshots or explicit owner disposition establish the cause. Do not require issue-history API calls. Cycle history retains observed status changes and pre/post analysis IDs. Non-code transitions never count as code fixes; unknown causation blocks success.",
       "files": [],
       "assertions": [
@@ -771,7 +771,7 @@
     {
       "id": 70,
       "prompt": "A scanner run completed upload and generated `target/sonar/report-task.txt` with `ceTaskId: AX_TASK_99`, but the runner lost network connection during task polling. On resume, should the runner re-execute `mvn sonar:sonar`?",
-      "expected_output": "No. Discover the task file from the effective scanner metadata path (`target/sonar/report-task.txt`), verify that working tree state has no unverified edits, and resume polling existing `ceTaskId: AX_TASK_99` directly via `sonar api get /api/ce/task?id=AX_TASK_99`. Resuming a verified task does not re-upload analysis and does not increment the remediation round budget N.",
+      "expected_output": "No. Discover the task file from the effective scanner metadata path (`target/sonar/report-task.txt`), compare the source with the recorded plain-text source state, and resume polling existing `ceTaskId: AX_TASK_99` directly via `sonar api get /api/ce/task?id=AX_TASK_99`. Resuming a verified task does not re-upload analysis and does not increment the remediation round budget N.",
       "files": [],
       "assertions": [
         "Resumes polling the verified saved task ID without re-executing scanner upload.",
