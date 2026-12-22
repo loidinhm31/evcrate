@@ -97,8 +97,7 @@ node <installed-skill-root>/scripts/calculate-jacoco-coverage.mjs --report-path 
 - **Explicit target directory**: Issue triage, test execution, and code remediation use the explicitly selected target directory. Nested repositories are accepted directly; no outer workspace or Git top-level match is required.
 - **Plain-text source state**: Preserve unrelated files and record modified-file scope, tests, reviews, and Sonar evidence in `sonar-report.md`. Do not execute Git status, repository discovery, worktree creation, commit, push, branch, or reset commands.
 - **Conflict handling**: If source changes conflict with the remediation target, pause and record the conflict and next action in the Markdown report rather than altering repository state.
-- **Confinement and authorization**: When a worktree is active, all edits, builds, and test runs are strictly confined to that worktree so build outputs never pollute the source checkout. Push authorization granted for a feature branch never transfers to a remediation branch; pushing requires explicit user approval naming the exact remote and branch.
-- For complete parameter guards, validation steps, and decision rules, see [Worktree remediation](references/worktree-remediation.md).
+- **Confinement and authorization**: All edits, builds, and test runs stay in the selected target directory; there is no worktree option. Push authorization granted for one branch never transfers to another; pushing requires explicit user approval naming the exact remote and branch.
 
 ### 5. Server-Side Scans & Jenkins CI
 
@@ -112,7 +111,7 @@ For full server scans, the skill can leverage an existing Jenkins push-triggered
 2. [Project discovery](references/project-discovery.md) — Profile and applicability discovery order, safe actual-input identity, two-factor report freshness, and requirement vs observation contracts.
 3. [Local analysis](references/local-analysis.md) — Ordered 8-stage scanner lifecycle sequence, three universal lifecycle shapes, native semantic parity, and clean abort recovery.
 4. [Report formats](references/report-formats.md) — Default Markdown tables, combined API envelope, paging/error boundaries and safe one-file initialization.
-5. [Worktree remediation](references/worktree-remediation.md) — Optional worktree opt-in protocol, user-supplied branch and path validation, source state preservation, and authorization boundaries.
+5. [Worktree remediation (retired)](references/worktree-remediation.md) — Notice that remediation has no worktree option; kept so existing installations are updated.
 6. [Remediation cycles](references/remediation-cycles.md) — Global budget accounting, independent verification, single-report resume and final qualification.
 7. [Run guidance](references/run-guidance.md) — Private-report boundaries and optional useful inline recovery notes; no separate guidance artifact.
 8. [Testing and coverage](references/testing-and-coverage.md) — JUnit/Mockito test refactoring (`assertThrows` isolation) and aggregate JaCoCo coverage verification.
@@ -124,20 +123,20 @@ Companion command skill prompt:
 ## Skill Evaluation
 
 `evals/evals.json` contains **72** behavioral instruction scenarios covering the full remediation cycle lifecycle:
-- Local JUnit refactoring and coverage boundaries in default checkout (Scenarios 1, 2, 8, 10).
+- Local JUnit refactoring and coverage boundaries in the selected directory (Scenarios 1, 2, 8, 10).
 - Authentication, CLI binding, and MQR severity handling (Scenarios 3, 4, 5, 9).
 - Jenkins push-to-scan triggers and authorization validation (Scenarios 6, 7).
 - Compact report completeness, paging, error and untrusted-data scenarios (Scenarios 11, 12).
-- Active dirty task preservation and worktree opt-in validation (Scenarios 13–18).
+- Active dirty task preservation and worktree refusal (Scenarios 13–18).
 - Dual-root transactional installation: explicit `--target agents`, `--target claude`, `--target both`, and invalid target rejection (Scenarios 19–22).
 - Four scanner lifecycle shapes: build-integrated, standalone-after-native, prep/build/end, and multi-target (Scenarios 23–26).
-- Mandatory Stage F final submission and committed-input verification (Scenario 27).
+- Mandatory Stage F final submission and recorded source-state verification (Scenario 27).
 - Round budget $N$ boundaries: omitted $N$, invalid $N$, $N=1$ failure, task resume without budget increment, and no post-budget edits (Scenarios 28–31, 35, 60).
 - Single correction batch limit per round and second correction prohibition (Scenarios 32, 33).
 - Loop recovery boundaries: two-round no-progress halt and all-target conjunction (Scenarios 34, 36).
 - Applicability and metric validation: 0 tests rejected, justified no-test profile, unsupported coverage, stale reports, and metric aggregation (Scenarios 37–42).
 - Authority and security refusals: declined upload/commit, auth gap, role independence, unapproved scripts, TLS bypass refusal, and bounded actor (Scenarios 43–50, 62).
-- Evidence integrity: mutually exclusive branch/PR, background task failure, partial paging, consistency unknown, profile change rebaseline, input drift, disappearing findings, pending hotspots, serial scans, and hostile instruction neutralization (Scenarios 51–59, 61, 63, 64).
+- Evidence integrity: mutually exclusive branch/PR, background task failure, partial paging, consistency unknown, profile change rebaseline, source changes after review, disappearing findings, pending hotspots, serial scans, and hostile instruction neutralization (Scenarios 51–59, 61, 63, 64).
 - Plain-text execution context and platform toolchains: delegated wrong-CWD execution, explicit nested/monorepo target acceptance, ambiguous sibling POM halt, Windows Maven PowerShell array splatting (`& $mvnCmd @mvnArgs`), native exit code capture before `finally`, task resume from build directories (`target/sonar/report-task.txt`) without re-upload, S3776 complexity rock-foundation characterization testing, and report-driven incremental resumption (Scenarios 65–72).
 
 ## Verification Status & Qualification Boundaries

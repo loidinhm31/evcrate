@@ -4,7 +4,7 @@ Reuse the authenticated `sonar` session after the entry-point auth check. If an 
 
 ## Bind the target
 
-Resolve project key and branch/PR from `.sonar-config.json`, scanner/Maven/CI configuration, and Git. Ask only for unresolved or conflicting values; never substitute a similarly named project or default branch.
+Resolve the project key from `.sonar-config.json` and scanner/Maven/CI configuration. Resolve the branch/PR in this order: explicit PR, explicit branch, existing report selector, host/editor current checked-out branch; do not run Git. Ask only for unresolved or conflicting values; never substitute a similarly named project or default branch.
 
 ```powershell
 sonar list projects -q <exact-project-key> --format table
@@ -113,7 +113,7 @@ For an explicitly requested local Maven scan (integrated build/scanner shape, re
 mvn -B clean verify
 
 # Step 2: Intermediate inspection - verify test execution logs, validate two-factor
-# fresh coverage reports, and confirm zero working copy drift before any upload
+# fresh coverage reports, and confirm the source matches the recorded plain-text state before any upload
 
 # Step 3: Integrated scanner goal execution with identical reactor/modules/profiles and NO clean
 mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:<configured-version>:sonar

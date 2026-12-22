@@ -132,7 +132,7 @@ These scenario traces demonstrate policy compliance without requiring live netwo
 - **Behavior:** Instrumented build passes, but a separate uninstrumented native build and test run must execute to verify clean native semantics.
 
 ### Scenario D-TR-05: Conflicting project or branch identity
-- **Context:** Git branch is `feat/login`, but `.sonar-config.json` specifies `branch: main`.
+- **Context:** The host/editor current branch is `feat/login`, but `.sonar-config.json` specifies `branch: main`.
 - **Behavior:** Discovery halts; the tool requests user confirmation when the target selector is ambiguous or conflicting, instead of assuming a default branch or overwriting remote branch history.
 
 ### Scenario D-TR-06: CI-only scanner capability

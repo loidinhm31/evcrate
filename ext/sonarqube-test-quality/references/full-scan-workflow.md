@@ -1,10 +1,10 @@
 # Full SonarQube Scan Through Jenkins
 
-Follow this route for full analysis through existing Jenkins push-triggered CI. Default analysis runs directly from the requested, already-committed checkout; worktree creation is optional and opt-in only. Do not manually start Jenkins, modify its configuration, or substitute changed-file analysis.
+Follow this route for full analysis through existing Jenkins push-triggered CI. Analysis runs directly from the requested, already-committed checkout. Do not manually start Jenkins, modify its configuration, or substitute changed-file analysis.
 
 ## 1. Bind repository and push range
 
-Run from the requested repository checkout (or verified fix worktree if opted in; PowerShell examples):
+Run from the requested repository checkout (PowerShell examples):
 
 ```powershell
 $repoRoot = git rev-parse --show-toplevel
@@ -18,7 +18,7 @@ git diff --stat '<upstream>..HEAD'
 
 Stop for unavailable Git, wrong repository, detached HEAD, missing upstream, dirty worktree (including untracked files), or empty push range. Do not stage/commit implicitly.
 
-When working from an optional remediation worktree (see [Worktree remediation](worktree-remediation.md)), source branch push authorizations do not transfer to the worktree branch. Require separate, explicit destination authorization. Never assign upstream tracking automatically (`git push -u`), merge back into the source branch, or stage/commit implicitly.
+Push authorization for one branch does not transfer to another. Require separate, explicit destination authorization. Never assign upstream tracking automatically (`git push -u`), merge into another branch, or stage/commit implicitly.
 
 Split the upstream into remote/branch; require the current branch unless a different destination is explicitly identified and approved. Resolve `git remote get-url --push <remote>` privately. Record remote, sanitized host/repository path, branch, HEAD, and every outgoing commit; never expose a credential-bearing URL.
 
@@ -35,7 +35,7 @@ Report missing configuration; do not change Jenkinsfiles, jobs, webhooks, filter
 
 ## 3. Push the exact verified ref
 
-An explicit Jenkins push-to-scan request authorizes this push once target/range/checks are unambiguous; no redundant confirmation. A generic scan request does not. Source branch authorizations never transfer to an optional worktree fix branch (see [Worktree remediation](worktree-remediation.md)). Ask if target, branch, or outgoing range is unclear.
+An explicit Jenkins push-to-scan request authorizes this push once target/range/checks are unambiguous; no redundant confirmation. A generic scan request does not. Authorization for one branch never transfers to a separate fix branch. Ask if target, branch, or outgoing range is unclear.
 
 ```powershell
 git push --dry-run <remote> 'HEAD:refs/heads/<verified-branch>'
