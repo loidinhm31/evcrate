@@ -149,9 +149,10 @@ function buildReminder({ thinkingLanguage, responseLanguage, devRulesPath, skill
     `- Timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
     `- OS: ${process.platform}`,
     `- Locale: ${process.env.LANG}`,
-    `- Spawning multiple subagents can cause performance issues, spawn and delegate tasks intelligently based on the available system resources.`,
-    `- Remember that each subagent only has 200K tokens in context window, spawn and delegate tasks intelligently to make sure their context windows don't get bloated.`,
-    `- IMPORTANT: Include these environment information when prompting subagents to perform tasks.`,
+    `- When delegation is allowed:`,
+    `  - Spawning multiple subagents can cause performance issues, spawn and delegate tasks intelligently.`,
+    `  - Remember that each subagent only has 200K tokens in context window, spawn and delegate tasks intelligently to make sure their context windows don't get bloated.`,
+    `  - IMPORTANT: Include these environment information when prompting subagents to perform tasks.`,
     ``,
 
     // ─────────────────────────────────────────────────────────────────────────

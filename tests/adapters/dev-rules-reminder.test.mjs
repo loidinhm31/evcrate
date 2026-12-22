@@ -33,6 +33,16 @@ test('the reminder keeps session, paths, plan context and naming, without dead o
   assert.doesNotMatch(output, /repeat until success|generate_catalogs|Memory usage|CPU usage|Working directory|^- User:/mu);
 });
 
+test('the reminder gives subagent advice only for when delegation is allowed', (t) => {
+  const lines = remind(workspace(t)).split('\n');
+  const start = lines.indexOf('- When delegation is allowed:');
+  assert.notEqual(start, -1);
+  const advice = lines.flatMap((line, index) => (/subagent/iu.test(line) ? [index] : []));
+  assert.deepEqual(advice, [start + 1, start + 2, start + 3]);
+  for (const index of advice) assert.match(lines[index], /^ {2}- /u);
+  assert.ok(!lines.some((line) => line.includes('available system resources')));
+});
+
 test('the reminder is not injected again while an earlier one is in the recent transcript', (t) => {
   const root = workspace(t);
   const transcript = join(root, 'transcript.jsonl');
