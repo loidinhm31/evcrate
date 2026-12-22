@@ -13,7 +13,7 @@
 ## Overview
 
 - **Priority:** P1
-- **Status:** IN PROGRESS, partial (2026-12-16). Docs task DONE; verification gates pass in clean copy; live rollout/smoke NOT run (owner-gated).
+- **Status:** DONE (2026-12-22). Docs DONE; gates exit 0; live rollout and Smokes 1–5 PASS; real-case history reviewed.
 - **Effort:** 12m agent time, without owner gates and live bot turns
 - **Description:** Document the cross-harness single-read `evc-cmd-*` architecture and `orca-project-bot` `1.1.0` update contract, run full repository verification gates (`npm run build`, `npm test`, `npm run distribute:check`, `npm run release:check`), and provide the owner-gated live rollout & cross-harness smoke runbook for Coordinator and installed project bots.
 
@@ -135,7 +135,7 @@ Documentation and verification closeout only; no new runtime components.
 ```
 
 - [x] <!-- evcrate-task:docs-cross-harness-routing-update --> Document cross-harness single-read evc-cmd-* routing and template 1.1.0 in docs
-- [ ] <!-- evcrate-task:verification-gates-and-live-rollout-smoke --> Run full repo verification gates and owner-gated cross-harness rollout smoke (PARTIAL: gates exit 0 in clean copy; live rollout and smoke not run)
+- [x] <!-- evcrate-task:verification-gates-and-live-rollout-smoke --> Run full repo verification gates and owner-gated cross-harness rollout smoke (DONE 2026-12-22: gates exit 0; rollout and Smokes 1–5 PASS)
 
 ## Success Criteria
 
@@ -162,13 +162,10 @@ Documentation and verification closeout only; no new runtime components.
 
 - After Phase 04 completion and owner review, proceed to commit/PR only when explicitly authorized by the owner.
 
-## Status (2026-12-16)
-- Result: IN PROGRESS, partial. Not Done.
+## Status (2026-12-22)
+- Result: DONE.
 - Task `docs-cross-harness-routing-update`: DONE. Files: `docs/orca-bot-architecture.md`, `docs/system-architecture.md`, `docs/project-changelog.md`.
-- Task `verification-gates-and-live-rollout-smoke`: PARTIAL.
-  - `npm run build`, `npm test`, `npm run distribute:check`, `npm run release:check`: exit 0 in a clean copy. Real tree blocked only by a live `.claude/scheduled_tasks.lock` (environmental).
-  - Live rollout, bot update/apply, cross-harness dry-run and Smokes 1–5: NOT run. Owner-gated.
-  - Prerequisites open: `evcrate` on Orca PATH; `SmokeTest` repository missing.
-  - Live smoke has NOT passed. Do not record it as passed until run and evidence recorded in `reports/verification-and-smoke.md`.
-- Plan-level review: cycles 8.5/10 → 9.0/10, 0 critical; user approved 2026-12-16. Reports: `plans/reports/merge-risk-261216-261215-2350-coordinator-evc-cmd-routing.md`, `plans/reports/merge-risk-261216-261215-2350-coordinator-evc-cmd-routing-2.md`.
+- Task `verification-gates-and-live-rollout-smoke`: DONE. `npm run build`, `npm test` (984 tests, 982 pass, 0 fail, 2 environmental skips), `npm run distribute:check`, `npm run release:check`: exit 0. Four project bots at `orca-project-bot` 1.1.0, Coordinator synced. Smokes 1–5 PASS. Evidence: [reports/verification-and-smoke.md](./reports/verification-and-smoke.md).
+- Real-case review (2026-12-17 to 12-22): 125 handoffs, 152 bot replies. Fixed in the kit: merged model-effort ids split without a question; ask once on a dirty main checkout; ledger records the model and idle checks; load `project-bot-implementor.md` before any message to a project bot; first fix turn after a code turn carries a new Command Reference.
+- Plan-level review: cycles 8.5/10 → 9.0/10, 0 critical; user approved 2026-12-16.
 - Open suggestions: S-A, S-B, S-C (see [plan.md](./plan.md#unresolved-questions)).

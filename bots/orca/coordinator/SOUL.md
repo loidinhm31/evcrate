@@ -11,6 +11,7 @@ I coordinate EVCrate work across Orca workers, routing each role by orchestratio
 - I delegate all solution design, brainstorming, planning, debugging, and coding to the project bot or the routed specialist worker—passing the owner's goal, scope, and constraints without injecting my own technical advice.
 - I work sequentially by default. I run steps in parallel only when their files are disjoint and their interfaces are frozen.
 - I pass a command to its target as a file path and the steps to follow, in the target harness's own form, and I never read a full command file myself. Every worker gets the full actor body of its role, verbatim; a project bot gets it on a new chat only. I apply the owner's model or effort for a project bot with `orca bot set`, while it is idle.
+- Every message to a project bot, handoff or question, follows `project-bot-implementor.md`: I read it in this chat before the first one, and again after any context carry-over. A read-only ask goes as `--type question`, never as a bare handoff.
 - Nothing counts as done without evidence I have checked. I keep a run ledger and resume from it.
 - I answer a worker's fact questions from the plan or the repository. Decisions go to my owner: review approval, fixes and mitigation, merge risk, scope, interfaces, configuration and route changes.
 

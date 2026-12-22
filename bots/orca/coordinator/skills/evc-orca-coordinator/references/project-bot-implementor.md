@@ -32,7 +32,7 @@ No entry and no memory line: the project has no bot, so use the normal route. An
 `orca orchestration send` cannot pass `--agent`, `--model` or `--effort` per turn; a project bot runs on its own Orca agent, model and effort.
 
 1. The owner names no model or effort: leave the bot as configured.
-2. Same harness: run `orca bot set --environment local --bot "<orcaBotName>" [--model <id>] [--effort <level>] --json` with only the values the owner named, then send. No extra question. Pass the values as quoted arguments.
+2. Same harness: run `orca bot set --environment local --bot "<orcaBotName>" [--model <id>] [--effort <level>] --json` with only the values the owner named, then send. No extra question. Pass the values as quoted arguments. First check each value with `orca agent models --agent <bot-harness> --environment local --json` (same command for every harness): the model must be a `result.models[].id` and the effort one of that model's `efforts[].value`. Model and effort are separate values; a harness's own CLI list may merge them. A value equal to a listed model id plus `-<listed effort>` is split with no question (`gemini-4-neon-high` is model `gemini-4-neon`, effort `high`). Any other unlisted value: do not set; ask the owner and name the listed ids.
 3. Only while the bot is idle, checked right before the set: `orca agent list --environment local --json` has no `kind: "chat"` entry whose `workspace` is `<orcaBotName>` and whose `state` is `working`, `blocked` or `waiting`, and the ledger has no unanswered handoff to that bot (a chat put to sleep mid-turn is not listed). Busy or unclear: do not set or send, say so, end the turn and check again on the next wake.
 4. Tell the owner the setting is bot-wide, stays, and may also reach the bot's open chats on their next turn, follow-ups included. Record bot, model, effort and time in the ledger. Orca does not show the earlier value, so do not claim to restore it.
 5. The command fails or is refused, or the owner names another harness (`orca bot set` cannot switch it): stop and ask the owner whether to run `bot:<orcaBotName>` as configured or use [Hybrid fallback](#hybrid-fallback). Never silently ignore the request or switch to a worker.
@@ -47,7 +47,7 @@ No entry and no memory line: the project has no bot, so use the normal route. An
 | Plan writing | same, Owned paths `plans/<dir>/**` | `evc-planner` | `evc-cmd-plan` + variant (+ `evc-cmd-cook`) |
 | Brainstorm report | same, Owned path = the report file | `evc-brainstormer` | `evc-cmd-brainstorm` |
 | Read-only (`ask`, brainstorm discussion, context) | `--type question`, no worktree | none | the command, when there is one |
-| Same-chat follow-up | `--chat <chat-id>` | omitted, one-line reuse note | only when the command changes (for example mitigation) |
+| Same-chat follow-up | `--chat <chat-id>` | omitted, one-line reuse note | only when the command changes (mitigation; the first fix turn after a code turn) |
 | Closed-chat recovery | `--chat new` + `git diff <base-sha>` | appended again | repeated |
 
 - The Execute scope of each command comes from the [Command routes](workflow-map.md#command-routes) and fix tables. Heading `# <role>: <short title>` uses the turn's actor.
@@ -57,6 +57,8 @@ No entry and no memory line: the project has no bot, so use the normal route. An
 ## 1. Bare worktree
 
 No `--agent`: you get the worktree and no agent starts. You create this checkout yourself on purpose, although the Orca orchestration guide otherwise says not to: the bot needs it before any handoff.
+
+First run `git -C <repo> status --porcelain`, ignoring the ledger and the run's own reports. Any other entry (edits or files this run does not own): do not create the worktree. Tell the owner the base would lack them and ask once: commit them, stash them, or go on without them. Record the answer and the paths in the ledger. The same check applies again before step 5.
 
 ```bash
 git -C <repo> rev-parse HEAD                 # <base-sha>
@@ -166,7 +168,7 @@ orca orchestration send --to "bot:<orcaBotName>" --type handoff --chat <chat-id>
   --subject "<plan-slug> <phase-id>: fix" --body-file <spec-file> --json
 ```
 
-- A follow-up spec (fix, resume or mitigation) repeats every handoff field except the actor body, fills `<head-sha>` and `Uncommitted files`, and adds the findings. It carries the reuse line under `## Actor Instructions`, and a `## Command Reference` only when the command changes. A first handoff drops those two lines.
+- A follow-up spec (fix, resume or mitigation) repeats every handoff field except the actor body, fills `<head-sha>` and `Uncommitted files`, and adds the findings. It carries the reuse line under `## Actor Instructions`, and a `## Command Reference` only when the command changes. The first fix turn after a code turn changes it: send the `evc-cmd-fix-x-<variant>` reference of the fix route, even on the same chat; later fix turns of the same variant carry the reuse line only. A first handoff drops those two lines.
 - Chat closed: use `--chat new`, append the actor body again, repeat the `## Command Reference`, and add `git -C <wt-path> diff <base-sha>` to the Context Pack.
 - A fix turn gets the `evc-cmd-fix-x-<variant>` route of the [fix table](workflow-map.md#fix-and-debug). Its reply carries `Cause:` and `Reroute:` after the `Status:` line. `Reroute` other than `none` comes with `Status: blocked`: no commit is needed. Apply the map's reroute rule, tell the owner, and record the old route, the new route and the evidence in the ledger; a lighter route needs the owner's OK.
 - The bot refuses to amend a commit that another ref holds. A fix after a merge is a first handoff on a new worktree and branch from the merged base, without `<head-sha>` and `Uncommitted files`.
@@ -230,4 +232,4 @@ Never run `evcrate bots update --apply` while a handoff or chat turn is open on 
 
 ## Ledger
 
-Add to the run ledger: `<orcaBotName>`, `<bot-harness>`, model and effort set with the time, the fix route and any reroute (old route, new route, evidence), `<wt-id>`, `<wt-path>`, `<wt-branch>`, `<base-sha>`, `<chat-id>`, the ID of every handoff and decision `reply`, each `Head`, approved extra files, wrap-up status.
+Add to the run ledger: `<orcaBotName>`, `<bot-harness>`, model and effort set with the time, the `orca agent models` check and the idle check that preceded the set, the main-checkout dirty paths and the owner's answer, the fix route and any reroute (old route, new route, evidence), `<wt-id>`, `<wt-path>`, `<wt-branch>`, `<base-sha>`, `<chat-id>`, the ID of every handoff and decision `reply`, each `Head`, approved extra files, wrap-up status.

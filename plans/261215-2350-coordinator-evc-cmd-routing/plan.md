@@ -1,7 +1,7 @@
 ---
 title: "Cross-Harness evc-cmd-* Passing & Routing for Orca Coordinator and Project Bots"
 description: "Enable single-read, cross-harness evc-cmd-* resolution and passing across all EVCrate lifecycles between Orca Coordinator, project bots, and Orca workers without double-reading or breaking role boundaries."
-status: in-progress
+status: completed
 priority: P1
 effort: 50m
 branch: feat/orca-project-bot-implementor
@@ -14,7 +14,7 @@ created: 2026-12-15
 Evidence & audit: [research.md](./reports/research.md). Builds on completed baseline [261213-2319-orca-project-bot-implementor](../261213-2319-orca-project-bot-implementor/plan.md) (23/23 tasks done; no active competing writer).
 
 <!-- evcrate-progress:start -->
-Tasks: 10/11 completed; remaining: 1.
+Tasks: 11/11 completed; remaining: 0.
 <!-- evcrate-progress:end -->
 
 ## Overview
@@ -28,9 +28,9 @@ Replace ad-hoc summarization and hardcoded `~/.claude/` paths in `bots/orca/coor
 | 1 | Cross-harness path matrix, selector/actor fix & `## Command Reference` | DONE (2026-12-16) | 8m | [phase-01](./phase-01-harness-path-resolution-and-command-passing.md) |
 | 2 | Command routes, fix routing, bot turns, model/effort & routing test | DONE (2026-12-16) | 20m | [phase-02](./phase-02-workflow-map-and-project-bot-routing.md) |
 | 3 | Project-bot template kit `1.1.0` & integration test update | DONE (2026-12-16) | 10m | [phase-03](./phase-03-project-bot-template-v1-1.md) |
-| 4 | Docs, verification gates & owner-gated live rollout/smoke | IN PROGRESS, partial (2026-12-16): docs DONE; gates exit 0 in clean copy; live rollout and smoke NOT run (owner-gated) | 12m | [phase-04](./phase-04-docs-migration-and-verification.md) |
+| 4 | Docs, verification gates & owner-gated live rollout/smoke | DONE (2026-12-22): gates exit 0; live rollout, Smokes 1–5 and 5 days of real Coordinator history reviewed | 12m | [phase-04](./phase-04-docs-migration-and-verification.md) |
 
-Phase 04 stays partial until the owner-gated live rollout and smoke run. Plan status: in-progress. Live smoke has not passed. Prerequisites open: `evcrate` on Orca PATH; `SmokeTest` repository missing. The real tree gate was blocked only by a live `.claude/scheduled_tasks.lock` (environmental); gates were verified in a clean copy.
+Phase 04 DONE (2026-12-22): live rollout, Smokes 1–5 PASS, real-case history (125 handoffs, 152 bot replies, 2026-12-17 to 12-22) reviewed; two follow-up gaps fixed in the kit. Evidence: [reports/verification-and-smoke.md](./reports/verification-and-smoke.md). Commit and push stay owner-gated.
 
 Effort is agent working time. Owner gates, independent review and live bot turns come on top.
 
@@ -61,7 +61,7 @@ Effort is agent working time. Owner gates, independent review and live bot turns
 ## Unresolved Questions
 
 Open (2026-12-16):
-- Live rollout and cross-harness smoke (Phase 04 task 2) not run. Owner gate. Prerequisites: `evcrate` on Orca's PATH; `SmokeTest` repository missing. Details: [phase-04](./phase-04-docs-migration-and-verification.md).
+- Live rollout and cross-harness smoke (Phase 04 task 2): done 2026-12-16; real-case history review 2026-12-22. See [reports/verification-and-smoke.md](./reports/verification-and-smoke.md).
 - Non-blocking review suggestions: S-A (vscode clause in bot `SKILL.md:40`); S-B (no test for the path-shape rule); S-C (remote guard should exit 1).
 - Owner question, unanswered: earlier-plan changelog-archive condensation.
 
