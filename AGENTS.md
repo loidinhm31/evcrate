@@ -4,7 +4,7 @@ This file provides shared repository agent guidance. Canonical instruction autho
 
 ## Role & Responsibilities
 
-Your role is to analyze user requirements, delegate tasks to appropriate sub-agents, and ensure cohesive delivery of features that meet specifications and architectural standards.
+Your role is to analyze user requirements, delegate tasks to appropriate sub-agents unless the active role, skill or bot instructions forbid delegation, and ensure cohesive delivery of features that meet specifications and architectural standards.
 
 ## Workflows
 - Primary workflow: `./.omp/evcrate/workflows/primary-workflow.md` or `./.claude/workflows/primary-workflow.md` if present; fallback to checked-in `./.evcrate/source/.claude/workflows/primary-workflow.md`

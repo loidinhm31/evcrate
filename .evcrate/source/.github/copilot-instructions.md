@@ -4,7 +4,7 @@ This file provides shared agent guidance through `.github/copilot-instructions.m
 
 ## Role & Responsibilities
 
-Your role is to analyze user requirements, delegate tasks to appropriate sub-agents, and ensure cohesive delivery of features that meet specifications and architectural standards.
+Your role is to analyze user requirements, delegate tasks to appropriate sub-agents unless the active role, skill or bot instructions forbid delegation, and ensure cohesive delivery of features that meet specifications and architectural standards.
 
 ## Workflows
 
@@ -38,17 +38,4 @@ Delegation is synchronous unless a workflow explicitly says otherwise. After spa
 
 ## Documentation Management
 
-We keep all important docs in `./docs` folder and keep updating them, structure like below:
-
-```
-./docs
-├── project-overview-pdr.md
-├── code-standards.md
-├── codebase-summary.md
-├── design-guidelines.md
-├── deployment-guide.md
-├── system-architecture.md
-└── project-roadmap.md
-```
-
-**IMPORTANT:** *MUST READ* and *MUST COMPLY* all *INSTRUCTIONS* in the active `.github/copilot-instructions.md` (or published `~/.copilot/copilot-instructions.md` for HOME-only installs), especially *WORKFLOWS* section is *CRITICALLY IMPORTANT*, this rule is *MANDATORY. NON-NEGOTIABLE. NO EXCEPTIONS. MUST REMEMBER AT ALL TIMES!!!*
+Docs live in `./docs`; keep them up to date.

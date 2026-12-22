@@ -51,16 +51,6 @@ function resolveWorkflowPath(filename) {
   return null;
 }
 
-function resolveScriptPath(filename) {
-  const piPath = resolvePiResourcePath('scripts', filename);
-  const localPath = path.join(process.cwd(), '.pi', 'agent', 'evcrate', 'scripts', filename);
-  const globalPath = path.join(os.homedir(), '.pi', 'agent', 'evcrate', 'scripts', filename);
-  if (piPath) return piPath;
-  if (fs.existsSync(localPath)) return `.pi/agent/evcrate/scripts/${filename}`;
-  if (fs.existsSync(globalPath)) return `~/.pi/agent/scripts/${filename}`;
-  return null;
-}
-
 function resolveSkillsVenv() {
   const isWindows = process.platform === 'win32';
   const venvBin = isWindows ? 'Scripts' : 'bin';
@@ -125,7 +115,7 @@ function wasRecentlyInjected(transcriptPath) {
 // REMINDER TEMPLATE (all output in one place for visibility)
 // ═══════════════════════════════════════════════════════════════════════════
 
-function buildReminder({ thinkingLanguage, responseLanguage, devRulesPath, catalogScript, skillsVenv, reportsPath, plansPath, docsPath, docsMaxLoc, planLine, gitBranch, namePattern, validationMode, validationMin, validationMax }) {
+function buildReminder({ thinkingLanguage, responseLanguage, devRulesPath, skillsVenv, reportsPath, plansPath, docsPath, docsMaxLoc, planLine, gitBranch, namePattern, validationMode, validationMin, validationMax }) {
   // Build language instructions based on config
   // Auto-default thinkingLanguage to 'en' when only responseLanguage is set
   const effectiveThinking = thinkingLanguage || (responseLanguage ? 'en' : null);
@@ -144,13 +134,6 @@ function buildReminder({ thinkingLanguage, responseLanguage, devRulesPath, catal
     languageLines.push(``);
   }
 
-  const memUsed = Math.round(process.memoryUsage().heapUsed / 1024 / 1024);
-  const memTotal = Math.round(os.totalmem() / 1024 / 1024);
-  const memPercent = Math.round((memUsed / memTotal) * 100);
-
-  const cpuUsage = Math.round((process.cpuUsage().user / 1000000) * 100);
-  const cpuSystem = Math.round((process.cpuUsage().system / 1000000) * 100);
-
   return [
     // ─────────────────────────────────────────────────────────────────────────
     // LANGUAGE (thinking + response, if configured)
@@ -164,15 +147,12 @@ function buildReminder({ thinkingLanguage, responseLanguage, devRulesPath, catal
     `- DateTime: ${new Date().toLocaleString()}`,
     `- CWD: ${process.cwd()}`,
     `- Timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
-    `- Working directory: ${process.cwd()}`,
     `- OS: ${process.platform}`,
-    `- User: ${process.env.USERNAME}`,
     `- Locale: ${process.env.LANG}`,
-    `- Memory usage: ${memUsed}MB/${memTotal}MB (${memPercent}%)`,
-    `- CPU usage: ${cpuUsage}% user / ${cpuSystem}% system`,
-    `- Spawning multiple subagents can cause performance issues, spawn and delegate tasks intelligently based on the available system resources.`,
-    `- Remember that each subagent only has 200K tokens in context window, spawn and delegate tasks intelligently to make sure their context windows don't get bloated.`,
-    `- IMPORTANT: Include these environment information when prompting subagents to perform tasks.`,
+    `- When delegation is allowed:`,
+    `  - Spawning multiple subagents can cause performance issues, spawn and delegate tasks intelligently.`,
+    `  - Remember that each subagent only has 200K tokens in context window, spawn and delegate tasks intelligently to make sure their context windows don't get bloated.`,
+    `  - IMPORTANT: Include these environment information when prompting subagents to perform tasks.`,
     ``,
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -182,15 +162,8 @@ function buildReminder({ thinkingLanguage, responseLanguage, devRulesPath, catal
     ...(devRulesPath ? [`- Read and follow development rules: "${devRulesPath}"`] : []),
     `- Markdown files are organized in: Plans → "plans/" directory, Docs → "docs/" directory`,
     `- **IMPORTANT:** DO NOT create markdown files out of "plans/" or "docs/" directories UNLESS the user explicitly requests it.`,
-    ...(catalogScript ? [
-      `- Activate skills: Run \`python ${catalogScript} --skills\` to generate a skills catalog and analyze it, then activate the relevant skills that are needed for the task during the process.`,
-      `- Execute commands: Run \`python ${catalogScript} --commands\` to generate a commands catalog and analyze it, then execute the relevant SlashCommands that are needed for the task during the process.`
-    ] : []),
     ...(skillsVenv ? [`- Python scripts in .pi/agent/skills/: Use \`${skillsVenv}\``] : []),
-    `- When skills' scripts are failed to execute, always fix them and run again, repeat until success.`,
-    `- Follow **YAGNI (You Aren't Gonna Need It) - KISS (Keep It Simple, Stupid) - DRY (Don't Repeat Yourself)** principles`,
-    `- Sacrifice grammar for the sake of concision when writing reports.`,
-    `- In reports, list any unresolved questions at the end, if any.`,
+    `- When a skill's script fails, fix it and run it again. After two failed attempts, stop and report.`,
     `- IMPORTANT: Ensure token consumption efficiency while maintaining high quality.`,
     ``,
 
@@ -200,7 +173,6 @@ function buildReminder({ thinkingLanguage, responseLanguage, devRulesPath, catal
     `## **[IMPORTANT] Consider Modularization:**`,
     `- Check existing modules before creating new`,
     `- Analyze logical separation boundaries (functions, classes, concerns)`,
-    `- Use kebab-case naming with descriptive names, it's fine if the file name is long because this ensures file names are self-documenting for LLM tools (Grep, Glob, Search)`,
     `- Write descriptive code comments`,
     `- After modularization, continue with main task`,
     `- When not to modularize: Markdown files, plain text files, bash scripts, configuration files, environment variables files, etc.`,
@@ -250,7 +222,6 @@ async function main() {
     const sessionId = process.env.EVCRATE_SESSION_ID || null;
     const config = loadConfig({ includeProject: false, includeAssertions: false });
     const devRulesPath = resolveWorkflowPath('development-rules.md');
-    const catalogScript = resolveScriptPath('generate_catalogs.py');
     const skillsVenv = resolveSkillsVenv();
     const { reportsPath, gitBranch, planLine, namePattern, validationMode, validationMin, validationMax } = buildPlanContext(sessionId, config);
 
@@ -258,7 +229,6 @@ async function main() {
       thinkingLanguage: config.locale?.thinkingLanguage,
       responseLanguage: config.locale?.responseLanguage,
       devRulesPath,
-      catalogScript,
       skillsVenv,
       reportsPath,
       plansPath: normalizePath(config.paths?.plans) || 'plans',

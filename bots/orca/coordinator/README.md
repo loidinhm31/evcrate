@@ -111,7 +111,8 @@ A [project bot](../project-bot/README.md) implements code changes for one projec
 
 - Add one line per project to the coordinator's `MEMORY.md`: `project <project-id> -> bot:<orcaBotName>`.
 - The coordinator checks that line against `evcrate bots status --all --json` and addresses the bot as `bot:<orcaBotName>`, the name in its `bot.json`.
-- The coordinator passes `evc-cmd-*` commands to the bot as a file path and the steps to follow, and the actor body only on a new chat. This needs project-bot template `1.1.0`: run `evcrate bots update --dry-run`, then `evcrate bots update --apply` only while that bot is idle. An older bot is reported as `outdated` and discovery stops until it is updated.
+- The coordinator passes `evc-cmd-*` commands to the bot as a file path and the steps to follow, and the actor body only on a new chat. This needs project-bot template `1.2.0`.
+- **Rollout of a new project-bot template.** After installing the EVCrate release that carries it, run `evcrate bots update --all --dry-run`, then `evcrate bots update --name <bot-name> --apply` for each bot, only while that bot is idle. Until then an older bot is reported as `outdated` and the coordinator's discovery stops.
 - When the owner names a model or effort, the coordinator runs `orca bot set` while the bot is idle. The setting is bot-wide and stays until changed.
 - The permission mode a project bot needs is recorded in `docs/orca-bot-architecture.md`.
 

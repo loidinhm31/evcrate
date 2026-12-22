@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { main } from '../../dist/index.js';
@@ -17,6 +17,8 @@ const kitRoot = join(packageRoot, 'bots', 'orca', 'project-bot');
 const kit100 = join(packageRoot, 'tests', 'fixtures', 'bots', 'orca-project-bot-1.0.0');
 const BOT = 'projector-a';
 const ORCA_NAME = 'Projector A';
+/** Turn files SKILL.md points at; each is read only for its own turn type. */
+const TURN_REFERENCES = ['scoped-command-execution.md', 'fix-loop.md', 'plan-writing.md', 'wrap-up.md'];
 
 async function run(env, argv) {
   const values = [];
@@ -124,7 +126,38 @@ test('the real kit installs, reports current and carries the scoped command rule
   assert.match(soul, /`worker-start`/u);
   assert.match(soul, /subagents/u);
   assert.match(readText(join(botHome, 'MEMORY.md')), /Read an evc-cmd-\* file only when a Coordinator handoff/u);
-  assert.match(readText(skillPath(botHome)), /## Scoped Command Execution/u);
+  const skill = readText(skillPath(botHome));
+  for (const file of TURN_REFERENCES) {
+    assert.ok(skill.includes(`(references/${file})`), `SKILL.md links ${file}`);
+    assert.equal(readText(join(botHome, SKILL_DIR, 'references', file)), readText(join(kitRoot, SKILL_DIR, 'references', file)));
+  }
+  assert.match(readText(join(botHome, SKILL_DIR, 'references', 'scoped-command-execution.md')), /^# Scoped Command Execution$/mu);
+});
+
+test('the kit skill keeps its safety rules in SKILL.md and its links resolve', () => {
+  const root = join(kitRoot, SKILL_DIR);
+  const skill = readText(join(root, 'SKILL.md'));
+  assert.match(skill, /start no Orca workers and no subagents/u);
+  assert.match(skill, /^## 1\. Intake$/mu);
+  assert.match(skill, /^## Stop rules$/mu);
+  assert.match(skill, /Never `--no-verify`/u);
+  assert.match(skill, /Never push, merge, rebase or open a pull request/u);
+  assert.match(skill, /Never rewrite it: reply `blocked`/u);
+  assert.match(skill, /do not load the skill again/u);
+  assert.match(skill, /Load it again after a compaction or in a new chat/u);
+
+  const slug = (heading) => heading.toLowerCase().replace(/[^\w\- ]/gu, '').replace(/ /gu, '-');
+  const files = ['SKILL.md', ...readdirSync(join(root, 'references')).map((name) => join('references', name))];
+  for (const file of files) {
+    for (const [, target] of readText(join(root, file)).matchAll(/\]\(([^)\s]+)\)/gu)) {
+      const [path, anchor] = target.split('#');
+      const linked = path ? join(root, dirname(file), path) : join(root, file);
+      assert.ok(existsSync(linked), `${file} -> ${target}`);
+      if (!anchor) continue;
+      const anchors = [...readText(linked).matchAll(/^#+ (.+)$/gmu)].map(([, heading]) => slug(heading));
+      assert.ok(anchors.includes(anchor), `${file} -> ${target}`);
+    }
+  }
 });
 
 test('a bot installed from the frozen 1.0.0 kit updates to the real kit', async (t) => {
@@ -157,13 +190,14 @@ test('a bot installed from the frozen 1.0.0 kit updates to the real kit', async 
   assert.equal(ops[`${SKILL_DIR}/references/reply-and-handoff.md`], 'update');
   assert.equal(ops[`${SKILL_DIR}/references/memory-protocol.md`], 'unchanged');
   assert.equal(ops[`${SKILL_DIR}/references/verification-checklist.md`], 'unchanged');
+  for (const file of TURN_REFERENCES) assert.equal(ops[`${SKILL_DIR}/references/${file}`], 'create');
   assert.equal(ops['MEMORY.md'], 'append-seed');
 
   const applied = await run(env, ['bots', 'update', '--name', BOT, '--apply']);
   assert.equal(applied.exitCode, 0);
   assert.equal(applied.result.status, 'applied');
   assert.equal(manifestOf(botHome).templateVersion, kitVersion());
-  for (const file of ['SKILL.md', 'references/reply-and-handoff.md']) {
+  for (const file of ['SKILL.md', 'references/reply-and-handoff.md', ...TURN_REFERENCES.map((name) => `references/${name}`)]) {
     assert.equal(readText(join(botHome, SKILL_DIR, file)), readText(join(kitRoot, SKILL_DIR, file)));
   }
   const soul = readText(join(botHome, 'SOUL.md'));
