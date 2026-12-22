@@ -22,6 +22,8 @@ Follow pagination until exhausted before claiming a complete list; carry all pag
 
 `--format toon` is a human-inspection format, not converter input. For offline conversion, capture real JSON API responses through `sonar api get` as shown below; do not assume the installed CLI's `list issues --format json` has the API response shape without inspecting it.
 
+The installed CLI's issue-list formats are `json`, `toon`, `table`, and `csv`; it has no Markdown format. `sonar api get` returns the API response and has no output-format option. Issue changelog retrieval is not required for evidence capture; use the existing `sonar-report.md` for the maintained Markdown record.
+
 Discover the server status vocabulary and fetch all issues in the frozen target/scope, not just default active statuses (Standard defaults to `OPEN,CONFIRMED`; vocabulary varies). Preserve historical/server-resolved findings alongside local progress. Use severity filters only for an explicitly requested scope after checking server mode: Standard uses `BLOCKER,CRITICAL,MAJOR,MINOR,INFO`; MQR uses `BLOCKER,HIGH,MEDIUM,LOW,INFO`. Do not pass Standard values to MQR.
 
 ### Issue-fetch helper

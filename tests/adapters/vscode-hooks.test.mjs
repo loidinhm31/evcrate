@@ -408,6 +408,24 @@ test('vscode-hooks: subprocess execution of local-hook-bridge.cjs', () => {
     assert.equal(outHostUnqualified.continue, true);
     assert.equal(outHostUnqualified.hookSpecificOutput.permissionDecision, 'deny');
     assert.ok(outHostUnqualified.hookSpecificOutput.permissionDecisionReason.includes('unqualified tool'));
+
+    const hostControlTools = [
+      ['skill', { skill: 'debugging' }],
+      ['tool_search_tool', { query: 'available tools' }],
+      ['rename_chat', { title: 'EVCrate runtime fix' }],
+      ['read_powershell', { shellId: 'shell-1', delay: 0 }],
+      ['Agent', { agent_type: 'evc-scout', prompt: 'locate relevant files' }]
+    ];
+    for (const [toolName, toolInput] of hostControlTools) {
+      const result = spawnSync(process.execPath, [bridgeScript, 'PreToolUse'], {
+        input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: toolName, tool_input: toolInput }),
+        encoding: 'utf8'
+      });
+      assert.equal(result.status, 0, `Unexpected bridge failure for ${toolName}`);
+      const output = JSON.parse(result.stdout);
+      assert.equal(output.continue, true, `${toolName} should continue`);
+      assert.equal(output.hookSpecificOutput?.permissionDecision, undefined, `${toolName} should not be denied`);
+    }
   } finally {
     stage.cleanup();
   }

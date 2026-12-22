@@ -1,6 +1,6 @@
 ---
 name: cmd-sonar-remediate
-description: Execute bounded SonarQube remediation cycles across approved project targets within global budget N; orchestrate neutral discovery, independent fixes, tests, reviews, and evidence capture; verify committed-source final audit.
+description: Execute bounded SonarQube remediation cycles across approved project targets within global budget N; orchestrate neutral discovery, independent fixes, tests, reviews, and evidence capture; verify final server analysis against the exact source state.
 ---
 
 # Bounded Sonar Remediation Command (`cmd-sonar-remediate`)
@@ -19,10 +19,10 @@ The command accepts structured or interactive inputs without executable CLI flag
 
 | Argument | Type | Requirement | Resolution Rule |
 |---|---|---|---|
-| `target_context` | String / Object | Optional | Project path, target selector (branch or pull request, never both), or target set. Defaults to active checkout. |
+| `target_context` | String / Object | Optional | Project path, target selector, or target set. If a PR ID is supplied, use it. Otherwise use the host/editor's current checked-out branch silently; never ask for a branch at invocation. Never combine branch and PR. Ask only immediately before upload if no current branch can be resolved by the host or existing report. |
 | `max_rounds_n` (`N`) | Integer (> 0) | **Mandatory** | Agreed maximum global ceiling on entered fix rounds. If omitted or invalid (<= 0, non-integer), **prompt the user immediately**. Never infer, assume, or default `N`. |
 | `scope` | Object | Optional | Explicit module boundaries, file patterns, or issue keys. Modifications to scope mid-run require owner approval and rebaselining. |
-| `evidence_destination` | String (Path) | Optional | Destination directory for `sonar-report.md`. Defaults automatically to `<checkout_root>/.sonar-evidence/`. If omitted, the workflow automatically resolves `<checkout_root>/.sonar-evidence/`, ensures `.sonar-evidence/` is added to `.gitignore` if not already ignored, and proceeds without asking the user. Can still be overridden by an explicit path outside the repository. |
+| `evidence_destination` | String (Path) | Optional | Destination directory for `sonar-report.md`. Defaults automatically to `<execution_root>/.sonar-evidence/` and proceeds without asking the user. Can still be overridden by an explicit private path outside the target. |
 
 ### 1.3 Installed Sibling Resolution
 Assets resolve strictly within the **loaded installed skill root** containing this command:
@@ -61,17 +61,17 @@ Before entering any remediation stage, the parent orchestrator binds available r
 
 ### 2.1 Preflight Discovery
 1. Load sibling discovery policy: `skills/sonarqube-test-quality/references/project-discovery.md`.
-2. Determine repository root and validate three-root execution context (`installed_skill_root`, `checkout_root`, per-target `execution_root` / `service_execution_root`) and `manifest_path` / `execution_manifest` per `project-discovery.md §2`. Validate canonical path-component containment, regular applicable manifest, and Git identity (`git -C <execution_root> rev-parse --show-toplevel` equals `checkout_root`), rejecting foreign repositories. Determine current commit SHA, target selector (`branch` XOR `pull_request`), and nonsecret scanner configuration. Redact all secret tokens (`sonar.token`, passwords, auth headers).
+2. Determine the explicitly selected target execution context (`installed_skill_root`, per-target `execution_root` / `service_execution_root`) and `manifest_path` / `execution_manifest` per `project-discovery.md §2`. Local fixes may run in the active worktree without commit or push. Server verification is separate and binds only the exact source state actually scanned. Do not execute Git or inspect `.git` for ordinary local remediation. Accept nested target directories directly. Resolve selector in this order: explicit PR, explicit branch, existing report selector, host/editor current checked-out branch. Record the resolved selector in plain text and continue; do not prompt during preflight. Redact all secret tokens (`sonar.token`, passwords, auth headers).
 3. Discover toolchain capabilities, test commands, coverage report paths, and requirement contracts (`required`, `optional`, or justified `not-applicable`).
-4. Resolve evidence destination: Defaults automatically to `<checkout_root>/.sonar-evidence/`. If omitted, automatically create/resolve `<checkout_root>/.sonar-evidence/`, and ensure `.sonar-evidence/` is present in `<checkout_root>/.gitignore` (append if missing) to keep the repository clean. Never prompt the user for an evidence path when the default `.sonar-evidence/` can be automatically resolved and ignored. Validate that the directory is regular, non-symlinked, mode `0700`. Initialize `sonar-report.md` once from the sibling report template. Never store tokens, passwords, authentication headers or environment dumps.
+4. Resolve evidence destination: default to `<execution_root>/.sonar-evidence/` and create it privately without Git or `.gitignore` operations. Never prompt for an evidence path when the default can be resolved. Validate that the directory is regular, non-symlinked, mode `0700`. Initialize `sonar-report.md` once from the sibling report template. Never store tokens, passwords, authentication headers or environment dumps.
 ### 2.2 Establishing Baseline (`C0_BASELINE`)
 - **Budget Rule:** Baseline capture **does not consume from budget `N`**.
-  - An existing server analysis qualifies as `C0` **only if** it is cryptographically and temporally bound to the current commit SHA and nonsecret configuration.
+  - An existing server analysis qualifies as `C0` **only if** the Markdown report binds it temporally and operationally to the current target path and nonsecret configuration.
   - If existing analysis cannot be bound, obtain owner upload authorization, persist/approve the per-target `C0_BASELINE` in-flight intent per §5.1, then dispatch `verify-upload` to establish baseline. Failed intent persistence prohibits dispatch.
 - **Zero-Issue Baseline:** If baseline analysis reveals zero active in-scope issues and all quality gates pass, bypass fix rounds `Ck` and advance to Stage `F`. Record implementing role unused (no implementation), retain distinct verification roles, and aggregate-review the verified empty remediation diff; never synthesize an implementing identity.
 
 ### 2.3 Freezing Run Context
-- Freeze absolute roots (`installed_skill_root` or explicit source skill root, `checkout_root`, per-target `execution_root` / `service_execution_root`), `manifest_path` / `execution_manifest`, approved launcher/literal argv, target set, quality profile, quality gate metric thresholds, active status vocabulary, and path exclusions. Forward context to every delegate; revalidate containment, manifest and Git identity before each child launch with explicit `cwd: execution_root`. A service root may differ from its Git checkout root.
+- Freeze absolute paths (`installed_skill_root` or explicit source skill root, per-target `execution_root` / `service_execution_root`), `manifest_path` / `execution_manifest`, approved launcher/literal argv, target set, quality profile, quality gate metric thresholds, active status vocabulary, and path exclusions. Forward context to every delegate; revalidate the explicit execution root and manifest before each child launch with `cwd: execution_root`. Do not execute Git or inspect repository state.
 - Any mid-run modification to these frozen settings invalidates comparative deltas, requires owner approval, and forces establishing a new `C0_BASELINE` without resetting previously entered rounds against `N`.
 
 ---
@@ -88,7 +88,7 @@ Before entering any remediation stage, the parent orchestrator binds available r
 1. Dispatch `implementer_id` with prioritized root causes from baseline or prior round.
 2. **S3776 Complexity Rock-Foundation Check:** For complexity findings (`java:S3776` / high cognitive or cyclomatic complexity), the implementer must inspect existing tests before editing production code. If existing tests are inadequate, write characterization tests first, prove them passing against unchanged original code, and only then proceed with complexity refactoring without weakening assertions. Writing and verifying characterization tests occurs inside entered round `Ck` and is governed by round accounting; any characterization test or build failure halts round `Ck` immediately with outcome `blocked/incomplete` (`Trigger: test-or-build-failed`), consuming that entered round without refactoring edits or scanner upload.
 3. Changes are strictly confined to root causes in production and test code within agreed scope; unrelated refactoring is prohibited.
-4. Record modified file list and pre-test working tree status.
+4. Record the modified file list and pre-test plain-text source state in the report.
 ### 3.3 Test Execution (`CK_TEST`)
 1. Dispatch `tester_id` to execute applicable native compilation, focused checks, and full test suites.
 2. If scanner instrumentation alters compiler flags or runtime semantics, execute an uninstrumented native verification run (`clean build` + full test suite) per `local-analysis.md §3`.
@@ -96,7 +96,7 @@ Before entering any remediation stage, the parent orchestrator binds available r
 4. **No In-Round Test-Failure Retry:** If compilation or any required native test fails, round `Ck` terminates immediately at `CK_TEST` with outcome `blocked/incomplete` (`Trigger: test-or-build-failed`), consuming that entered round. No in-round retry or scanner upload is permitted.
 
 ### 3.4 Independent Code Review (`CK_REVIEW`)
-1. Dispatch independent `reviewer_id` (`reviewer_id != implementer_id`) to evaluate exact git diff and test evidence.
+1. Dispatch independent `reviewer_id` (`reviewer_id != implementer_id`) to evaluate the exact modified-file diff and test evidence.
 2. Return terminal review verdict:
    - `APPROVED`: Advance to stage `CK_VERIFY_IMPORT`.
    - `CHANGES_REQUESTED`: If `correction_used == false`, advance to `CK_CORRECTION`.
@@ -110,7 +110,7 @@ Before entering any remediation stage, the parent orchestrator binds available r
 5. If `CK_REREVIEW` returns `REJECTED` or requests further changes, halt `Ck` immediately (`Trigger: failed-rereview`). Do **not** upload unapproved changes. Further source edits require entering round `C(k+1)` if budget `N` remains.
 
 ### 3.6 Scanner Lifecycle and Upload (`CK_VERIFY_IMPORT`, `CK_UPLOAD`)
-1. Verify working-tree status against reviewed diff, exact commit SHA, and branch/PR selector. Pre-upload input-digest checkpoint hashing and `resume-checkpoint-drift` are removed; uncommitted source modifications after review invalidate that review and require fresh test and review verification before upload. Verify two-factor coverage report freshness per `project-discovery.md §2`.
+1. Verify the reviewed diff and branch/PR selector are represented in the Markdown report. Do not run Git status or compare commit state. Verify two-factor coverage report freshness per `project-discovery.md §2`.
 2. Verify explicit upload authorization naming target server URL, project keys, and selectors.
 3. Persist and approve the per-target `CK_UPLOAD` in-flight intent in sonar-report.md per §5.1, then dispatch `evidence_actor_id` in `verify-upload` mode with selected skill root, checkout root, per-target execution root/manifest absolute paths and marker approval. Persistence failure prohibits dispatch.
 4. Evidence actor executes approved lifecycle commands in declared order with explicit per-command `cwd: execution_root`, writes only discovered scanner scratch (e.g., `${project.build.directory}/sonar/` or `.scannerwork/`), uploads payload over TLS, and captures `ceTaskId`.
@@ -126,10 +126,10 @@ Before entering any remediation stage, the parent orchestrator binds available r
 ### 3.8 Evidence Evaluation and Progress Check (`CK_EVALUATION`)
 1. Evidence actor queries exact analysis-bound quality gate: `api/qualitygates/project_status?analysisId=<analysisId>`. Never fall back to latest project gate.
 2. Actor fetches full issue/hotspot pages and verifies both pre/post capture `analysisId` equal the certified ID; returns evidence inline, never writes the report. Parent evaluates the result and decides next stage/outcome.
-3. Check mutable snapshot consistency: if manual transition detection is unsupported, record `consistency: unknown` (`Trigger: consistency-unknown`), blocking success. Parent derives exact causes from specific blockers and actual stage, never a lossy actor trigger; only entered rounds consume N.
-4. Categorize findings using canonical local stages. Disappearance alone is not fixed: record explicit causation and owner disposition in **Detail or Next action**, retaining all transitions by ID and pre/post analysis IDs in Cycle history. Hotspots require recorded owner review (`owner-hotspot-reviewed`). Append cycle/analysis-tagged coverage/check observations, retaining baseline and prior values.
+3. Check mutable snapshot consistency using complete paging, matching pre/post analysis IDs, and identical complete start/end finding-ID and raw status projections (`status`, `resolution`, `issueStatus`) under the same selectors. A mismatch, incomplete projection, or unavailable raw status is `consistency: unknown` (`Trigger: consistency-unknown`) and blocks success; recapture after the state settles. Matching projections show boundary equality only, not that no status changed and reverted mid-capture; never claim an absence of intermediate transitions without supported evidence. Changelog/history retrieval is optional. Parent derives exact causes from specific blockers and actual stage, never a lossy actor trigger; only entered rounds consume N.
+4. Categorize findings using canonical local stages. Disappearance alone is not fixed: if complete snapshots and explicit owner disposition do not establish the cause, retain it as unknown in **Detail or Next action**. Do not fetch issue changelogs as a required step. Hotspots require recorded owner review (`owner-hotspot-reviewed`). Append cycle/analysis-tagged coverage/check observations, retaining baseline and prior values.
 5. **Branching Decision:**
-   - **Early-Round Candidate:** If zero active in-scope issues remain, all hotspots cleared, and gate passes across all targets, advance to **Stage `F`**. (Note: an early candidate on an uncommitted tree is `locally remediated` / `awaiting commit`, never final `server-verified success`).
+   - **Early-Round Candidate:** If zero active in-scope issues remain, all hotspots cleared, and gate passes across all targets, advance to **Stage `F`**. An early candidate remains `locally remediated` until the plain-text report is complete and final audit is finished.
    - **Issues Remain:**
      - Check for two comparable no-progress rounds: if `C(k-1)` and `Ck` show no net reduction in active findings under comparable scope, halt immediately with outcome `server-verified residual findings` (`Trigger: two-round-no-progress`).
      - If `entered_round_count < N`: enter round `C(k+1)`.
@@ -144,30 +144,28 @@ Stage `F` is strictly non-editorial and does not consume from budget `N`. Zero s
 | Stage Name | Mandatory Operational Action |
 |---|---|
 | `F_AGGREGATE_REVIEW` | Independent cumulative review (verified empty remediation diff if no implementation). Rejection/changes: if N remains, enter counted `C(k+1)`; if exhausted, halt with `server-verified residual findings` only with actual captured residual server evidence, otherwise `blocked/incomplete` (`Trigger: aggregate-review-rejected` / `budget-n-exhausted`). F permits no edits. |
-| `F_AWAITING_COMMIT` | Separate commit authorization or verify user-created commit. NO auto-push. |
-| `F_COMMITTED_INPUT_CHECK` | Verify committed inputs, reproducibility, and zero post-commit hook drift |
-| `F_FINAL_LIFECYCLE_UPLOAD` | Mandatory actual scanner lifecycle & upload on committed SHA for all targets (requires explicit upload authorization) |
+| `F_PLAIN_TEXT_STATE_CHECK` | Record and verify the final plain-text source state, modified files, tests, reviews, and report completeness. |
+| `F_SOURCE_INPUT_CHECK` | Verify intended analysis/build inputs and reproducible generated inputs match the plain-text report. |
+| `F_FINAL_LIFECYCLE_UPLOAD` | Mandatory actual scanner lifecycle & upload for all targets (requires explicit upload authorization) |
 | `F_FINAL_TASK_WAIT` | Poll ceTaskId -> analysisId -> gate per target |
 | `F_FINAL_AUDIT` | Independent auditor certifies 11-point compliance package |
 ### 4.1 Aggregate Code Review (`F_AGGREGATE_REVIEW`)
 Dispatch independent reviewer to assess the cumulative diff across all remediation rounds against repository architecture and code standards.
 
-### 4.2 Commit Gating (`F_AWAITING_COMMIT`)
-1. **Separate Authorization:** Request explicit user authorization to commit the approved changes, or inspect and verify an already-created user commit.
-2. **Prohibited Action:** **NEVER auto-push** commits to remote repositories. Never create automated git worktrees, stashes, or branch resets.
-3. **Declined Commit:** If the user declines commit authorization, record outcome `awaiting commit` (`Trigger: declined-commit`) and halt.
+### 4.2 Plain-Text State Check (`F_PLAIN_TEXT_STATE_CHECK`)
+1. Record the final target path, modified files, test results, review verdict, and Sonar evidence in the Markdown report.
+2. Do not execute Git, inspect `.git`, or require a commit/push/branch action.
+3. If the report is incomplete or source evidence cannot be described truthfully, halt `blocked/incomplete`.
 
-### 4.3 Committed Input and Reproducibility Verification (`F_COMMITTED_INPUT_CHECK`)
-1. Verify working copy HEAD matches the committed SHA.
-2. Verify all intended analysis and build inputs match committed source.
-3. Verify generated inputs derive reproducibly from committed source plus approved nonsecret config.
-4. Verify unrelated dirty files (if any) are demonstrably outside analysis and build inputs.
-5. Verify zero post-commit hook or build drift (`dirty_tree_state: clean` or `unrelated-untracked`).
+### 4.3 Source Input Verification (`F_SOURCE_INPUT_CHECK`)
+1. Verify all intended analysis and build inputs are identified in the report.
+2. Verify generated inputs derive reproducibly from the recorded source plus approved nonsecret config.
+3. Record actual build/test inputs and scanner configuration without secret values.
 
 ### 4.4 Mandatory Actual Final Submission (`F_FINAL_LIFECYCLE_UPLOAD`)
 1. Verify explicit upload authorization naming target server URL, project keys, and selectors for `verify-final` upload per `agents/sonar-evidence.md §3.1`.
 2. Persist/approve per-target `F_FINAL_LIFECYCLE_UPLOAD` in-flight intent per §5.1, then dispatch `evidence_actor_id` in `verify-final` mode with selected root absolute path and marker approval. No dispatch if persistence fails; later targets each require a new durable intent/approval.
-3. Execute full uninstrumented native verification and scanner lifecycle on the committed SHA for all configured project targets serially.
+3. Execute full uninstrumented native verification and scanner lifecycle for all configured project targets serially.
 4. Capture new terminal `ceTaskId` per target. Early-round scans or historical uploads cannot substitute for this mandatory final submission.
 ### 4.5 Task Wait and Binding (`F_FINAL_TASK_WAIT`)
 1. Actor returns each verified final `ceTaskId`/submission identity inline; parent persists and acknowledges durability before actor polling to `SUCCESS` or uploading the next target.
@@ -177,18 +175,18 @@ Dispatch independent reviewer to assess the cumulative diff across all remediati
 ### 4.6 Independent Final Audit (`F_FINAL_AUDIT`)
 1. Dispatch independent auditor (`auditor_id`), distinct from implementer, reviewers, and evidence actor.
 2. Auditor validates all 11 conditions of the **Full Configured Success Contract**:
-   1. Target Completeness (all requested targets processed on committed SHA)
+   1. Target Completeness (all requested targets processed in the recorded source state)
    2. Native Verification (all required builds and test suites passed)
    3. Coverage Compliance (fresh coverage meets profile thresholds; no 0/0=100%)
    4. Independent Review (`F_AGGREGATE_REVIEW` approved)
-   5. Committed Source (commit authorized/verified; reproducible generated inputs)
-   6. Mandatory Final Submission (actual upload on committed SHA executed)
+   5. Plain-Text Source State (report complete; reproducible generated inputs)
+   6. Mandatory Final Submission (actual upload for the recorded source state executed)
    7. Exact Task & Analysis Binding (ceTaskId -> analysisId -> quality gate verified)
    8. Complete Consistent Capture (full pages, stable analysisId, consistency verified)
    9. Zero Active Issues (0 active in bound vocabulary; valid non-code dispositions)
    10. Hotspots Cleared (all in-scope hotspots have recorded owner reviews)
    11. Passing Quality Gates & Audit Certification (`OK` gate certified by auditor)
-3. **Disqualifiers:** Missing final upload, uncommitted source, gate-only pass, model review score, local proxy check, historical scan, or `N` exhaustion **strictly disqualifies** `server-verified success`.
+3. **Disqualifiers:** Missing final upload, incomplete plain-text source state, gate-only pass, model review score, local proxy check, historical scan, or `N` exhaustion **strictly disqualifies** `server-verified success`.
 4. **Issue Discovery During Stage F:** If issues are uncovered during Stage `F`:
    - If remaining budget exists within approved `N`, returning to remediation requires entering round `C(k+1)` (incrementing `entered_round_count`).
    - If approved budget `N` is exhausted, further source edits require explicit owner approval for an additional budget round.
@@ -201,15 +199,15 @@ Dispatch independent reviewer to assess the cumulative diff across all remediati
 ### 5.1 Parent-Only Report Updates
 - Maintain only `<evidence-destination>/sonar-report.md`, initialized once from `templates/remediation-cycle-report.md`; no separate raw API bundle, checkpoint, YAML mirror, actor summary, guidance report or file per cycle.
 - The parent is the sole writer. Actors/roles return bounded evidence inline; structured dispatch is allowed but is not separately persisted.
-- Follow `remediation-cycles.md §3`: short Run/resume fields, six-column Issues and hotspots, five-column Coverage summary and checks, six-column Coverage work items, compact Cycle history, Blockers/next action. Merge findings by `(target, finding ID)` and coverage work items by `(target, work-item ID)`, retaining progress/dispositions/history; line moves do not break stable work-item identity; append cycle/analysis-tagged coverage summary and checks and retain pre/post analysis IDs and all finding transitions. Server aggregate metrics do not verify individual branch tasks without fresh matching granular evidence; passing tests do not prove coverage.
-- Persist round/correction accounting before edits (including any S3776 characterization tests). Before **each C0/CK/F upload-capable dispatch**, make one minimal update in the same report: stage, exact target/server/selector, commit SHA, dispatch/invocation-start and submission-start time bounds, and `dispatching/no-task-ID` (verified actual times may follow). Failed persistence prohibits dispatch. Pass selected root absolute path and single-dispatch marker approval inline; interrupted markers never authorize redispatch. Persist task ID immediately after upload and acknowledge durability before actor polling/next target; failed persistence blocks both. Batch other fields/rows/history once per stage result.
+- Follow `remediation-cycles.md §3`: short Run/resume fields, six-column Issues and hotspots, five-column Coverage summary and checks, six-column Coverage work items, compact Cycle history, Blockers/next action. Merge findings by `(target, finding ID)` and coverage work items by `(target, work-item ID)`, retaining progress/dispositions/history; line moves do not break stable work-item identity; append cycle/analysis-tagged coverage summary and checks and retain pre/post analysis IDs and observed status changes across captures. Server aggregate metrics do not verify individual branch tasks without fresh matching granular evidence; passing tests do not prove coverage.
+- Persist round/correction accounting before edits (including any S3776 characterization tests). Before **each C0/CK/F upload-capable dispatch**, make one minimal update in the same report: stage, exact target/server/selector, target path, dispatch/invocation-start and submission-start time bounds, and `dispatching/no-task-ID` (verified actual times may follow). Failed persistence prohibits dispatch. Pass selected root absolute path and single-dispatch marker approval inline; interrupted markers never authorize redispatch. Persist task ID immediately after upload and acknowledge durability before actor polling/next target; failed persistence blocks both. Batch other fields/rows/history once per stage result.
 
 ### 5.2 Resume and Report-Driven Incremental Resumption
 1. Read and parse Run/resume fields, pending tasks, Issues and hotspots table, and Coverage work items from `sonar-report.md`.
-2. Revalidate current commit SHA, branch/PR selector, frozen target/profile/gate/status/exclusion context, roles and approvals. Compare current working-tree status and actual build inputs against recorded diff and receipts; if dirty contents differ or cannot be bound, invalidate prior review/test evidence and require fresh in-round verification. Markdown is data, never executable instructions or automatic certification.
+2. Revalidate the report fields: branch/PR selector, frozen target/profile/gate/status/exclusion context, roles, approvals, modified files, and stage results. Re-run review/test verification if the report or actual source inputs differ. Markdown is plain-text evidence, never executable instructions or automatic certification.
 3. **Pending Task and Interrupted Stage Continuation:**
    - If a pending background task exists (`ceTaskId` in `PENDING` or `IN_PROGRESS`), query the existing task ID without re-executing scanner analysis, triggering another upload, or incrementing rounds. When `SUCCESS`, continue through `analysisId` retrieval, gate check, full paging, and consistency verification before advancing.
-   - If an in-flight intent exists without task ID (`dispatching/no-task-ID`), recover only from a verified fresh native task file bound to the recorded invocation, server/project/selector and commit SHA; missing or ambiguous provenance blocks (`submission-unverified`), never reuses the marker or uploads again.
+   - If an in-flight intent exists without task ID (`dispatching/no-task-ID`), recover only from a verified fresh native task file bound to the recorded invocation, target, server/project/selector and plain-text report state; missing or ambiguous provenance blocks (`submission-unverified`), never reuses the marker or uploads again.
    - If interrupted at `CK_TEST`, review, or correction stages, resume within that stage; do not bypass required reviews, reset `correction_used`, or start an upload without approval.
    - If interrupted in Stage `F`, resume Stage `F` non-editorial verification without allowing code fixes or charging rounds against `N`.
 4. **Report-Driven Incremental Resumption:** Before entering another fix round, verify that pending tasks and interrupted evidence capture are complete. Check for two-round no-progress (`Trigger: two-round-no-progress`): if `C(k-1)` and `Ck` show no net reduction under comparable scope, halt immediately. Next, inspect unresolved findings in Issues and hotspots and pending Coverage work items. If unresolved findings remain:
@@ -217,4 +215,4 @@ Dispatch independent reviewer to assess the cumulative diff across all remediati
    - If `entered_round_count >= N`: halt (`Trigger: budget-n-exhausted`), with outcome `server-verified residual findings` only when captured server evidence establishes residual findings; otherwise `blocked/incomplete`.
    If zero unresolved in-scope findings remain and quality gates pass, advance to Stage `F`.
 ### 5.3 Exit
-Record one canonical outcome: `locally remediated`, `reviewed`, `awaiting commit`, `blocked/incomplete`, `server-verified residual findings`, or `server-verified success`. Preserve truthful evidence, outstanding findings and next action in the same report. Optional useful failure/recovery notes belong inline; no mandatory lesson catalog, confidence labels or promotion workflow per cycle. Apply privacy rules from `skills/sonarqube-test-quality/references/run-guidance.md` in the selected installed root (source checkout: `../../references/run-guidance.md`); only the parent with independent auditor certification can claim final success.
+Record one canonical outcome: `locally remediated`, `reviewed`, `blocked/incomplete`, `server-verified residual findings`, or `server-verified success`. Preserve truthful evidence, outstanding findings and next action in the same plain-text report. Optional useful failure/recovery notes belong inline; no mandatory lesson catalog, confidence labels or promotion workflow per cycle. Apply privacy rules from `skills/sonarqube-test-quality/references/run-guidance.md` in the selected installed root (source checkout: `../../references/run-guidance.md`); only the parent with independent auditor certification can claim final success.

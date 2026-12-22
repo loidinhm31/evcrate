@@ -26,7 +26,7 @@ Coverage verification requires strict mathematical, temporal, and contractual in
    - Explicitly bind the quality gate's metric (line, instruction, or branch/condition coverage), operator (`>=`, `>`), threshold value, target modules, exclusions, and overall vs new-code scope.
    - Never conflate overall coverage with new-code period coverage, nor local proxy counters with SonarQube remote metrics.
 2. **Two-factor freshness and report validity:**
-   - Verify coverage report freshness via the canonical two-factor validation defined in [Project discovery](project-discovery.md): (a) temporal ordering (artifact timestamp strictly newer than commit time and newest mtime of source, test, and config files) AND (b) source binding (provenance record matching the tested commit SHA, active input content digest, and producing command). Never reuse stale, unverified, or pre-existing reports.
+   - Verify coverage report freshness via the canonical two-factor validation defined in [Project discovery](project-discovery.md): (a) temporal ordering (artifact timestamp strictly newer than the newest mtime of source, test, and config files) AND (b) plain-text source binding (target path and provenance record for tested files and the producing command). Never reuse stale, unverified, or pre-existing reports.
    - Coverage reports must be fully parseable and uncorrupted. Stale, malformed, or unbound reports must be rejected as invalid evidence.
 3. **Counter and denominator rules:**
    - **Zero denominator:** If total executable lines or branches are zero (`0/0`), the result is undefined/empty; never treat a zero denominator as 100%.

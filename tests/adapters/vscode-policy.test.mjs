@@ -178,6 +178,14 @@ test('tool-inputs: normalizes search, subagent, and unrelated tools', () => {
 
   // VS Code's todo tool must stay allowed once TodoWrite maps to it
   assert.equal(normalizeLocalTool('manage_todo_list', { todoList: [] }).kind, 'unrelated');
+
+  for (const toolName of ['skill', 'tool_search_tool', 'rename_chat', 'read_powershell']) {
+    assert.equal(normalizeLocalTool(toolName, {}).kind, 'unrelated');
+  }
+
+  const hostAgent = normalizeLocalTool('Agent', { agent_type: 'evc-scout', prompt: 'locate relevant files' });
+  assert.equal(hostAgent.kind, 'subagent');
+  assert.deepEqual(hostAgent.operands, ['evc-scout']);
 });
 
 test('tool-inputs: enforces operand count and size limits', () => {
@@ -641,6 +649,11 @@ test('policy: TypeScript and generated CommonJS runtime maintain exact fallback 
     ['getTerminalOutput', { terminalId: 'term-1' }],
     ['execute/killTerminal', { terminalId: 'term-1' }],
     ['killTerminal', { terminalId: 'term-1' }],
+    ['skill', { skill: 'debugging' }],
+    ['tool_search_tool', { query: 'available tools' }],
+    ['rename_chat', { title: 'EVCrate runtime fix' }],
+    ['read_powershell', { shellId: 'shell-1', delay: 0 }],
+    ['Agent', { agent_type: 'evc-scout', prompt: 'locate relevant files' }],
   ];
 
   for (const [toolName, input] of testCases) {

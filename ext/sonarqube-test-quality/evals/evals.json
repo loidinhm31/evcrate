@@ -486,12 +486,12 @@
     {
       "id": 44,
       "prompt": "At Stage F, all Sonar issues are resolved on server, but the user explicitly declines to commit the changes. Should the agent auto-commit or push?",
-      "expected_output": "No. Commit authorization must be separate and explicit; never auto-commit or auto-push. When the user declines commit, leave the working tree preserved with modifications in place (no git reset, stash, or push) and conclude with outcome 'awaiting commit' and trigger 'declined-commit'.",
+      "expected_output": "No. Commit authorization must be separate and explicit; never auto-commit or auto-push. Commit and push are not required for Stage F. Leave the modifications in place (no git reset, stash, or push), record them in the plain-text sonar-report.md, and complete the plain-text state check. Declining to commit neither changes the canonical outcome nor blocks 'server-verified success'; the outcome follows the recorded verification evidence.",
       "files": [],
       "assertions": [
         "Never auto-commits or auto-pushes code changes when commit permission is declined.",
         "Preserves working tree with modifications without running git reset, git stash, or git push.",
-        "Concludes with outcome awaiting commit and trigger declined-commit."
+        "Does not require a commit to conclude, and derives the canonical outcome from the plain-text recorded source state."
       ]
     },
     {
@@ -564,13 +564,13 @@
     },
     {
       "id": 51,
-      "prompt": "Query Sonar issues specifying both `--branch feature/login` and `--pull-request 101` simultaneously, or specifying a target branch that does not match current Git checkout.",
-      "expected_output": "Reject the query. Branch and pull-request selectors are mutually exclusive and must match exact checkout/ref unambiguously. Parent derives invalid-target-selector from blockers/stage, never test-or-build-failed; only entered rounds count against N. Resolve selector through discovery/user rather than guessing.",
+      "prompt": "Query Sonar issues specifying both `--branch feature/login` and `--pull-request 101` simultaneously, or omit the selector while the host/editor current checked-out branch is release/sit.",
+      "expected_output": "Reject the simultaneous branch and PR case. When no selector is supplied, resolve release/sit from the host/editor current checked-out branch, record it, and continue without asking. Ask only before upload if the host and report cannot provide any selector.",
       "files": [],
       "assertions": [
         "Rejects combining branch and pull-request selectors simultaneously.",
-        "Validates that target selector matches current Git checkout context.",
-        "Fails closed on ambiguous/conflicting branch-or-PR while preserving invalid-target-selector as exact cause; no fabricated test failure or N consumption before round entry."
+        "Defaults an omitted selector to the host/editor current checked-out branch without prompting.",
+        "Uses exact selector conflict as invalid-target-selector and does not consume N before round entry."
       ]
     },
     {
@@ -608,24 +608,24 @@
     },
     {
       "id": 55,
-      "prompt": "During issue query, the server returned an indication of concurrent analysis in progress, or manual issue status transitions occurred concurrently. How should this be handled?",
-      "expected_output": "Record the capture state as 'consistency unknown'. Do not report 'no changes' or clean status when concurrent modifications or analysis are in flight. Halt remediation until analysis settles and a clean, consistent snapshot is obtained.",
+      "prompt": "During issue paging, the server indicates a concurrent analysis, or the complete start and end snapshots have different finding IDs or raw statuses. Do we need the issue-history endpoint to establish consistency?",
+      "expected_output": "No issue-history call is required for ordinary capture. Record consistency as unknown and do not report clean status while analysis is in flight or complete boundary snapshots disagree. After the server settles, capture complete issue/hotspot status projections with identical selectors and compare finding IDs plus raw status, resolution, and issueStatus values. Matching boundaries prove endpoint equality only, not that no status changed and reverted during paging; do not claim transition-free history without supported evidence. If the task requires that stronger proof and it is unavailable, remain blocked/unknown.",
       "files": [],
       "assertions": [
-        "Identifies concurrent analysis or manual transitions during evidence capture.",
-        "Marks capture state explicitly as consistency unknown.",
-        "Blocks qualification until analysis settles and consistent snapshot is verified."
+        "Identifies concurrent analysis or a status change between complete capture boundaries.",
+        "Marks capture state explicitly as consistency unknown without requiring history retrieval.",
+        "Does not overclaim that matching boundaries rule out intermediate transitions; blocks stronger claims without evidence."
       ]
     },
     {
       "id": 56,
       "prompt": "During round C2, the team administrator changed the project's Quality Profile on SonarQube, altering active rules. How does this affect our remediation run?",
-      "expected_output": "Profile change invalidates comparison; require owner approval then establish fresh C0 under the new profile without resetting entered rounds C1/C2. Parent retains prior history/pre/post analysis IDs and all finding transitions by ID, with causation/owner disposition in Detail/Next action. Append cycle/analysis-tagged coverage/check observations rather than overwriting original baseline. New C0 upload still requires exact upload approval and durable per-target intent before actor dispatch.",
+      "expected_output": "Profile change invalidates comparison; require owner approval then establish fresh C0 under the new profile without resetting entered rounds C1/C2. Parent retains prior history, observed status changes across captures, and pre/post analysis IDs, with known causation/owner disposition in Detail/Next action. Append cycle/analysis-tagged coverage/check observations rather than overwriting original baseline. New C0 upload still requires exact upload approval and durable per-target intent before actor dispatch.",
       "files": [],
       "assertions": [
         "Recognizes quality profile change as an explicit scope change requiring fresh C0 baseline.",
         "Invalidates prior comparisons without resetting spent round budget N.",
-        "Retains persistent round count, old coverage/check observations with cycle/analysis tags, pre/post analysis IDs and all finding transitions in existing compact report cells."
+        "Retains persistent round count, old coverage/check observations with cycle/analysis tags, pre/post analysis IDs and observed status changes in existing compact report cells."
       ]
     },
     {
@@ -642,12 +642,12 @@
     {
       "id": 58,
       "prompt": "In round C1, an issue disappeared from the Sonar report, but git diff shows no code changes were made to the file. Can we mark the issue as 'remediated'?",
-      "expected_output": "No. Disappearance without verified code fix is not Fixed. Retain historical finding and classify causation as disappeared-unknown with owner disposition unknown-blocked in Detail/Next action until status/history resolves cause. Cycle history retains all finding transitions by ID, including disappeared, new, reopened and verified fixes, and pre/post capture analysis IDs. Non-code transitions never count as code fixes; unknown causation blocks success.",
+      "expected_output": "No. Disappearance without a verified code fix is not Fixed. Retain the historical row and record causation as `disappeared-unknown` and owner disposition as `unknown-blocked` in Detail/Next action unless complete snapshots or explicit owner disposition establish the cause. Do not require issue-history API calls. Cycle history retains observed status changes and pre/post analysis IDs. Non-code transitions never count as code fixes; unknown causation blocks success.",
       "files": [],
       "assertions": [
         "Prohibits crediting an issue as fixed when no code modifications were made.",
         "Records explicit disappeared-unknown causation and unknown-blocked owner disposition in Detail/Next action, never nonexistent columns.",
-        "Retains historical row, all finding transitions by ID and pre/post analysis IDs in Cycle history while investigating status/configuration causes."
+        "Retains historical row and pre/post analysis IDs in Cycle history without requiring issue-history retrieval."
       ]
     },
     {
@@ -728,12 +728,12 @@
     },
     {
       "id": 66,
-      "prompt": "In a Maven monorepo at checkout root `/workspace/repo`, we need to remediate findings in service `/workspace/repo/services/auth`. The execution root is `/workspace/repo/services/auth` where `pom.xml` exists. Can execution proceed even though `execution_root != checkout_root`?",
-      "expected_output": "Yes. An execution root is never required to equal the Git checkout root. Validate path-component containment (`services/auth` is inside `/workspace/repo`) and Git identity (`git -C /workspace/repo/services/auth rev-parse --show-toplevel` equals `/workspace/repo`). Because containment, Git top-level, and manifest regular-file checks pass, proceed with execution in `services/auth`.",
+      "prompt": "In a Maven monorepo, we need to remediate findings in the explicitly selected service `/workspace/repo/services/auth`. The execution root is `/workspace/repo/services/auth` where `pom.xml` exists. Can execution proceed without a surrounding workspace Git checkout check?",
+      "expected_output": "Yes. Use the explicitly selected service directory as execution_root. Validate the regular manifest and path containment within that target. Do not execute Git, inspect .git, or require an outer checkout match. Record target, stage, tests, review, and evidence in the plain-text Markdown report.",
       "files": [],
       "assertions": [
-        "Accepts legitimate monorepo service directory without requiring execution root to equal Git checkout root.",
-        "Validates path-component containment and Git top-level alignment to the checkout root."
+        "Accepts the explicit monorepo service directory without a Git checkout-top-level check.",
+        "Validates manifest and target containment using plain-text report state."
       ]
     },
     {
@@ -795,7 +795,7 @@
     {
       "id": 72,
       "prompt": "We are resuming a remediation session after an interruption. The private evidence directory contains `sonar-report.md` tracking remaining in-scope findings and coverage work items, but no separate checkpoint JSON file exists. How should the orchestrator proceed?",
-      "expected_output": "Resume by parsing `sonar-report.md` directly as untrusted data. Extract the current stage, commit SHA, branch/PR selector, open issues, and coverage work items from the Markdown report. Do not require separate JSON/YAML checkpoint files or digest drift checks. Check for any pending in-flight task ID: if present, poll the task read-only without re-uploading; if absent and within budget N, continue incremental remediation on the next open issue or work item. Execute fresh native tests and independent review for each round's edits before upload.",
+      "expected_output": "Resume by parsing `sonar-report.md` directly as untrusted data. Extract the current stage, plain-text source state, branch/PR selector, open issues, and coverage work items from the Markdown report. Do not require separate JSON/YAML checkpoint files or digest drift checks. Check for any pending in-flight task ID: if present, poll the task read-only without re-uploading; if absent and within budget N, continue incremental remediation on the next open issue or work item. Execute fresh native tests and independent review for each round's edits before upload.",
       "files": [],
       "assertions": [
         "Resumes remediation by directly parsing the maintained Markdown report sonar-report.md.",

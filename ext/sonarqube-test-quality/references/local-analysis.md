@@ -6,7 +6,7 @@ This reference defines execution rules for local Sonar scanner lifecycles, authe
 
 Local analysis and scanning must follow strict, verifiable stage ordering. Coverage report freshness must be verified before the report importer or submission stage, not necessarily before scanner preparation:
 
-Every lifecycle child uses the frozen per-target `execution_root` (`service_execution_root`) as explicit `cwd`, with approved `manifest_path` (`execution_manifest`) and launcher/literal argv. Re-check canonical containment, regular applicable manifest and Git top-level against `checkout_root` on every launch; service roots need not equal the checkout root. Resolve policy/helper paths from `installed_skill_root` or explicitly selected source skill root, never the child's cwd. See [project discovery §2](project-discovery.md#2-safe-actual-input-identity).
+Every lifecycle child uses the frozen per-target `execution_root` (`service_execution_root`) as explicit `cwd`, with approved `manifest_path` (`execution_manifest`) and launcher/literal argv. Re-check canonical containment and the regular applicable manifest on every launch. A nested target directory may be selected directly. Do not execute Git or inspect `.git`; resolve policy/helper paths from `installed_skill_root` or explicitly selected source skill root, never the child's cwd. See [project discovery §2](project-discovery.md#2-safe-actual-input-identity).
 
 ```text
 1. Preparation
@@ -208,7 +208,7 @@ Never execute generic cleanup scripts that could submit partial or invalid analy
 ## 6. Labeled Offline Scenario Traces
 ### Scenario L-TR-01: Standalone scanner with fresh coverage verification
 - **Trace:**
-  1. `npm test -- --coverage` outputs `coverage/lcov.info` from the tested commit SHA S1 at timestamp T1.
+  1. `npm test -- --coverage` outputs `coverage/lcov.info` from the recorded target/source state S1 at timestamp T1.
   2. Importer validates report freshness per the canonical two-factor rules in [Project discovery](project-discovery.md).
   3. For bounded cycles, parent durably records per-target upload intent and approves dispatch; scanner runs with authorized project-discovered coverage properties (e.g., `-Dsonar.javascript.lcov.reportPaths=coverage/lcov.info`).
   4. Scanner receives `ceTaskId: AX123456789` in native `report-task.txt`. Actor returns verified metadata inline; parent persists/acknowledges before exact-task polling.

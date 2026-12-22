@@ -2,11 +2,10 @@
 
 ## Workspace and state preservation
 
-- Default remediation operates in the requested existing checkout. Verify CWD and branch match the target before editing.
-- Worktree execution is optional and opt-in only ([Worktree remediation](worktree-remediation.md)); require explicit user-supplied branch name and destination path before creation.
-- Preserve dirty working tasks: never run `git stash`, `git reset`, `git checkout`, or copy dirty changes wholesale.
-- If uncommitted changes in the active checkout touch target files requiring remediation, pause immediately and request user direction before proceeding.
-- Confine all code edits, Maven builds, test runs, and coverage outputs (`target/`, `jacoco.exec`) to the selected execution checkout (active checkout by default, or isolated worktree if opted in).
+- Default remediation operates in the explicitly selected target directory. No Git branch or repository-top-level check is required.
+- Do not create worktrees, run Git commands, or copy repository state wholesale.
+- If source changes conflict with target files, record the conflict in the Markdown report and pause for user direction before proceeding.
+- Confine all code edits, Maven builds, test runs, and coverage outputs (`target/`, `jacoco.exec`) to the selected execution root.
 ## Triage and edits
 
 - Prioritize blocker/critical findings (blocker/high in MQR), then major reliability or maintainability issues (medium in MQR), then remaining in-scope findings. Assess actual impact, not severity alone.
@@ -16,12 +15,13 @@
 - For security hotspots, explain the relevant data flow, operational context, and threat assumptions for human owner review. Subagents must never mark hotspots resolved or accepted on the server; server resolution is performed exclusively by the human project owner.
 - Use small, valid synthetic fixtures. Do not use customer or production data.
 - Keep test assertions meaningful. Prefer AssertJ extraction/chaining or JUnit `assertAll` for related assertions rather than brittle assertion noise.
+- Do not create worktrees or run commit, push, branch, reset, stash, checkout, or merge operations. Record all source-state information in the plain-text Markdown report.
 
 ## Result record
 
-Use the same private approved `<evidence-destination>/sonar-report.md` for each coherent batch (defaults automatically to `<checkout_root>/.sonar-evidence/`, ensuring it is added to `.gitignore` without asking the user); initialize once from [the report template](../templates/remediation-cycle-report.md). Parent alone writes; other roles return evidence inline.
+Use the same private approved `<evidence-destination>/sonar-report.md` for each coherent batch (defaults automatically to `<execution_root>/.sonar-evidence/`); initialize once from [the report template](../templates/remediation-cycle-report.md). Parent alone writes; other roles return evidence inline. Do not inspect or modify `.gitignore`.
 
-- Run/resume: source/execution checkout, branch/PR and SHA, digests, scope and approvals. For ordinary local fixes, N and cycle-role fields are `not-applicable`; do not acquire Sonar credentials merely to edit from a saved report.
+- Run/resume: target execution root, supplied branch/PR if any, modified files, scope and approvals. For ordinary local fixes, N and cycle-role fields are `not-applicable`; do not acquire Sonar credentials merely to edit from a saved report.
 - Issues and hotspots: merge by `(target, finding ID)` into `Issue | File | Detail | Local status | Server status | Next action`. Preserve root causes, local changes, tests/review receipts and historical rows; retain explicit causation/owner disposition in Detail/Next action and all transitions by ID in Cycle history. Hotspot next action includes human owner review.
 - Coverage summary and checks: `Target / file | Metric / check | Value | Requirement | Status / next action`; append cycle/analysis-tagged observations, retaining baseline/prior values, focused/clean-suite commands, actual test counts/results, fresh coverage/scope and gate/query results. Missing/failed remote evidence never implies zero issues.
 - Coverage work items: `Target / file | Uncovered lines / branches | Detail | Test to add | Local status | Server verification`; parent merges rows by `(target, work-item ID)` from fresh native coverage reports and source inspection. Stable ID, behavior gap, and provenance remain in Detail (no seventh column). Retain test additions and verification history; line moves do not break identity. Passing tests do not prove coverage, and server aggregate metrics do not certify individual branch tasks without fresh matching granular evidence. Missing work items indicate unavailable data, not absence of gaps.
@@ -40,7 +40,5 @@ For multi-round, budget-governed remediation across local scanner lifecycles or 
 
 ## Handoff and cleanup boundaries
 
-- Do not implicitly commit, merge into the source branch, or assign upstream tracking (`git push -u`).
-- Source branch push-to-scan authorizations never transfer to a separate fix branch or worktree; pushing requires explicit user authorization naming the target remote and branch.
-- When an optional worktree is used, retain it for user review. Safe cleanup requires explicit user authorization after delivery; never use `git worktree remove --force`.
+- Do not run Git operations, merge branches, or push changes.
 - Do not include secrets, tokens, customer data or raw credential-bearing output. A failed or unavailable remote check is not evidence that no issues remain. Keep durable evidence in the one private sonar-report.md; do not create an extra handoff file. Public response contains only the needed sanitized summary; sharing any excerpt requires owner permission.

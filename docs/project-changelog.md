@@ -87,6 +87,12 @@
 - **Single native tool capability mapping & least-privilege role defaults (`src/adapters/antigravity.ts`):** Removed mixed IDE aliases (`view_file`, `grep_search`, `find_by_name`, `list_dir`, `replace_file_content`, `multi_replace_file_content`, `write_to_file`) from `AGENT_TOOL_MAP`, projecting single documented native CLI capabilities (`read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, `invoke_subagent`, `ask_question`) for all explicit-tool agents (`evc-git-manager`, `evc-project-manager`, `evc-scout`, `evc-scout-external`). Added audited `DEFAULT_ROLE_TOOLS` for the 13 omitted-tool roles (granting `evc-tester` `read_file`/`run_command`/`manage_task` without file mutation, `evc-docs-manager` edit/write/validation, and bounded least-privilege grants across the remaining roles; tool allowlists remain capability filters, not filesystem path fences).
 - **Native `PreToolUse` hook compatibility (`src/adapters/antigravity.ts`):** Added `read_file`, `edit_file`, `write_file` and `Path` → `file_path` normalization to `PRETOOL_MATCHER` and the hook bridge wrapper alongside existing legacy IDE tool names and `run_command`, preserving `scout-block.cjs` and `privacy-block.cjs` routing.
 - **Tests, projections, and remaining qualification gaps:** Updated `tests/adapters/antigravity-agents.test.mjs`, `tests/adapters/contracts.test.mjs`, and `tests/adapters/antigravity-context.test.mjs`; regenerated `.evcrate/source/.antigravity/` and manifests. Live AGY 1.5.14 delegation in disposable HOME remains blocked on interactive OAuth, and project-local `.agents/agents/` discovery is unsupported in AGY 1.5.14 (`~/.gemini/config/agents/` discovers published HOME agents).
+
+### 2026-11-16 — fix(vscode): recognize host control-plane tools
+
+- Added exact aliases for `skill`, `tool_search_tool`, `rename_chat`, `read_powershell`, and `Agent` in both the TypeScript normalizer and generated CommonJS runtime source. Unknown tool names still fail closed.
+- Added normalizer parity and hook subprocess regressions for the five host tools.
+
 ### 2026-10-23 — fix(copilot): rebase test orchestrator onto develop and resolve canonical references
 
 - **Develop rebase & canonical conflict reconciliation:** Rebased `feat/test-orchestrator-skill` with conflicts resolved onto `develop` (`56af4917`), resolving 32 conflicting files (1 canonical, 28 generated, 3 docs) while preserving develop's authoritative planning lifecycle and PR #43 test orchestration policy.

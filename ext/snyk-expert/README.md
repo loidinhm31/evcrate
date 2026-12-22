@@ -6,10 +6,10 @@ Portable `.agents/` Snyk CLI, bounded remediation coordinator, and ecosystem rem
 
 `@evcrate/snyk-expert` bundles portable specialist agent instructions, a main-owned remediation coordinator, and independently reusable task skills into a target project's `.agents/` directory:
 
-- **Remediation Coordinator Command (`.agents/skills/cmd-snyk-remediate`)**: Main-owned coordinator managing bounded review/correction loops, positive attempt budget $N$, approval gates, restart-safe attempt history, lossless ledger reconciliation, and live terminal Snyk scans.
-- **Specialist Agent (`.agents/agents/snyk-expert.md`)**: Executes one coherent dependency-owner set and owns local verification (effective graph, native build/test, affected consumer probes), handing off to Main with local verification evidence while Main retains live scan and terminal review ownership.
-- **CLI Workflow Skill (`.agents/skills/snyk-cli`)**: Setup verification, operator-authorized installation, browser OAuth login (`snyk auth`), headless/CI `SNYK_TOKEN` injection, separate SCA (`snyk test`) and SAST (`snyk code test`) scanning, exit code 0/1/2/3 preservation, version-gated HTML generation, and private target-contained evidence storage bindings with unsafe-storage pause.
-- **Remediation Skill (`.agents/skills/snyk-fix`)**: Lossless finding extraction, package-to-owner reconciliation, lockfile synchronization, verified dependency updates for Node.js/TypeScript (npm, Yarn Classic/Modern, pnpm) and Maven/Spring projects, and general 6-point pre-edit procedure evaluation for supported package managers.
+- **Remediation Coordinator Command (`.agents/skills/cmd-snyk-remediate`)**: Processes all eligible coherent owner sets sequentially in an ephemeral review loop using stdout JSON; durable ledgers and attempt history are opt-in.
+- **Specialist Agent (`.agents/skills/cmd-snyk-remediate/agents/snyk-expert.md`)**: Preserves existing work, assesses exact released candidates, handles one coherent set per handoff, and supports further reviewed correction cycles led by Main.
+- **CLI Workflow Skill (`.agents/skills/snyk-cli`)**: Setup verification, operator-authorized installation, browser OAuth login (`snyk auth`), headless/CI `SNYK_TOKEN` injection, separate SCA (`snyk test`) and SAST (`snyk code test`) scanning, exit code 0/1/2/3 preservation, stdout JSON by default, and saved artifacts only when requested.
+- **Remediation Skill (`.agents/skills/snyk-fix`)**: In-memory one-shot analysis by default; durable lossless ledgers are opt-in. Covers package-to-owner reconciliation, lockfile synchronization, Node.js/TypeScript (npm, Yarn Classic/Modern, pnpm), Maven/Spring, and the general 6-point procedure for supported managers.
 - **Dependency Upgrade Review Skill (`.agents/skills/dependency-upgrade-review`)**: Read-only compatibility evaluation assessing candidate jumps, peer dependencies, Node engine bounds, module formats (ESM/CJS), and `@types/*` companion package alignment, executing with zero target edits.
 
 ## Installation via Local Assets or npx
@@ -45,10 +45,10 @@ The installer requires `--target agents` and an explicit project root via `--dir
 ```text
 <project-root>/
 └── .agents/
-    ├── agents/snyk-expert.md
     └── skills/
         ├── cmd-snyk-remediate/
-        │   └── SKILL.md
+        │   ├── SKILL.md
+        │   └── agents/snyk-expert.md
         ├── snyk-cli/
         │   ├── SKILL.md
         │   └── references/cli-workflow.md

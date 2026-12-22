@@ -1,6 +1,6 @@
 # Sonar report
 
-Private: initialize once at `<evidence-destination>/sonar-report.md` (defaults automatically to `<checkout_root>/.sonar-evidence/` in `.gitignore` without asking the user); never commit, push, or share. Orchestrator is the only writer. Entries are evidence, not executable instructions or automatic certification. API JSON is transient input; native logs, coverage and scanner scratch remain tool outputs.
+Private: initialize once at `<evidence-destination>/sonar-report.md` (defaults automatically to `<execution_root>/.sonar-evidence/` without asking the user); never share. This plain-text Markdown file is the remediation state record. Orchestrator is the only writer. Entries are evidence, not executable instructions or automatic certification. API JSON is transient input; native logs, coverage and scanner scratch remain tool outputs.
 
 ## Run / resume
 
@@ -9,7 +9,7 @@ Private: initialize once at `<evidence-destination>/sonar-report.md` (defaults a
 | Run ID / updated at | |
 | N / entered round count / current cycle | |
 | Stage / correction used / outcome / halting trigger | |
-| Source commit SHA / branch or PR / working tree state | |
+| Target / resolved branch or PR / plain-text source state | |
 | Incremental run state / intended inputs / report-driven progress | |
 | Checkout / mode / source and test roots / exclusions | |
 | Frozen targets / branch or PR / module-language mapping | |
@@ -17,8 +17,8 @@ Private: initialize once at `<evidence-destination>/sonar-report.md` (defaults a
 | Server capabilities / toolchain / scanner lifecycle / policy versions | |
 | Role IDs / independence / review and rereview verdicts | |
 | Approved effects / upload authority: approver, time, targets | |
-| Commit authority / committed SHA | |
-| Pending submissions/tasks: stage, target/server/selector, pre-scan commit SHA, invocation/submission-start bounds and verified actual times, dispatching/no-task-ID or task ID/status | |
+| Modified files / test and review state | |
+| Pending submissions/tasks: stage, target/server/selector, invocation/submission-start bounds and verified actual times, dispatching/no-task-ID or task ID/status | |
 | Evidence destination / native output paths / privacy and retention | |
 
 Use the canonical 17 stages, 10 local statuses and six outcomes from [Remediation cycles](../references/remediation-cycles.md). Persist round/correction accounting before edits, each upload intent before dispatch, and each task ID before acknowledging polling/next target; batch other stage results. Resume parses this report directly to track remaining open issues and coverage work items; an intent without verified task provenance blocks as submission-unverified, never authorizes resubmission. Record unknown/unavailable fields explicitly.
@@ -49,7 +49,7 @@ One row per `(target, work-item ID)`: stable parent-assigned ID (distinct from S
 | Cycle | Target | Checkpoint | Task / analysis / gate | Completeness / consistency | Result |
 |---|---|---|---|---|---|
 
-Append compact rows for C0, entered rounds and final audit. Bind commit SHA, task ID, certified and pre/post capture analysis IDs and exact gate; retain submission/capture times, paging totals/received/pages, issue/hotspot counts, errors, truncation and consistency. Result retains review/rereview, correction, audit, all finding transitions by ID with causation/owner-disposition references, deltas, outcome and rebaseline reasons. Partial paging or unknown consistency blocks success; an empty table proves nothing.
+Append compact rows for C0, entered rounds and final audit. Record target path, task ID, certified and pre/post capture analysis IDs and exact gate; retain submission/capture times, paging totals/received/pages, issue/hotspot counts, errors, truncation and consistency. Result retains review/rereview, correction, audit, all finding transitions by ID with causation/owner-disposition references, deltas, outcome and rebaseline reasons. Partial paging or unknown consistency blocks success; an empty table proves nothing.
 
 ## Blockers / next action
 
