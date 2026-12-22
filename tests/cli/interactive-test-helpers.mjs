@@ -1,3 +1,6 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { PassThrough, Writable } from 'node:stream';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 
@@ -132,4 +135,48 @@ export function createFakeTty({ columns = 80, rows = 24, isRaw = false } = {}) {
 /** Waits until a prompt on a fake terminal shows its question: it ignores every key before that. */
 export async function opened({ screen }) {
   while (screen.autowrap) await nextTurn();
+}
+
+export const shellQuote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
+
+const hasScript = existsSync('/usr/bin/script')
+  && /util-linux/u.test(spawnSync('/usr/bin/script', ['--version'], { encoding: 'utf8' }).stdout ?? '');
+/** Test options for tests that call `runInTerminal`. */
+export const inTerminal = { skip: hasScript ? false : 'needs /usr/bin/script from util-linux' };
+
+/**
+ * Stops a child process that hangs, for example in a menu that waits for a key. It is not a speed limit: on a
+ * busy machine one evcrate start, normally 0.3 s, can take over 10 s and still be correct.
+ */
+export const HANG_GUARD_MS = 60_000;
+
+/**
+ * Runs a shell command in a pseudo-terminal. Each step is `[text to wait for, keys]`; a function instead of
+ * keys gets the output so far. `elapsed` is the time from the last step to the end, with stdin still open.
+ */
+export async function runInTerminal(command, { env, cwd, steps = [] }) {
+  const child = spawn('/usr/bin/script', ['-qc', command, '/dev/null'], {
+    env, cwd, stdio: 'pipe', timeout: HANG_GUARD_MS, killSignal: 'SIGKILL'
+  });
+  const waiting = [...steps];
+  let output = '';
+  let seen = 0;
+  let lastStepAt = performance.now();
+  const onOutput = (chunk) => {
+    output += chunk;
+    for (let at; waiting.length > 0 && (at = output.indexOf(waiting[0][0], seen)) >= 0;) {
+      const [text, answer] = waiting.shift();
+      seen = at + text.length;
+      lastStepAt = performance.now();
+      if (typeof answer === 'function') answer(output);
+      else child.stdin.write(answer);
+    }
+  };
+  child.stdout.on('data', onOutput);
+  child.stderr.on('data', onOutput);
+  const signal = await new Promise((resolve, reject) => {
+    child.on('error', reject).on('close', (_code, endedBy) => resolve(endedBy));
+  });
+  assert.equal(signal, null, `the terminal was stopped before the command ended:\n${output}`);
+  return { output, stepsLeft: waiting.length, elapsed: performance.now() - lastStepAt };
 }

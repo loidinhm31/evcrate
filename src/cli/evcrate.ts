@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import '../adapters/index.js';
+import { runMainMenu } from './interactive/main-menu.js';
+import { canOpenMenu } from './interactive/menu-gate.js';
 import { main } from './main.js';
 import type { CliRuntime } from './types.js';
 
@@ -17,11 +19,15 @@ process.once('SIGINT', onInterrupt);
 process.once('SIGTERM', onTerminate);
 const runtime: CliRuntime = {
   abortSignal: cancellation.signal,
-  signalCode: undefined
+  // Read when asked, so the menu can tell SIGINT from SIGTERM while it is open.
+  get signalCode() { return signalCode; }
 };
 async function run(): Promise<void> {
   try {
-    const exitCode = await main(process.argv.slice(2), runtime);
+    const argv = process.argv.slice(2);
+    // The gate comes second: with arguments stdin is left alone.
+    const opensMenu = argv.length === 0 && canOpenMenu(process);
+    const exitCode = opensMenu ? await runMainMenu(runtime) : await main(argv, runtime);
     process.exitCode = signalCode ?? exitCode;
   } finally {
     process.removeListener('SIGINT', onInterrupt);
