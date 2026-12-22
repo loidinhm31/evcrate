@@ -9,7 +9,7 @@ Discover configuration, targets, and capabilities deterministically without pinn
 1. **Target resolution priority:**
    - **Explicit target first:** User-specified module, target project path, or command target selector argument takes precedence.
    - **Tracked CI and config mapping next:** Inspect `.sonar-config.json`, `sonar-project.properties`, tracked CI workflows (`Jenkinsfile`, `.github/workflows`), or package/manifest scripts.
-   - **Bounded candidate discovery only:** When no explicit target or tracked mapping exists, search for build manifests only within and up to the selected checkout root. Never pick the first ancestor POM blindly, and never search outside the checkout root.
+   - **Bounded candidate discovery only:** When no explicit target or tracked mapping exists, search for build manifests only within and up to the caller's approved directory. Never pick the first ancestor POM blindly, and never search outside that directory.
    - **Ambiguous targets block:** When multiple candidate reactor POMs, unmapped sibling service directories, or conflicting targets match without explicit configuration, halt discovery immediately with outcome `blocked/incomplete`. Prompt the user for explicit target selection; never guess or assume a default.
 2. **Input manifests:** Inspect tracked repository manifests (`package.json`, `pom.xml`, `build.gradle`, `*.sln`/`*.csproj`, `go.mod`, `pyproject.toml`/`setup.cfg`, `Cargo.toml`, `CMakeLists.txt`). Verify applicable manifests exist as regular files; missing manifest blocks only applicable toolchains.
 3. **Approved scripts, scanner configs, and tracked CI:** Treat discovered scripts as execution candidates until explicitly approved; discovery never grants execution permission.
@@ -20,7 +20,7 @@ Ask the user only for conflicting, ambiguous, or unresolved configuration, or ma
 
 <a id="2-safe-actual-input-identity"></a>
 <a id="2-three-root-execution-context-and-identity-validation"></a>
-## 2. Safe Actual-Input Identity and Three-Root Execution Context
+## 2. Safe Actual-Input Identity and Execution Root Context
 
 Execution context and input identity require deterministic discovery, canonicalization, and a plain-text report state.
 

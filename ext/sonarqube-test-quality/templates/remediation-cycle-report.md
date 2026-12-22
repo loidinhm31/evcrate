@@ -21,7 +21,7 @@ Private: initialize once at `<evidence-destination>/sonar-report.md` (defaults a
 | Pending submissions/tasks: stage, target/server/selector, invocation/submission-start bounds and verified actual times, dispatching/no-task-ID or task ID/status | |
 | Evidence destination / native output paths / privacy and retention | |
 
-Use the canonical 17 stages, 10 local statuses and six outcomes from [Remediation cycles](../references/remediation-cycles.md). Persist round/correction accounting before edits, each upload intent before dispatch, and each task ID before acknowledging polling/next target; batch other stage results. Resume parses this report directly to track remaining open issues and coverage work items; an intent without verified task provenance blocks as submission-unverified, never authorizes resubmission. Record unknown/unavailable fields explicitly.
+Use the canonical 17 stages, 10 local statuses and five outcomes from [Remediation cycles](../references/remediation-cycles.md). Persist round/correction accounting before edits, each upload intent before dispatch, and each task ID before acknowledging polling/next target; batch other stage results. Resume parses this report directly to track remaining open issues and coverage work items; an intent without verified task provenance blocks as submission-unverified, never authorizes resubmission. Record unknown/unavailable fields explicitly.
 
 ## Issues and hotspots
 
