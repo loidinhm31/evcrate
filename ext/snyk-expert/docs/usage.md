@@ -38,11 +38,10 @@ Installation options:
 ```text
 <project-root>/
 └── .agents/
-    ├── agents/
-    │   └── snyk-expert.md
     └── skills/
         ├── cmd-snyk-remediate/
-        │   └── SKILL.md
+        │   ├── SKILL.md
+        │   └── agents/snyk-expert.md
         ├── snyk-cli/
         │   ├── SKILL.md
         │   └── references/
@@ -75,7 +74,7 @@ Executing host: Explicit-read inline fallback mode.
 Target project root: /path/to/project
 Installed bundle root: /path/to/project/.agents
 Coordinator: /path/to/project/.agents/skills/cmd-snyk-remediate/SKILL.md
-Specialist: /path/to/project/.agents/agents/snyk-expert.md
+Specialist: /path/to/project/.agents/skills/cmd-snyk-remediate/agents/snyk-expert.md
 Selected task skill: /path/to/project/.agents/skills/snyk-fix/SKILL.md
 Required references:
   - /path/to/project/.agents/skills/snyk-fix/references/finding-and-owner-contract.md
@@ -88,7 +87,20 @@ Execution mode note: Running inline fallback honestly (no native subagent regist
 
 `cmd-snyk-remediate` is a main-owned portable procedure coordinating bounded review and correction loops across Node.js, Maven, and other supported package managers.
 
-### Coordinator Invocation Template
+### Default: ephemeral one-shot mode
+
+Unless the user asks for retained reports or pause/resume, use this ephemeral in-session path. "One-shot" does not limit the number of owner sets or review cycles:
+
+1. Run one authorized same-scope SCA scan with `--json` to stdout; keep and analyze the complete result in the current session.
+2. Do not create/search for a run record, inventory, evidence directory, or hashes. A dirty worktree is allowed; preserve existing changes and inspect only the exact owner files before mutation.
+3. If there is no compatible released candidate, report the blocker and stop without speculative upgrade research or another unchanged-state scan.
+4. Assess every exact candidate and required procedure before the first update. Process all policy-eligible coherent owner sets sequentially as separate reviewed proposals, with focused graph/tests after each. Gated or blocked sets do not prevent safe independent eligible sets from proceeding.
+5. After all selected sets in a review cycle pass required local checks, run one comparable same-scope post-scan if any mutation occurred. A supported residual correction starts another exact assessment/review cycle and gets a fresh comparable scan after successful local checks. Continue while supported proposals make measurable progress; stop on a blocker/approval gate, required check or scan failure, repeated proposal with no progress, or operator stop. Without mutation, the initial scan is terminal. A required local check failure stops dependent writes with `partial` and no post-scan for that incomplete cycle.
+6. Return a concise chat summary. If host/session capture loses stdout, mark the invocation incomplete and infer nothing; a fresh session may run one new same-scope stdout scan after confirming dependency-relevant target state and policy are unchanged. Malformed CLI output or incomplete project coverage on that scan stops with `partial`; report the incomplete evidence and infer no findings, without requiring saved output or a storage binding.
+
+The coordinator invocation, run-record schema, output handling, and 8-stage correction loop below describe **durable mode only**.
+
+### Durable-mode Coordinator Invocation Template
 
 ```text
 Command: cmd-snyk-remediate
@@ -101,24 +113,22 @@ Scope: Open Source (SCA)
 Expected projects: package.json (root), packages/core/package.json
 Organization / endpoint: my-org / https://api.snyk.io
 Policy file / dev dependencies: .snyk / include dev
-Private evidence directory: <project-root>/<private-ignored-evidence-dir> (untracked, git-ignored)
 Pre-edit procedure: Complete 6-point binding verified
 Authority boundaries:
-  - Report authority: Bound private evidence writes only (no scan/network/dependency rights)
   - Scanner authority: Same-scope authenticated CLI execution
   - Dependency authority: Single-writer operator; explicit human gate on breaking/major changes
 ```
 
-### 8-Stage Runtime Workflow
+### Durable-mode 8-Stage Runtime Workflow
 
-1. **Step 1 — Scan / Refresh Evidence (Main):** Executes real authenticated Snyk CLI scan (`snyk test --json`) storing output in the bound private evidence directory. On loop return from Step 8, refreshes scan evidence, closes the in-flight corrective attempt (`in_flight_state: 'finished'`), reconciles original and post-only ledgers, and transitions directly to Step 7 without duplicate label-only scans. Real terminal CLI execution is required even on zero-mutation runs; supplied reports or token presence alone do not close review.
+1. **Step 1 — Scan / Refresh Evidence (Main):** Executes a real authenticated Snyk CLI scan with `snyk test <captured-scope-options> --json-file-output="<requested output path>"` and records the output location. Capture exact exit and project results. On loop return from Step 8, the scan serves as the corrective attempt's Step 6 review. Only complete, valid, comparable output covering every expected project refreshes evidence, closes the attempt (`in_flight_state: 'finished'`), reconciles original and post-only ledgers, and transitions directly to Step 7. Otherwise, apply the Step 6 failure branch and stop with `partial` without entering Step 7. Real terminal CLI execution is required even on zero-mutation durable runs; supplied reports or token presence alone do not close review.
 2. **Step 2 — Select and Assess One Coherent Set (Specialist / Inline):** Evaluates pre-edit 6-point concrete procedure binding (manager/version, scope boundary, literal commands/authority, graph/consumer checks, Snyk coverage, safety/recovery). Performs read-only `dependency-upgrade-review` with zero target writes.
 3. **Step 3 — Pre-edit Gate (Main):** Verifies policy-eligible patch/minor evidence or collects operator decision (`approve` / `reject` / `revise`). Rejections and revisions consume zero ($0$) attempts.
 4. **Step 4 — Apply One Coherent Set (Specialist / Inline):** Confirms $\text{attempts\_started} < N$, increments `attempts_started` by 1 with `in_flight_state: 'started'` before the first operation capable of mutating dependency inputs or resolution state, and applies only the reviewed coherent owner set.
-5. **Step 5 — Native Local Verification (Specialist / Inline):** Executes native lockfile/graph checks, compiler/build checks, and affected-consumer runtime probes. Returns `local verification complete; Snyk verification pending` when all checks pass. If Step 4 execution or any Step 5 check fails, Main immediately executes the **mandatory failed-attempt finalization branch**: appends one observation row for every original source record with `failed/unavailable` post-scan observation and `unverified` disposition, persists failure logs and recovery requirements in the run record, retains the consumed attempt with `in_flight_state: 'started'` and `stop_reason: 'native-check-failed'`, halts the ordinary loop at `partial`, and strictly prohibits advancing to another owner set until safe verification or authorized rollback completes.
-6. **Step 6 — Live Final Review (Main):** Executes fresh authenticated same-scope Snyk scan on resulting state after passing Step 5. Reconciles all original source rows and post-only findings, records procedure learning, and marks `in_flight_state: 'finished'`.
+5. **Step 5 — Native Local Verification (Specialist / Inline):** Executes native lockfile/graph checks, compiler/build checks, and affected-consumer runtime probes. Returns `local verification complete; Snyk verification pending` when all checks pass. If Step 4 execution fails, Main immediately executes the **mandatory failed-attempt finalization branch** with `stop_reason: 'native-update-failed'`; if a Step 5 check fails, it uses `stop_reason: 'native-check-failed'`. In either case it appends one observation row for every original source record with `failed/unavailable` post-scan observation, `failed` graph/consumer check for attempted findings, and `not-applicable` graph/consumer check for unattempted findings. Disposition is `unverified` for every finding because no completed comparable post-scan is available; do not carry forward `remaining`. Main persists failure logs and recovery requirements and retains the consumed attempt with `in_flight_state: 'started'`. The ordinary loop stops; recovery is limited to authorized selective rollback or a new authorized forward-repair proposal against a captured baseline and separate counted attempt.
+6. **Step 6 — Live Final Review (Main):** Executes a fresh authenticated same-scope Snyk scan on resulting state after passing Step 5. On complete scan coverage, reconciles all original source rows and post-only findings, records procedure learning, and marks `in_flight_state: 'finished'`. On exit 2/3, malformed/empty/truncated output, per-project errors, expected-project omissions, or any other incomplete coverage, records `failed/unavailable` scan observations, `unverified` dispositions, resulting baseline and failure evidence; finalizes as `partial` with `scanner-failed` or `coverage-incomplete`, marks the attempt `finished`, and stops without ordinary-loop continuation or `fixed`/`remaining` claims.
 7. **Step 7 — Review Decision (Main):** Evaluates reconciled ledgers, residual risks, and remaining budget ($N - \text{attempts\_started}$) for closeout, next independent set (Step 2), or required review correction (Step 8).
-8. **Step 8 — Apply Review Corrections Before Rescan:** Formulates exact corrective proposal against resulting baseline, passes read-only exact-candidate assessment (Step 2), approval (Step 3), and counter persistence plus corrective application (Step 4, with $\text{attempts\_started} + 1 \le N$ and `in_flight_state: 'started'`), completes native local verification (Step 5), and returns to Step 1 for fresh changed-state scan before Step 7.
+8. **Step 8 — Apply Review Corrections Before Rescan:** Formulates exact corrective proposal against resulting baseline, passes read-only exact-candidate assessment (Step 2), approval (Step 3), and counter persistence plus corrective application (Step 4, with $\text{attempts\_started} + 1 \le N$ and `in_flight_state: 'started'`), then completes native local verification (Step 5) and returns to Step 1 for a fresh scan that also serves as the Step 6 review. Apply the same Step 6 failure branch to this return scan: record failed/unavailable observation, unverified disposition, resulting baseline and failure evidence; finalize as `partial` with `scanner-failed` or `coverage-incomplete`; stop the ordinary loop.
 
 ### Attempt Counting, Budget $N$, and Resume Safety
 
@@ -128,7 +138,7 @@ Authority boundaries:
 - **Zero Refunds:** Failures, compiler errors, and rollbacks consume the attempt; no refunds or resets.
 - **Evidence-Only Writes:** Proven, narrow, main-owned evidence-only writes strictly outside $N$; ledger growth alone consumes no attempts and does not invalidate approvals or scan comparability.
 - **Clean Run Zero Attempts:** Runs without dependency mutations complete with $\text{attempts\_started} = 0$.
-- **Resume Recovery:** Restarts recover `run_id`, $N$, `attempts_started`, and verify `in_flight_state`. If `started` on crash resume, stop writes, assess unverified changes against the pre-attempt baseline tuple, and require explicit operator authority and hunk-level reversal before recovery; if `finished` or `idle`, verify current baseline against recorded state before proceeding.
+- **Resume Recovery:** Restarts recover `run_id`, $N$, `attempts_started`, and verify `in_flight_state`. If `started` on crash resume, stop writes and finalize the failed attempt without erasing its history. Recovery requires either explicit operator authority and verified hunk-level rollback to the pre-attempt baseline, or an explicit concrete forward-repair proposal that captures the resulting baseline, closes the failed attempt, and starts a separately counted attempt after required assessment and approval gates. If `finished` or `idle`, verify current baseline against recorded state before proceeding.
 
 ### Overall Status and Finding Dispositions
 
@@ -140,17 +150,7 @@ Authority boundaries:
   5. `completed`: All authorized actions and checks complete; every new risk documented. `completed` does not mean zero findings by itself.
 - **Remediation vs. Path Disappearance:** A finding is `fixed` only when supported by effective graph inspection, native affected-consumer checks, and comparable fresh Snyk absence. A pruned or filtered dependency path alone is never credited as fixed.
 
-## Private Target-Contained Evidence Storage Safeguards
-
-Raw scans, run ledgers, and procedure observations default to an operator-bound private ignored directory inside the target root (`target_root`):
-- **Containment:** Canonical resolved ancestors and leaves within target root; no symlink escape or ambiguous paths.
-- **Access:** Explicit report-write authority; access-controlled destination directory. Report-write authority grants no dependency mutation, scanner execution, or network transmission rights.
-- **Git Ignore:** Evidence directory must be untracked and effectively ignored in `.gitignore`. An ignored path is not an exemption for ignored dependency or build inputs.
-- **Content:** Immutable original scan bytes and append-only ledgers; no credential material, tokens, copied manifests, or executable recipes.
-- **Coverage:** Storage must not act as a build/runtime input or alter scanner discovery. No Snyk exclude rules used to conceal evidence.
-- **Unsafe Storage Pause:** If storage is tracked, unignored, unauthorized, or coverage-affecting, pause artifact execution immediately and report operator prerequisite. Pausing means NO automatic ignore edits, untracking, or permission modifications.
-
-## Illustrative Abbreviated Ledger Templates
+## Durable-mode Illustrative Ledger Templates
 
 *Illustrative abbreviated templates with placeholder identifiers only. Authoritative complete lossless schemas with source artifact/record locators, raw-field hash bases, module/profile distinctions, and coverage/unknown states are defined in [finding-and-owner-contract.md](../.agents/skills/snyk-fix/references/finding-and-owner-contract.md) and [verification-and-results.md](../.agents/skills/snyk-fix/references/verification-and-results.md). Runtime execution records genuine observed findings, full dependency edges, and exact locators without fabricating IDs.*
 
@@ -179,7 +179,7 @@ After every started attempt ($1 \dots \text{attempts\_started}$), including fail
 
 | attempt_number | source_finding_id | baseline_observation | post_scan_observation | native_check_status | disposition | evidence_sha256 |
 |---|---|---|---|---|---|---|
-| 1 | EX-PKG-001 | present-at-baseline | absent | pass (graph + tests) | fixed | <sha256-hash-placeholder> |
+| 1 | EX-PKG-001 | present-at-baseline | unknown | pass (graph + tests; runtime probe not recorded) | unverified | <sha256-hash-placeholder> |
 | 1 | EX-PKG-002 | not-reproduced-at-baseline | absent | unverified | unverified | <sha256-hash-placeholder> |
 | 1 | EX-PKG-003 | present-at-baseline | present | not-attempted | remaining | <sha256-hash-placeholder> |
 

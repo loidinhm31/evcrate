@@ -57,8 +57,9 @@ export function printInstallationSuccess(targetDir, result, plan) {
 
   console.log(`\nInstallation complete! Installed into ${path.join(targetDir, '.agents')}`);
   console.log(`\nNext steps:`);
-  console.log(`1. In your host, explicitly read .agents/agents/snyk-expert.md and its linked skills.`);
-  console.log(`2. If the host supports agent registration, delegate to snyk-expert with an explicit target and authority.`);
-  console.log(`3. Use snyk-cli for authorized setup/login/scan; snyk-fix for dependency remediation.`);
+  console.log(`1. Use .agents/skills/cmd-snyk-remediate/SKILL.md for the main-owned remediation workflow.`);
+  console.log(`2. Load .agents/skills/cmd-snyk-remediate/agents/snyk-expert.md for generic subagent dispatch.`);
+  console.log(`3. If generic dispatch is unavailable, read the nested prompt and linked skills inline.`);
+  console.log(`4. Use snyk-cli for authorized setup/login/scan; snyk-fix for dependency remediation.`);
   console.log(`   Installation does not configure native host discovery or authenticate Snyk.`);
 }

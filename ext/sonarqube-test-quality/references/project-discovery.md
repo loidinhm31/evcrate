@@ -22,72 +22,63 @@ Ask the user only for conflicting, ambiguous, or unresolved configuration, or ma
 <a id="2-three-root-execution-context-and-identity-validation"></a>
 ## 2. Safe Actual-Input Identity and Three-Root Execution Context
 
-Execution context and input identity require deterministic discovery, canonicalization, and strict separation across three distinct identities:
+Execution context and input identity require deterministic discovery, canonicalization, and a plain-text report state.
 
-### 2.1 Three-Root Execution Identities
+### 2.1 Execution Root Identities
 
 | Identity | Binding and use |
 |---|---|
 | `installed_skill_root` / explicit source skill root | Loaded skill location; resolve policies/helpers here, never from process cwd or a competing installation. |
-| `checkout_root` | Selected Git checkout/worktree bound to SHA/ref; never the shared Git administrative directory. |
-| Per-target `execution_root` / `service_execution_root` | Child-process cwd, possibly a monorepo service; must be contained in checkout but need not equal it. |
-| `manifest_path` / `execution_manifest` | Approved regular manifest contained in checkout, including selected reactor manifests; independently frozen with target context. |
+| Per-target `execution_root` / `service_execution_root` | Explicit child-process cwd, possibly a monorepo service or nested repository. |
+| `manifest_path` / `execution_manifest` | Approved regular manifest contained within the selected execution root; independently frozen with target context. |
 
 1. **`installed_skill_root`:**
    - Path to the active extension installation containing skills and references (e.g., `<installed-root>/skills/sonarqube-test-quality`).
    - Resolves strictly from the loaded entrypoint file location (script path or command manifest).
    - **NEVER** resolve from process working directory (`process.cwd()`), a presumed parent repository, or an unselected competing installation root.
-2. **`checkout_root`:**
-   - Expected selected Git checkout or worktree root, bound to existing commit SHA and ref checkpoint.
-   - In Git worktrees, the checkout root is the worktree working directory (e.g., `/path/to/worktree`), **not** the shared repository administrative directory (`.git/worktrees/...` or the main repo `.git`).
-   - Standalone offline coverage parsing does not acquire a Git requirement. Snapshot mode requires only context appropriate to its read-only scope.
-3. **`execution_root`:**
-   - The per-target child process working directory (CWD) where native build, test, and scanner commands actually execute.
-   - In monorepos, `execution_root` is the specific service directory (e.g., `<checkout_root>/services/auth`); in standard single-project repos, it equals `checkout_root`.
-   - **Rule:** Never require `execution_root == checkout_root`. A service inside a monorepo is a valid execution root.
-   - `manifest_path`: Absolute path to the approved regular build manifest (e.g., `<execution_root>/pom.xml` or selected reactor POM). Verify the manifest resolves to a regular file whose canonical path (`fs.realpathSync`) is contained within canonical `checkout_root` (allowing module POMs in `execution_root` or reactor POMs at `checkout_root`), explicitly rejecting symlinks that escape the repository tree. Missing manifest blocks only applicable toolchains.
+2. **`execution_root`:**
+   - The per-target child process working directory (CWD) where native build, test, and scanner commands execute.
+   - In monorepos or nested repositories, use the explicitly selected target directory directly.
+   - `manifest_path`: Absolute path to the approved regular build manifest (for example, `<execution_root>/pom.xml`). Verify the manifest resolves to a regular file contained within the selected execution root and reject symlinks that escape it.
+   - Do not execute Git or infer repository/branch identity.
 
-`service_execution_root` and `execution_manifest` are names for the per-target `execution_root` and `manifest_path` in caller context; they must identify the same frozen paths, not competing roots or manifests. For source-checkout use, bind the explicit source skill root independently of the service checkout. The caller's approved directory, selected Git checkout, installed/source skill root, and every target's execution root/manifest are independently resolved and forwarded; no one path is inferred from another or from persistent terminal state.
+`service_execution_root` and `execution_manifest` are names for the per-target `execution_root` and `manifest_path` in caller context. They must identify the same frozen paths, not competing roots or manifests. The caller's approved directory, installed/source skill root, and every target's execution root/manifest are independently resolved and forwarded; no one path is inferred from persistent terminal state.
 
 ### 2.2 Canonicalization and Path-Component-Aware Containment
 
 1. **Canonicalize paths:** Resolve all paths to canonical, absolute normalized paths before comparison (`path.resolve`, `fs.realpathSync`) to handle symlinks, Windows backslashes, and case normalization, preventing path traversal (`../`) bypasses.
-2. **Path-component containment:** Validate that `execution_root` is contained within `checkout_root` using path-component boundaries. Compute the relative path from canonical `checkout_root` to canonical `execution_root`: verify the first path component does not equal `'..'` and the path is not absolute. Naive string-prefix checks are strictly prohibited (e.g., `/repo-sibling` must not match `/repo`).
+2. **Path-component containment:** Validate that the manifest is contained within `execution_root` using path-component boundaries. Verify the relative path from canonical `execution_root` to the canonical manifest does not start with `'..'` or become absolute. Naive string-prefix checks are prohibited (for example, `/repo-sibling` must not match `/repo`).
 
-### 2.3 Git Identity Verification and Foreign Repository Rejection
+### 2.3 Plain-Text Execution State
 
-For local verification and upload modes, validate Git repository identity from the selected execution directory:
+Do not execute Git commands, inspect `.git`, or validate repository identity for remediation. The selected target directory and the maintained Markdown report are the only execution state:
 
-1. **Git top-level validation:** Execute `git -C <execution_root> rev-parse --show-toplevel`. Resolve the returned path to a canonical path (`realpath`). The canonical top-level path must strictly equal canonical `checkout_root`.
-   - This rule accepts monorepo service directories because canonical `git -C <checkout_root>/services/api rev-parse --show-toplevel` equals canonical `<checkout_root>`.
-   - This rule accepts selected Git worktrees because canonical `git -C <worktree_root> rev-parse --show-toplevel` equals canonical `<worktree_root>`.
-   - This rule **strictly rejects nested foreign repositories** (e.g., a foreign git clone or submodule nested inside the tree whose canonical top-level differs from `checkout_root`). Foreign repositories halt execution immediately (`blockers: ["foreign-repository-rejected"]`).
-2. **Commit and Ref verification:** Validate `git -C <execution_root> rev-parse HEAD` equals `input_checkpoint.commit_sha`, and current ref matches the requested selector (`branch` or `pull_request`).
-3. **Git command failure:** All Git commands must execute successfully (exit 0). Nonzero exits or missing Git binary halt discovery immediately with outcome `blocked/incomplete`.
+1. **Target resolution:** Use the explicit target path as `execution_root`. For nested repositories, accept the nested target directly; no outer workspace or Git top-level match is required.
+2. **Markdown state:** Record target path, round, stage, modified files, test/build results, review verdict, target/server/selector, pending task ID, findings, and next action in `sonar-report.md`.
+3. **Resume:** Parse only the maintained Markdown report. Never infer repository state, commit state, dirty files, or branch identity from Git commands.
 
 ### 2.4 Context Freezing and Forwarding
 
-1. **Freeze context:** Once validated, freeze absolute `installed_skill_root`, `checkout_root`, `execution_root`, `manifest_path`, approved launcher, literal argv, and nonsecret invocation context.
+1. **Freeze context:** Freeze absolute `installed_skill_root`, `execution_root`, `manifest_path`, approved launcher, literal argv, target set, branch/PR selector if supplied, and nonsecret invocation context.
 2. **Forward to delegates:** Forward these frozen absolute paths to every child process, subagent, and evidence actor. Pass `cwd: execution_root` and explicit `-f <manifest_path>` where applicable.
-3. **Re-check on launch:** Re-validate containment and Git identity on each child launch. Persistent interactive terminals or shell directory changes do not substitute for explicit child process CWD.
+3. **Re-check on launch:** Re-check the explicit execution-root and manifest paths on each child launch. Persistent terminal state does not substitute for an explicit child CWD.
 
 ### 2.5 Safe Actual-Input Identity and Storage
 
-Capture repository and input identity while strictly preventing credential leakage:
+Capture target and input identity while strictly preventing credential leakage:
 
-- **Repository and ref identity:** Record repository root, commit SHA, and exact ref. Use either `--branch <branch>` or `--pull-request <pr-id>`, never both.
+- **Target identity:** Record the target path and resolved selector. Resolve as explicit PR, explicit branch, existing report selector, then host/editor current checked-out branch. Do not execute Git identity checks or prompt for a branch during ordinary local remediation.
 - **Manifests and effective configuration:** Record tracked and untracked manifest paths and nonsecret effective scanner configuration.
 - **Secret safety:** Never hash, inspect, or log secret-bearing files (such as `.env`, credential stores, keystores, or token files). Redact secret-valued properties (such as `sonar.token`, `sonar.login`, `sonar.password`) when capturing effective scanner configurations; secret values must never be stored, logged, or hashed.
-- **Source and report mappings:** Record source roots, test roots, exclusions, module boundaries, and report-to-source mappings.
-- **Generated-input provenance:** Document the exact command and source commit producing generated inputs.
-- **Dirty-tree policy:** Preserve unrelated changes. Unrelated dirty files are permitted only when demonstrably outside analysis and build inputs. Build generator or hook drift invalidates affected evidence.
-- **Storage location:** Parent alone maintains the private `sonar-report.md`. Defaults automatically to `<checkout_root>/.sonar-evidence/`, ensuring `.sonar-evidence/` is added to `.gitignore` if not already present to avoid interactive path prompts. An explicit path outside the checkout can also be used. API JSON remains transient; native build/test/coverage/scanner outputs remain native tool artifacts, not a second report or resume checkpoint.
+- **Source and report mappings:** Record source roots, test roots, exclusions, module boundaries, and report-to-source mappings in the Markdown report.
+- **Working state:** Preserve unrelated files. Record modifications and test/build inputs directly in plain text; do not run Git status or compare repository state.
+- **Storage location:** Parent alone maintains the private `sonar-report.md`. The default is `<execution_root>/.sonar-evidence/sonar-report.md`; an explicit private path outside the target may also be used. API JSON remains transient; native build/test/coverage/scanner outputs remain native tool artifacts.
 
 ### 2.6 Two-Factor Report Freshness Verification
 
-Treat report timestamps as necessary but insufficient evidence (as checkout timestamps, uncommitted edits, or dirty trees can mask stale contents). Valid freshness requires:
-1. **Temporal verification:** Report timestamp must be strictly newer than both the commit committer timestamp and the newest modification time across all tested source files, test files, nonsecret configuration, and generated inputs. When report mtime is equal to or within filesystem granularity or clock skew (<= 2 seconds) of source files, treat timestamp as ambiguous and enforce active input content digest verification; never accept ambiguous or stale reports.
-2. **Provenance binding:** Record binding the artifact to current commit SHA, active input content digest (covering source, tests, manifests, nonsecret build configuration, and generated inputs; strictly excluding secret-bearing files), producing command, and execution run session.
+Treat report timestamps as necessary but insufficient evidence. Valid freshness requires:
+1. **Temporal verification:** The report must be newer than the newest modification time across all tested source files, test files, nonsecret configuration, and generated inputs. When timestamp resolution is ambiguous (<=2 seconds), require explicit plain-text input provenance in the report.
+2. **Provenance binding:** Record the target path, producing command, execution run session, tested files, and generated-input source in `sonar-report.md`. Do not use Git data for this binding.
 
 <a id="3-applicability-and-requirement-separation"></a>
 ## 3. Applicability and Requirement Separation
@@ -108,8 +99,8 @@ Separate explicit requirements from runtime observations:
 A data-only execution profile maps:
 
 ```text
-Repository Identity (SHA, branch/PR, tracked/untracked manifests, nonsecret config)
-  → Execution Context (installed_skill_root, checkout_root, execution_root, manifest_path)
+Target State (plain-text target path, branch/PR if supplied, manifests, nonsecret config)
+  → Execution Context (installed_skill_root, execution_root, manifest_path)
   → Discovered Toolchain (OS, shell, native runner, tool versions, dependencies, profiles, approved launcher, literal argv)
   → Test Commands (focused selectors, full verification, smoke commands)
   → Coverage Specification (native format, report path, counters, denominators, thresholds, operators, import parameters)
@@ -132,7 +123,7 @@ These scenario traces demonstrate policy compliance without requiring live netwo
 - **Case B (Missing required):** Application codebase where tests are configured in CI but the local test runner is missing or misconfigured (`tests: required`, observation: `unavailable`). Pipeline blocks immediately; failure is not masked.
 
 ### Scenario D-TR-03: Stale, malformed, or zero-denominator coverage
-- **Case A (Stale):** Coverage artifact timestamp precedes the latest source commit or newest tested file mtime, or fails the provenance check against current commit SHA S1 and input content digest. The report is rejected as stale; fresh clean-suite execution is required.
+- **Case A (Stale):** Coverage artifact timestamp precedes the newest tested file mtime or fails plain-text provenance binding to the recorded target/source state. The report is rejected as stale; fresh clean-suite execution is required.
 - **Case B (Zero denominator):** Module contains zero executable lines/branches. The calculation yields `0/0` (undefined/empty), which must never be reported as `100%`.
 - **Case C (Unsupported branch):** Language toolchain provides statement-only coverage. Branch metric is recorded as `unsupported`, not implicitly satisfied.
 
@@ -148,19 +139,19 @@ These scenario traces demonstrate policy compliance without requiring live netwo
 - **Context:** Project lacks local Sonar scanner binary; scanning only occurs in Jenkins CI.
 - **Behavior:** Discovery marks local scanner as `unavailable`. Local remediation stops before submission and hands off to the separately authorized CI route. It does not auto-push to Git.
 
-### Scenario D-TR-07: Monorepo service directory vs Git checkout root
-- **Context:** Monorepo with Git checkout at `/workspace/repo`, service at `/workspace/repo/services/api/` with `pom.xml`.
-- **Discovery:** `checkout_root` is `/workspace/repo`. Target resolves to `execution_root: /workspace/repo/services/api`. Canonical `git -C /workspace/repo/services/api rev-parse --show-toplevel` returns `/workspace/repo`.
-- **Behavior:** Containment check passes (`execution_root` is inside `checkout_root`). Canonical Git top-level matches `checkout_root`. Manifest is regular file. Execution proceeds in `services/api` without requiring `execution_root == checkout_root`.
+### Scenario D-TR-07: Monorepo service directory
+- **Context:** Monorepo service at `/workspace/repo/services/api/` with `pom.xml`.
+- **Discovery:** The explicit target resolves to `execution_root: /workspace/repo/services/api`.
+- **Behavior:** The manifest is regular and execution proceeds in `services/api`. No repository top-level or nested-repository check is performed.
 
 ### Scenario D-TR-08: Delegated execution CWD mismatch and context freezing
 - **Context:** Delegated subagent or terminal CWD is `/workspace/repo`, but target service is `services/order-service`.
 - **Behavior:** Subagent does not rely on terminal directory state. It uses frozen absolute `execution_root: /workspace/repo/services/order-service` and passes explicit `cwd` and `-f /workspace/repo/services/order-service/pom.xml` to child launches.
 
-### Scenario D-TR-09: Nested foreign git checkout rejection
-- **Context:** Monorepo directory contains a nested foreign repository at `/workspace/repo/vendor/foreign-lib/` with its own `.git`.
-- **Discovery:** Canonical `git -C /workspace/repo/vendor/foreign-lib rev-parse --show-toplevel` returns `/workspace/repo/vendor/foreign-lib`, which does not equal `checkout_root: /workspace/repo`.
-- **Behavior:** Discovery halts immediately with `result_status: "unavailable"`, `canonical_outcome: "blocked/incomplete"`, `blockers: ["foreign-repository-rejected"]`. The foreign directory is blocked from build or upload.
+### Scenario D-TR-09: Explicit nested target directory
+- **Context:** A workspace contains an outer directory, and the explicitly selected target is `/workspace/outer/INDO/service` with `pom.xml`.
+- **Discovery:** The target is selected directly as `execution_root`; no `.git` or repository ownership check is performed.
+- **Behavior:** The target path and manifest are regular and contained as selected. Execution proceeds and all round state is written to the plain-text Markdown report.
 
 ### Scenario D-TR-10: Ambiguous Maven reactor POM candidate discovery
 - **Context:** Repository contains two sibling modules `services/user/pom.xml` and `services/payment/pom.xml` with no root reactor POM and no target argument provided.

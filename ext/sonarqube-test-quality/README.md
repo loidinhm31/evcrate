@@ -4,7 +4,7 @@ Portable SonarQube triage, Java test-quality, JaCoCo coverage, and offline repor
 
 ## Runtime Requirements
 
-- **Node.js 22.19.0 or newer (required)**: Runs the portable installer (`bin/install.js`), the standalone offline report converter (`scripts/convert-sonar-report.mjs`), the native issue-fetch helper (`scripts/fetch-sonar-issues.mjs`), the offline JaCoCo coverage helper (`scripts/calculate-jacoco-coverage.mjs`), and the vendored structural XML parser (`scripts/vendor/sax.cjs`). All package components are self-contained Node ESM with zero external npm dependencies. (The installer, report converter, parser, and coverage helper operate strictly offline; issue fetching forwards to the native Sonar CLI and requires active session authentication and server connectivity.)
+- **Node.js 22.19.0 or newer (required)**: Runs the portable installer (`bin/install.js`), the standalone offline report converter (`scripts/convert-sonar-report.mjs`), the native issue-fetch helper (`scripts/fetch-sonar-issues.mjs`), the optional offline changelog parser (`scripts/parse-sonar-changelog.mjs`), the offline JaCoCo coverage helper (`scripts/calculate-jacoco-coverage.mjs`), and the vendored structural XML parser (`scripts/vendor/sax.cjs`). All package components are self-contained Node ESM with zero external npm dependencies. (The installer, report converter, changelog parser, and coverage helper operate strictly offline; issue fetching forwards to the native Sonar CLI and requires active session authentication and server connectivity.)
 - **Zero PowerShell / `pwsh` dependency**: Replaces legacy PowerShell helpers (`fetch-sonar-issues.ps1` and `calculate-jacoco-coverage.ps1`, automatically retired upon upgrade from known release versions) with portable Node ESM helpers (`convert-sonar-report.mjs`, `fetch-sonar-issues.mjs`, `calculate-jacoco-coverage.mjs`) and a vendored CommonJS SAX parser runtime (`scripts/vendor/sax.cjs`). (Issue fetching spawns the external native `sonar`/`sonar.exe` binary directly without an intermediate shell.)
 ## Install
 
@@ -17,7 +17,7 @@ node bin/install.js --target claude --directory /path/to/project
 node bin/install.js --target both --directory /path/to/project
 ```
 
-The installer requires explicit `--target agents|claude|both` and `--directory`. It installs 20 payload files per selected root, including two skill entrypoints (`skills/sonarqube-test-quality/SKILL.md` and `skills/cmd-sonar-remediate/SKILL.md`); 40 files for `both`. Unselected roots and native host settings are untouched; existing user installations and unrelated files are preserved.
+The installer requires explicit `--target agents|claude|both` and `--directory`. It installs 21 payload files per selected root, including two skill entrypoints (`skills/sonarqube-test-quality/SKILL.md` and `skills/cmd-sonar-remediate/SKILL.md`); 42 files for `both`. Unselected roots and native host settings are untouched; existing user installations and unrelated files are preserved.
 
 ### Installer Safety and Transactional Retirement
 
@@ -29,7 +29,7 @@ The installer requires explicit `--target agents|claude|both` and `--directory`.
 - Exclusive lock hierarchy: acquires project `<project>/.sonarqube-test-quality.install.lock`, then legacy `<project>/.agents/skills/sonarqube-test-quality/.install.lock` whenever agents is selected. Pre-existing locks block without stale auto-deletion; partial acquisition failure releases owned locks in reverse order.
 - Path and symlink guards: source files/ancestors and destination files/ancestors are validated against symlinks, non-directory ancestors, and root escape. Symlink and type violations block the entire plan and cannot be overridden by `--force`.
 - Staging and caught-failure rollback: staged beside destinations on the same volume; before each retirement unlink, original bytes and file modes are snapshot into the rollback journal. Unlinks execute before active publication. On caught failure during publication or verification, active additions are removed, replacements are restored from backups, and retired files are restored exclusively (`COPYFILE_EXCL`) only if their destinations remain absent. If a removed path was concurrently recreated or an ancestor became unsafe, the recreation is preserved and reported as a partial rollback failure. Only transaction-owned empty directories are pruned.
-- Closure and absence verification: returns success only after verifying that all 20 active payload files match packaged bytes and both retired helper paths are absent in every selected root.
+- Closure and absence verification: returns success only after verifying that all 21 active payload files match packaged bytes and both retired helper paths are absent in every selected root.
 - Unrelated files, concurrent user edits, and pre-existing directories are preserved; no harness configurations or native host settings are modified.
 Run focused installer tests with `npm test` from this package directory.
 
@@ -37,7 +37,7 @@ Run focused installer tests with `npm test` from this package directory.
 
 ### 1. One Markdown Report for Every Cycle
 
-Maintain one private `<evidence-destination>/sonar-report.md` (defaults automatically to `<checkout_root>/.sonar-evidence/`, ensuring `.sonar-evidence/` is added to `.gitignore` without asking the user), readable by humans and AI agents. Sonar API JSON is transient input, not another saved report. No raw-page archive, json, YAML mirror, actor report, separate guidance report, or file per cycle.
+Maintain one private `<evidence-destination>/sonar-report.md` (defaults automatically to `<execution_root>/.sonar-evidence/` without asking the user), readable by humans and AI agents. This plain-text Markdown report is the round-state authority. Sonar API JSON is transient input, not another saved report. Do not execute Git or inspect `.git`. No raw-page archive, JSON, YAML mirror, actor report, separate guidance report, or file per cycle.
 
 | Section | Contents |
 |---|---|
@@ -58,7 +58,7 @@ Markdown is the default. The converter supports issue/hotspot searches, project/
 
 - **Single writer:** The orchestrator merges evidence into existing rows by target/finding ID, retaining local progress, historical issues and owner reviews. Evidence actors return observations inline.
 - **Coverage append & history tags:** Coverage summary and checks rows are tagged with cycle and analysis ID (or not-yet-bound) and appended rather than overwritten, preserving baseline and prior-round observations. Coverage work items merge by target and stable parent-assigned ID, retaining local progress and test-addition evidence; line moves do not break identity, passing tests do not prove coverage, and server aggregate metrics do not certify individual branch tasks without fresh matching granular evidence.
-- **Less repeated work:** Persist budget before edits and `correction_used=true` before correction edits. Persist a minimal in-flight intent (`dispatching/no-task-ID`, stage, target, pre-scan commit SHA, time bounds) before upload dispatch, and verified task IDs immediately after upload before polling or the next target; batch other updates per stage result. All live in the same report. Never regenerate unchanged evidence for each child or poll.
+- **Less repeated work:** Persist budget before edits and `correction_used=true` before correction edits. Persist a minimal in-flight intent (`dispatching/no-task-ID`, stage, target, target path, time bounds) before upload dispatch, and verified task IDs immediately after upload before polling or the next target; batch other updates per stage result. All live in the same report. Never regenerate unchanged evidence for each child or poll.
 - **Safe initialization:** When creating a new report with the converter (`--output`), it writes exclusively with mode `0600` on POSIX and the `wx` flag, refusing to overwrite an existing report. The parent workflow must approve and secure the destination directory (`0700` recommended); POSIX mode does not set Windows ACLs, and manual template copies or subsequent orchestrator updates do not inherit converter flags automatically. Subsequent cycles use surgical parent updates, not blind conversion.
 - **Resume & incremental remediation:** Resume revalidates actual source context by parsing `sonar-report.md` directly for current stage, open issues, and coverage work items, continuing incremental fixes round-by-round within budget N. An existing in-flight intent without a task ID requires verified native scanner task and invocation provenance; missing or ambiguous provenance blocks as `submission-unverified` and prohibits resubmission.
 - **Complexity remediation rock foundation:** Refactoring high-complexity methods (`java:S3776`, cognitive/cyclomatic complexity) strictly enforces the Rock Foundation protocol in `testing-and-coverage.md`: inspect existing unit tests, author characterization tests first if coverage is inadequate, prove behavior passes on original code before splitting, and rerun tests post-refactor without weakening assertions.
@@ -92,16 +92,11 @@ node <installed-skill-root>/scripts/calculate-jacoco-coverage.mjs --report-path 
 - **Exact rational arithmetic**: Evaluates strict predicate `100n * covered * q > p * total` via BigInt cross-multiplication; display percentages are rounded for output only and never influence the verdict.
 - **No automatic coverage tasks:** This helper parses native class counters for aggregate checks. The report converter does not ingest native coverage artifacts or infer gaps; Coverage work items come from fresh granular native evidence plus source inspection and parent-confirmed stable IDs.
 
-### 4. Workspace Remediation & Optional Worktree Isolation
+### 4. Workspace Remediation
 
-- **Default existing checkout**: Issue triage, test execution, and code remediation default to the current active workspace checkout. Uncommitted work on unrelated files is preserved; if an uncommitted edit conflicts with files requiring remediation, pause and request user guidance.
-- **Opt-in worktree execution**: Worktree isolation is strictly optional and only triggered by explicit user request. A request to review or fix code, dirty working tree state, or existing worktree metadata does not imply worktree creation.
-- **User-supplied branch and path required**: When worktree isolation is requested, the user must provide both the exact target branch name and destination directory path. The agent never auto-generates branch names, random suffixes, or sibling directory paths. If either input is missing, the agent stops and prompts for the missing values.
-- **Strict validation and isolation**: Once both inputs are supplied, the worktree is validated (preventing collisions and nesting inside the active repository) and created at the exact specified path from the source HEAD commit:
-```bash
-git worktree add -b "$FIX_BRANCH" "$FIX_PATH" "$SOURCE_SHA"
-cd "$FIX_PATH"
-```
+- **Explicit target directory**: Issue triage, test execution, and code remediation use the explicitly selected target directory. Nested repositories are accepted directly; no outer workspace or Git top-level match is required.
+- **Plain-text source state**: Preserve unrelated files and record modified-file scope, tests, reviews, and Sonar evidence in `sonar-report.md`. Do not execute Git status, repository discovery, worktree creation, commit, push, branch, or reset commands.
+- **Conflict handling**: If source changes conflict with the remediation target, pause and record the conflict and next action in the Markdown report rather than altering repository state.
 - **Confinement and authorization**: When a worktree is active, all edits, builds, and test runs are strictly confined to that worktree so build outputs never pollute the source checkout. Push authorization granted for a feature branch never transfers to a remediation branch; pushing requires explicit user approval naming the exact remote and branch.
 - For complete parameter guards, validation steps, and decision rules, see [Worktree remediation](references/worktree-remediation.md).
 
@@ -143,7 +138,7 @@ Companion command skill prompt:
 - Applicability and metric validation: 0 tests rejected, justified no-test profile, unsupported coverage, stale reports, and metric aggregation (Scenarios 37–42).
 - Authority and security refusals: declined upload/commit, auth gap, role independence, unapproved scripts, TLS bypass refusal, and bounded actor (Scenarios 43–50, 62).
 - Evidence integrity: mutually exclusive branch/PR, background task failure, partial paging, consistency unknown, profile change rebaseline, input drift, disappearing findings, pending hotspots, serial scans, and hostile instruction neutralization (Scenarios 51–59, 61, 63, 64).
-- Three-root execution context and platform toolchains: delegated wrong-CWD execution, monorepo service acceptance (`execution_root != checkout_root`), ambiguous sibling POM halt, Windows Maven PowerShell array splatting (`& $mvnCmd @mvnArgs`), native exit code capture before `finally`, task resume from build directories (`target/sonar/report-task.txt`) without re-upload, S3776 complexity rock-foundation characterization testing, and report-driven incremental resumption (Scenarios 65–72).
+- Plain-text execution context and platform toolchains: delegated wrong-CWD execution, explicit nested/monorepo target acceptance, ambiguous sibling POM halt, Windows Maven PowerShell array splatting (`& $mvnCmd @mvnArgs`), native exit code capture before `finally`, task resume from build directories (`target/sonar/report-task.txt`) without re-upload, S3776 complexity rock-foundation characterization testing, and report-driven incremental resumption (Scenarios 65–72).
 
 ## Verification Status & Qualification Boundaries
 
@@ -167,13 +162,13 @@ Companion command skill prompt:
 - **Historical report lessons**: Supplied historical metrics (56 tests, 46.48% line coverage, 63.91% branch coverage; focused change unanalyzed) inform policy (auth separation, exact task/analysis binding, full paging, CI trigger verification, active TLS) but provide zero runtime qualification for current checkouts. Corporate URLs, project keys, thresholds, shells, and private links are never used as defaults.
 - **Consuming host execution boundary**: Historical Linux installer/converter execution does not qualify live consuming-host LLM runtime discovery or independent-child prompt execution.
 - **Minimum runtime qualification boundary**: Standalone extension metadata, installer guard, and test suite declare and enforce Node.js `>=22.19.0`. Exact released Node 22.19.0 execution receipts and multi-platform (Windows/macOS) qualification remain separate operational gates.
-- **Installed payload closure**: The three Node helpers, vendored SAX parser/license/provenance, policy references, actor, command and report template are deployed in every selected root (20 assets per root). The installer retires only recognized historical bytes of the two `.ps1` helpers; packaged-file count and current merged installed closure require fresh measurement.
+- **Installed payload closure**: The four Node helpers, vendored SAX parser/license/provenance, policy references, actor, command and report template are deployed in every selected root (21 assets per root). The installer retires only recognized historical bytes of the two `.ps1` helpers; packaged-file count and current merged installed closure require fresh measurement.
 - **Dual-root discovery ambiguity**: Installing both roots creates duplicate skill entrypoints (`cmd-sonar-remediate` and `sonarqube-test-quality` in both `.agents` and `.claude`). Consuming hosts must use supported explicit target selection; unassisted discovery across both directories simultaneously is ambiguous and runtime-unqualified.
 - **No atomic reader visibility or crash recovery**: In-process rollback restores backups on caught exceptions; it does not claim atomic simultaneous reader visibility or process-crash recovery.
 - **No automatic commits, pushes, or settings mutation**: Remediation never auto-commits, auto-pushes, or modifies host/IDE configurations.
 ### Consumer Server-Success Criteria
 Offline extension acceptance does not equal consumer server-verified remediation. Actual server-success requires:
-1. Approved final submission on committed intended inputs plus reproducible generated inputs (no uncommitted edits in analyzed scope).
+1. Approved final submission for the plain-text recorded source state plus reproducible generated inputs.
 2. Execution of the complete ordered scanner lifecycle for every target.
 3. Exact CE task completion (`SUCCESS`), `analysisId` resolution, and quality gate pass on that exact analysis.
 4. Full consistent findings with zero active issues, target coverage meeting configured conditions, and all Security Hotspots reviewed/cleared by the human owner.

@@ -120,6 +120,16 @@ describe('Snyk Expert Installer - Unit & Planner', () => {
       fs.mkdirSync(emptyDir);
       assert.throws(() => getSourceInventory(emptyDir));
     });
+
+    test('maps the specialist source to its nested command-skill destination', () => {
+      const asset = getSourceInventory(PACKAGE_ROOT).find(item =>
+        item.relPath === 'skills/cmd-snyk-remediate/agents/snyk-expert.md'
+      );
+      assert.ok(asset);
+      assert.equal(asset.fullPath, path.join(PACKAGE_ROOT, '.agents', 'agents', 'snyk-expert.md'));
+      assert.ok(ASSET_INVENTORY.includes(asset.relPath));
+      assert.ok(!ASSET_INVENTORY.includes('agents/snyk-expert.md'));
+    });
   });
 
   describe('planInstallation', () => {
@@ -149,27 +159,27 @@ describe('Snyk Expert Installer - Unit & Planner', () => {
     });
 
     test('detects collisions when existing file content differs', () => {
-      const agentDest = path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md');
+      const agentDest = path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md');
       fs.mkdirSync(path.dirname(agentDest), { recursive: true });
       fs.writeFileSync(agentDest, 'DIFFERENT CONTENT');
 
       const plan = planInstallation({ sourceDir: PACKAGE_ROOT, target: 'agents', directory: tmpDir });
       assert.equal(plan.hasCollisions, true);
       assert.equal(plan.replacements.length, 1);
-      assert.equal(plan.replacements[0].relPath, 'agents/snyk-expert.md');
+      assert.equal(plan.replacements[0].relPath, 'skills/cmd-snyk-remediate/agents/snyk-expert.md');
     });
 
     test('blocks installation if destination path is a directory instead of file', () => {
-      const conflictDir = path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md');
+      const conflictDir = path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md');
       fs.mkdirSync(conflictDir, { recursive: true });
 
       const plan = planInstallation({ sourceDir: PACKAGE_ROOT, target: 'agents', directory: tmpDir });
       assert.equal(plan.isBlocked, true);
-      assert.ok(plan.blockers.some(b => b.relPath === 'agents/snyk-expert.md'));
+      assert.ok(plan.blockers.some(b => b.relPath === 'skills/cmd-snyk-remediate/agents/snyk-expert.md'));
     });
 
     test('blocks installation if destination path is a dangling symlink', () => {
-      const symlinkDest = path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md');
+      const symlinkDest = path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md');
       fs.mkdirSync(path.dirname(symlinkDest), { recursive: true });
       fs.symlinkSync('/tmp/nonexistent-target-' + Date.now(), symlinkDest);
 

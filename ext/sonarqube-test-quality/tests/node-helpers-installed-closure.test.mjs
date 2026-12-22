@@ -55,6 +55,7 @@ describe('Installed Node helpers runtime closure - packaging and installation', 
     assert.ok(!fs.existsSync(path.join(agentsDir, 'scripts', 'calculate-jacoco-coverage.ps1')));
     assert.ok(fs.existsSync(path.join(agentsDir, 'scripts', 'convert-sonar-report.mjs')));
     assert.ok(fs.existsSync(path.join(agentsDir, 'scripts', 'fetch-sonar-issues.mjs')));
+    assert.ok(fs.existsSync(path.join(agentsDir, 'scripts', 'parse-sonar-changelog.mjs')));
     assert.ok(fs.existsSync(path.join(agentsDir, 'scripts', 'calculate-jacoco-coverage.mjs')));
     assert.ok(fs.existsSync(path.join(agentsDir, 'scripts', 'vendor', 'sax.cjs')));
     assert.ok(!fs.existsSync(path.join(projectAgents, 'node_modules')));
@@ -71,6 +72,7 @@ describe('Installed Node helpers runtime closure - packaging and installation', 
     assert.ok(!fs.existsSync(path.join(claudeDir, 'scripts', 'fetch-sonar-issues.ps1')));
     assert.ok(!fs.existsSync(path.join(claudeDir, 'scripts', 'calculate-jacoco-coverage.ps1')));
     assert.ok(fs.existsSync(path.join(claudeDir, 'scripts', 'fetch-sonar-issues.mjs')));
+    assert.ok(fs.existsSync(path.join(claudeDir, 'scripts', 'parse-sonar-changelog.mjs')));
     assert.ok(fs.existsSync(path.join(claudeDir, 'scripts', 'calculate-jacoco-coverage.mjs')));
 
     // Install both roots from the unpacked package.
@@ -87,8 +89,30 @@ describe('Installed Node helpers runtime closure - packaging and installation', 
       assert.ok(!fs.existsSync(path.join(dir, 'scripts', 'calculate-jacoco-coverage.ps1')));
       assert.ok(fs.existsSync(path.join(dir, 'scripts', 'convert-sonar-report.mjs')));
       assert.ok(fs.existsSync(path.join(dir, 'scripts', 'fetch-sonar-issues.mjs')));
+      assert.ok(fs.existsSync(path.join(dir, 'scripts', 'parse-sonar-changelog.mjs')));
       assert.ok(fs.existsSync(path.join(dir, 'scripts', 'calculate-jacoco-coverage.mjs')));
       assert.ok(fs.existsSync(path.join(dir, 'scripts', 'vendor', 'sax.cjs')));
+
+      const input = JSON.stringify({ changelog: [{ diffs: [
+        { key: 'resolution', newValue: 'FIXED' },
+        { key: 'status', oldValue: 'OPEN' },
+        { key: 'issueStatus' },
+      ] }] });
+      const parser = path.join(dir, 'scripts', 'parse-sonar-changelog.mjs');
+      const result = spawnSync(process.execPath, [parser], {
+        cwd: tempBase,
+        input,
+        encoding: 'utf8',
+        env: cleanEnvironment(),
+      });
+      assert.equal(result.status, 0, result.stderr);
+      const parsed = JSON.parse(result.stdout);
+      assert.equal(parsed.diffCount, 3);
+      assert.deepEqual(parsed.changelog[0].diffs.map((diff) => diff.fieldPresence), [
+        { oldValue: false, newValue: true },
+        { oldValue: true, newValue: false },
+        { oldValue: false, newValue: false },
+      ]);
     }
   });
 });

@@ -8,11 +8,17 @@ import { fileURLToPath } from 'node:url';
 import {
   planInstallation,
   executeInstallation,
-  ASSET_INVENTORY
+  ASSET_INVENTORY,
+  getSourceInventory
 } from '../lib/install.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = path.resolve(__dirname, '..');
+const sourcePathFor = relPath => {
+  const asset = getSourceInventory(PACKAGE_ROOT).find(item => item.relPath === relPath);
+  assert.ok(asset, `Missing source inventory entry for ${relPath}`);
+  return asset.fullPath;
+};
 
 describe('Snyk Expert Installer - Executor', () => {
   let tmpDir;
@@ -34,11 +40,23 @@ describe('Snyk Expert Installer - Executor', () => {
     assert.equal(result.unchanged.length, 0);
 
     for (const rel of ASSET_INVENTORY) {
-      const srcPath = path.join(PACKAGE_ROOT, '.agents', rel);
+      const srcPath = sourcePathFor(rel);
       const destPath = path.join(tmpDir, '.agents', rel);
       assert.ok(fs.existsSync(destPath), `File does not exist: ${destPath}`);
       assert.ok(fs.readFileSync(srcPath).equals(fs.readFileSync(destPath)));
     }
+    assert.ok(!fs.existsSync(path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md')));
+  });
+
+  test('preserves a pre-existing top-level specialist file without installing a new one there', () => {
+    const legacyPath = path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md');
+    fs.mkdirSync(path.dirname(legacyPath), { recursive: true });
+    fs.writeFileSync(legacyPath, 'EXISTING USER FILE');
+
+    executeInstallation(planInstallation({ sourceDir: PACKAGE_ROOT, target: 'agents', directory: tmpDir }));
+
+    assert.equal(fs.readFileSync(legacyPath, 'utf8'), 'EXISTING USER FILE');
+    assert.ok(fs.existsSync(path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md')));
   });
 
   test('preserves unrelated pre-existing files in .agents directory', () => {
@@ -65,7 +83,7 @@ describe('Snyk Expert Installer - Executor', () => {
   });
 
   test('refuses to overwrite collision without --force', () => {
-    const agentDest = path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md');
+    const agentDest = path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md');
     fs.mkdirSync(path.dirname(agentDest), { recursive: true });
     fs.writeFileSync(agentDest, 'USER WORK');
 
@@ -81,7 +99,7 @@ describe('Snyk Expert Installer - Executor', () => {
   });
 
   test('refuses to overwrite when --yes is passed without --force', () => {
-    const agentDest = path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md');
+    const agentDest = path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md');
     fs.mkdirSync(path.dirname(agentDest), { recursive: true });
     fs.writeFileSync(agentDest, 'USER WORK');
 
@@ -96,7 +114,7 @@ describe('Snyk Expert Installer - Executor', () => {
   });
 
   test('requires confirmation when --force is passed without --yes', () => {
-    const agentDest = path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md');
+    const agentDest = path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md');
     fs.mkdirSync(path.dirname(agentDest), { recursive: true });
     fs.writeFileSync(agentDest, 'USER WORK');
 
@@ -111,7 +129,7 @@ describe('Snyk Expert Installer - Executor', () => {
   });
 
   test('overwrites colliding files when both --force and --yes are provided', () => {
-    const agentDest = path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md');
+    const agentDest = path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md');
     fs.mkdirSync(path.dirname(agentDest), { recursive: true });
     fs.writeFileSync(agentDest, 'USER WORK');
 
@@ -144,7 +162,7 @@ describe('Snyk Expert Installer - Executor', () => {
   test('refuses a changed replacement after planning before writing any additions', () => {
     executeInstallation(planInstallation({ sourceDir: PACKAGE_ROOT, target: 'agents', directory: tmpDir }));
     const plan = planInstallation({ sourceDir: PACKAGE_ROOT, target: 'agents', directory: tmpDir });
-    fs.writeFileSync(path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md'), 'changed after planning');
+    fs.writeFileSync(path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md'), 'changed after planning');
     assert.throws(
       () => executeInstallation(plan, { force: true, yes: true }),
       /Destination changed after planning/
@@ -168,7 +186,7 @@ describe('Snyk Expert Installer - Executor', () => {
 
   test('rolls back to previous usable installation if a fault occurs during replacement', () => {
     executeInstallation(planInstallation({ sourceDir: PACKAGE_ROOT, target: 'agents', directory: tmpDir }));
-    const targetFile = path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md');
+    const targetFile = path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md');
     fs.writeFileSync(targetFile, 'v1-custom');
     const plan = planInstallation({ sourceDir: PACKAGE_ROOT, target: 'agents', directory: tmpDir });
     let replacedCount = 0;

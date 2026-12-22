@@ -6,11 +6,16 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { ASSET_INVENTORY } from '../lib/install.js';
+import { ASSET_INVENTORY, getSourceInventory } from '../lib/install.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = path.resolve(__dirname, '..');
 const CLI_PATH = path.join(PACKAGE_ROOT, 'bin', 'install.js');
+const sourcePathFor = relPath => {
+  const asset = getSourceInventory(PACKAGE_ROOT).find(item => item.relPath === relPath);
+  assert.ok(asset, `Missing source inventory entry for ${relPath}`);
+  return asset.fullPath;
+};
 
 describe('Snyk Expert Installer - CLI & Packaging', () => {
   let tmpDir;
@@ -88,19 +93,25 @@ describe('Snyk Expert Installer - CLI & Packaging', () => {
     }
     assert.ok(seen.has('skills/cmd-snyk-remediate/SKILL.md'),
       'ASSET_INVENTORY must include skills/cmd-snyk-remediate/SKILL.md');
+    assert.ok(seen.has('skills/cmd-snyk-remediate/agents/snyk-expert.md'),
+      'ASSET_INVENTORY must include the nested specialist prompt');
+    assert.ok(!seen.has('agents/snyk-expert.md'),
+      'ASSET_INVENTORY must not install the specialist at the top-level agents path');
   });
 
   test('full CLI install creates the common resource tree with byte equality', () => {
     execFileSync('node', [CLI_PATH, '--target', 'agents', '--directory', tmpDir]);
     for (const rel of ASSET_INVENTORY) {
       const installedPath = path.join(tmpDir, '.agents', rel);
-      const sourcePath = path.join(PACKAGE_ROOT, '.agents', rel);
+      const sourcePath = sourcePathFor(rel);
       assert.ok(fs.existsSync(installedPath), `Missing installed asset: ${rel}`);
       assert.ok(
         fs.readFileSync(installedPath).equals(fs.readFileSync(sourcePath)),
         `Installed asset content does not match source: ${rel}`
       );
     }
+    assert.ok(!fs.existsSync(path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md')),
+      'Fresh install must not create a top-level specialist agent');
   });
 
   test('CLI rejects --yes without --force', () => {
@@ -116,7 +127,7 @@ describe('Snyk Expert Installer - CLI & Packaging', () => {
 
   test('CLI fails on collisions without --force', () => {
     execFileSync('node', [CLI_PATH, '--target', 'agents', '--directory', tmpDir]);
-    fs.writeFileSync(path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md'), 'MODIFIED');
+    fs.writeFileSync(path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md'), 'MODIFIED');
 
     assert.throws(
       () => execFileSync('node', [CLI_PATH, '--target', 'agents', '--directory', tmpDir], { stdio: 'pipe' }),
@@ -125,7 +136,7 @@ describe('Snyk Expert Installer - CLI & Packaging', () => {
         return true;
       }
     );
-    assert.equal(fs.readFileSync(path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md'), 'utf8'), 'MODIFIED');
+    assert.equal(fs.readFileSync(path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md'), 'utf8'), 'MODIFIED');
   });
 
   test('CLI collision regression for new cmd-snyk-remediate preserves unrelated sentinel', () => {
@@ -160,11 +171,11 @@ describe('Snyk Expert Installer - CLI & Packaging', () => {
 
   test('CLI succeeds on collisions with --force --yes', () => {
     execFileSync('node', [CLI_PATH, '--target', 'agents', '--directory', tmpDir]);
-    fs.writeFileSync(path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md'), 'MODIFIED');
+    fs.writeFileSync(path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md'), 'MODIFIED');
 
     execFileSync('node', [CLI_PATH, '--target', 'agents', '--directory', tmpDir, '--force', '--yes']);
     const srcAgent = path.join(PACKAGE_ROOT, '.agents', 'agents', 'snyk-expert.md');
-    const destAgent = path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md');
+    const destAgent = path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate', 'agents', 'snyk-expert.md');
     assert.ok(fs.readFileSync(destAgent).equals(fs.readFileSync(srcAgent)));
   });
 
@@ -177,10 +188,11 @@ describe('Snyk Expert Installer - CLI & Packaging', () => {
     const pkgInfo = parsed['@evcrate/snyk-expert'] || parsed[0];
     const packedPaths = pkgInfo.files.map(f => f.path);
 
-    for (const asset of ASSET_INVENTORY) {
+    for (const asset of getSourceInventory(PACKAGE_ROOT)) {
+      const packagePath = path.relative(PACKAGE_ROOT, asset.fullPath).split(path.sep).join('/');
       assert.ok(
-        packedPaths.includes(`.agents/${asset}`),
-        `Missing ${asset} in npm pack files`
+        packedPaths.includes(packagePath),
+        `Missing source asset ${packagePath} in npm pack files`
       );
     }
     assert.ok(packedPaths.includes('bin/install.js'));
@@ -206,7 +218,8 @@ describe('Snyk Expert Installer - CLI & Packaging', () => {
     const cmdDir = path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate');
 
     // Specialist actor
-    assert.ok(fs.existsSync(path.resolve(cmdDir, '../../agents/snyk-expert.md')));
+    assert.ok(fs.existsSync(path.resolve(cmdDir, 'agents/snyk-expert.md')));
+    assert.ok(!fs.existsSync(path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md')));
     // Sibling remediation skills
     assert.ok(fs.existsSync(path.resolve(cmdDir, '../snyk-fix/SKILL.md')));
     assert.ok(fs.existsSync(path.resolve(cmdDir, '../snyk-fix/references/finding-and-owner-contract.md')));
@@ -246,7 +259,8 @@ describe('Snyk Expert Installer - CLI & Packaging', () => {
       // Verify all assets exist and match source
       for (const rel of ASSET_INVENTORY) {
         const destFile = path.join(tmpDir, '.agents', rel);
-        const srcFile = path.join(PACKAGE_ROOT, '.agents', rel);
+        const packagedSource = path.relative(PACKAGE_ROOT, sourcePathFor(rel));
+        const srcFile = path.join(extractedPackageDir, packagedSource);
         assert.ok(fs.existsSync(destFile), `Missing extracted-installed asset: ${rel}`);
         assert.ok(fs.readFileSync(destFile).equals(fs.readFileSync(srcFile)),
           `Extracted-installed content mismatch: ${rel}`);
@@ -254,8 +268,10 @@ describe('Snyk Expert Installer - CLI & Packaging', () => {
 
       // Verify command skill resolves specialist and sibling links from bundle root
       const cmdDir = path.join(tmpDir, '.agents', 'skills', 'cmd-snyk-remediate');
-      assert.ok(fs.existsSync(path.resolve(cmdDir, '../../agents/snyk-expert.md')),
+      assert.ok(fs.existsSync(path.resolve(cmdDir, 'agents/snyk-expert.md')),
         'cmd-snyk-remediate must resolve specialist actor');
+      assert.ok(!fs.existsSync(path.join(tmpDir, '.agents', 'agents', 'snyk-expert.md')),
+        'Installer must not distribute specialist at the top-level agents path');
       assert.ok(fs.existsSync(path.resolve(cmdDir, '../snyk-fix/SKILL.md')),
         'cmd-snyk-remediate must resolve snyk-fix skill');
     } finally {

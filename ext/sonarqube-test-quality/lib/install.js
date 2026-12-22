@@ -30,6 +30,7 @@ export const ASSET_INVENTORY = [
   { source: 'references/worktree-remediation.md', destination: 'skills/sonarqube-test-quality/references/worktree-remediation.md' },
   { source: 'scripts/convert-sonar-report.mjs', destination: 'skills/sonarqube-test-quality/scripts/convert-sonar-report.mjs' },
   { source: 'scripts/fetch-sonar-issues.mjs', destination: 'skills/sonarqube-test-quality/scripts/fetch-sonar-issues.mjs' },
+  { source: 'scripts/parse-sonar-changelog.mjs', destination: 'skills/sonarqube-test-quality/scripts/parse-sonar-changelog.mjs' },
   { source: 'scripts/calculate-jacoco-coverage.mjs', destination: 'skills/sonarqube-test-quality/scripts/calculate-jacoco-coverage.mjs' },
   { source: 'scripts/vendor/sax.cjs', destination: 'skills/sonarqube-test-quality/scripts/vendor/sax.cjs' },
   { source: 'scripts/vendor/sax.LICENSE', destination: 'skills/sonarqube-test-quality/scripts/vendor/sax.LICENSE' },

@@ -399,10 +399,15 @@ const SUBAGENT_TOOL_NAMES = Object.freeze(Object.assign(Object.create(null), {
   runsubagent: true,
   'agent/runsubagent': true,
   task: true,
+  agent: true,
   subagent: true
 }));
 
 const UNRELATED_TOOL_NAMES = Object.freeze(Object.assign(Object.create(null), {
+  skill: true,
+  tool_search_tool: true,
+  rename_chat: true,
+  read_powershell: true,
   ask_user: true,
   askuserquestion: true,
   question: true,

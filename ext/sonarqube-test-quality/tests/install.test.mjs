@@ -21,6 +21,7 @@ const EXPECTED_ASSETS = [
   { source: 'references/worktree-remediation.md', dest: 'skills/sonarqube-test-quality/references/worktree-remediation.md' },
   { source: 'scripts/convert-sonar-report.mjs', dest: 'skills/sonarqube-test-quality/scripts/convert-sonar-report.mjs' },
   { source: 'scripts/fetch-sonar-issues.mjs', dest: 'skills/sonarqube-test-quality/scripts/fetch-sonar-issues.mjs' },
+  { source: 'scripts/parse-sonar-changelog.mjs', dest: 'skills/sonarqube-test-quality/scripts/parse-sonar-changelog.mjs' },
   { source: 'scripts/calculate-jacoco-coverage.mjs', dest: 'skills/sonarqube-test-quality/scripts/calculate-jacoco-coverage.mjs' },
   { source: 'scripts/vendor/sax.cjs', dest: 'skills/sonarqube-test-quality/scripts/vendor/sax.cjs' },
   { source: 'scripts/vendor/sax.LICENSE', dest: 'skills/sonarqube-test-quality/scripts/vendor/sax.LICENSE' },
@@ -415,8 +416,8 @@ describe('SonarQube common skill installer', () => {
       cwd: tempRoot, encoding: 'utf8'
     });
     assert.equal(cliResult.status, 0);
-    assert.match(cliResult.stdout, /Installed 40 file\(s\)/);
-    assert.match(cliResult.stdout, /\.agents\/skills.*and.*\.claude\/skills/);
+    assert.match(cliResult.stdout, /Installed 42 file\(s\)/);
+    assert.match(cliResult.stdout, /\.agents[\\/]skills.*and.*\.claude[\\/]skills/);
     assert.doesNotMatch(cliResult.stdout, new RegExp(`${project}/skills`));
 
     for (const asset of EXPECTED_ASSETS) {
@@ -579,7 +580,7 @@ describe('SonarQube common skill installer', () => {
       encoding: 'utf8'
     });
     assert.equal(cliResult.status, 0);
-    assert.match(cliResult.stdout, /Installed 40 file\(s\)/);
+    assert.match(cliResult.stdout, /Installed 42 file\(s\)/);
     assert.match(cliResult.stdout, /\.agents[\\/]skills.*and.*\.claude[\\/]skills/);
     for (const root of ['.agents', '.claude']) {
       const rootPath = path.join(targetDir, root);
@@ -910,8 +911,8 @@ describe('SonarQube common skill installer', () => {
       encoding: 'utf8'
     });
     assert.equal(cliResult.status, 0);
-    assert.match(cliResult.stdout, /Installed 20 file\(s\)/);
-    assert.match(cliResult.stdout, /\.claude\/skills/);
+    assert.match(cliResult.stdout, /Installed 21 file\(s\)/);
+    assert.match(cliResult.stdout, /\.claude[\\/]skills/);
     assert.ok(!fs.existsSync(path.join(project, '.agents')));
     assert.ok(fs.existsSync(path.join(project, '.claude', 'skills', 'sonarqube-test-quality', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(project, '.claude', 'skills', 'cmd-sonar-remediate', 'SKILL.md')));

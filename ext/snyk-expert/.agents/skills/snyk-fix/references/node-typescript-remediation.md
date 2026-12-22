@@ -2,6 +2,10 @@
 
 Executable-after-binding procedure for detecting package managers and lockfiles, tracing dependency owners, evaluating compatibility, applying coherent manifest and lockfile changes, and verifying resolution in Node.js and TypeScript projects.
 
+## Default one-shot binding
+
+Bind the target, relevant package/workspace, package-manager version, effective lockfile and format, scan scope, and exact owner values needed for the proposed change. Inspect lifecycle scripts before running commands and preserve existing user changes. Keep graph and command output in the active session; do not require manifest/lockfile hashes, a full worktree snapshot, or `output_dir`. Saved output, hashes, or pause/resume uses the durable binding below.
+
 ## 1. Prerequisites and trust boundaries
 
 - **Trusted-execution authorization**: Package managers (`npm`, `yarn`, `pnpm`), build scripts, test runners, local TypeScript compilers (`tsc`), and Snyk CLI can execute project code. Package manager installation triggers lifecycle scripts (`preinstall`, `install`, `postinstall`, `prepare`) that execute arbitrary code. Execution requires explicit caller authorization and a bounded host/process/network boundary. Missing authority before required execution starts is `blocked`; after started work it leaves `partial`.
@@ -27,9 +31,9 @@ Executable-after-binding procedure for detecting package managers and lockfiles,
   - [Node.js packages entry points](https://nodejs.org/api/packages.html#packages_package_entry_points)
   - Online documentation is authoring evidence, not proof of deployed CLI/toolchain behavior. Verify installed versions and effective output before relying on a template.
 
-## 2. Binding requirements
+## 2. Durable-mode binding requirements
 
-Before executing commands, bind the caller-supplied execution context:
+Use the retained binding below only for requested durable evidence, saved output, or pause/resume. Before those commands, bind the caller-supplied execution context:
 1. `target_root`: Canonical absolute path to target project repository.
 2. `package_root & manifest`: Exact path to `package.json`, its SHA-256 byte digest, and declared `scripts`.
 3. `baseline_identity`: Full tuple in [finding contract](finding-and-owner-contract.md), including report/scan/policy/manifests/lockfiles and user changes, not HEAD/package.json hashes alone. Do not assume HEAD proves a clean worktree.
@@ -38,7 +42,7 @@ Before executing commands, bind the caller-supplied execution context:
 6. `lockfile_identity`: Detected lockfile path, exact SHA-256 digest, and lockfile format version (`lockfileVersion` in `package-lock.json`, Yarn header, pnpm lockfileVersion).
 7. `tool_versions`: Verified versions of Node runtime (`process.versions.node`), package manager, and local TypeScript compiler (`tsc`).
 8. `workspace_root & topology`: Single-package repository or monorepo workspace; list of declared workspace packages and member `package.json` paths.
-9. `output_dir`: Parent-approved private artifact directory; verify resolved path, permissions, and no collision/symlink escape. Use unique filenames per command/package/stage; do not expose sensitive registry tokens or credentials publicly.
+9. `output_dir`: Optional; when output files are requested, use the caller-supplied directory. Use unique filenames per command/package/stage and redact credentials from chat summaries.
 10. `scan_scope`: Full observed scanner/version/organization/root/packages/options/policy/coverage identity, authorized development dependency scope (`--dev`), and authorized transmission boundary.
 
 ## 3. Package manager, lockfile, and workspace topology detection
@@ -186,7 +190,11 @@ Consume a read-only assessment through [Dependency Upgrade Review](../../depende
 2. Verify that proposed candidate versions and companion `@types/*` or peer packages exist in the authorized registry.
 3. Preserve `eligible`, `needs-approval`, `blocked` assessment reasons. Missing artifact/access is blocked; unclosed compatibility gaps (e.g. ESM break, engine bump, peer conflict) require human approval; no forced upgrade or unverified fallback.
 
-## 7. Pre-edit gates and coherent edit execution
+## Default one-shot verification
+
+Recheck the exact manifest/override values and preserve all unrelated work; no full worktree snapshot or retained N/count is needed. Inspect scripts before commands, verify the resolved graph, and run focused relevant tests. Probe consumers when behavior impact or a truthful `fixed` claim requires it. Main performs one comparable same-scope post-scan only after a mutation; without mutation the initial complete stdout scan is terminal. Return concise findings, owner changes, checks, and blockers in-session.
+
+## 7. Durable-mode pre-edit gates and coherent edit execution
 
 1. **Procedure existence enforcement**: Confirm single-writer access, verify baseline has not drifted from delegation record, snapshot pre-existing user changes (staged, unstaged, untracked), and enforce that a concrete procedure exists and is validated **before ANY owner update**. Applying an ad-hoc update to an earlier owner (such as updating Rimraf without an established procedure) while postponing the stop to a subsequent owner (such as Vitest) is strictly forbidden. If an ecosystem procedure does not exist, stop (`blocked`) prior to any target modification.
 2. **Pre-update test baseline execution**: Prior to modifying any files or running update commands, inspect scripts and execute target tests to capture baseline passing, failing, and skipped test counts under execution authorization. If baseline test evidence cannot be obtained, stop before editing. After an update has been applied, never pretend that rerunning tests reconstructs the original baseline without an authorized isolated reconstruction.
@@ -201,7 +209,7 @@ Consume a read-only assessment through [Dependency Upgrade Review](../../depende
    - Never edit lockfiles by hand.
    - Record owned hunks and before/after SHA-256 hashes of `package.json` and lockfile.
    - Recheck baseline before any subsequent change set.
-## 8. Verification, typechecking, build and concrete runtime probes
+## 8. Durable-mode verification, typechecking, build and concrete runtime probes
 
 After modifying manifests and updating the lockfile, run verification:
 
@@ -229,17 +237,19 @@ After modifying manifests and updating the lockfile, run verification:
    - *Behavioral probe*: Execute application paths utilizing the upgraded library and assert expected behavior.
 5. **Probe failure stop**: If typecheck, build, tests, or runtime probes fail, **STOP (`partial`)**. Record failure details; initiate selective rollback of only owned edits if authorized.
 6. **Local verification handoff**: When graph inspection, local compiler typecheck, build, regression tests, and runtime probes succeed, specialist hands off to main with `local verification complete; Snyk verification pending`, returning the updated baseline identity, covered paths, and required post-scan command expectations. Specialist does not redundantly execute the live Snyk rescan.
-## 9. Snyk scan invocation, manifest/workspace commands, and coverage gates
+## 9. Snyk scan invocation and coverage gates
 
-General Snyk CLI acquisition, operator authorization, authentication (browser OAuth, CI tokens), global flags, and baseline artifact conventions are defined in [Snyk CLI execution workflow](../../snyk-cli/references/cli-workflow.md). Main alone owns authentic baseline and post-remediation live Snyk scanning. This section provides the concrete manifest and workspace scanning command templates and mandatory coverage gates that main executes and against which specialist proposals are validated.
+General Snyk CLI acquisition, operator authorization, authentication (browser OAuth, CI tokens), global flags, and output conventions are defined in [Snyk CLI execution workflow](../../snyk-cli/references/cli-workflow.md). Main owns authentic live Snyk scanning. One-shot mode runs one stdout JSON baseline, which is terminal without mutation; after a change, Main performs one comparable same-scope post-scan. Durable mode retains baseline and post-remediation scan history.
 
-Main executes baseline and post-remediation scans with identical scope:
+### Default one-shot scan
 
-### Command templates
-- **Shell schema**: `snyk test <captured-scope-options> --json-file-output="<safe-artifact>"`; replace each placeholder with separately quoted authorized literal arguments.
+Run `snyk test <captured-scope-options> --json` with the authorized manifest/workspace scope and keep complete output in-session. Do not bind `output_dir` or save a report unless requested.
+
+### Durable-mode saved-output command templates
+- **Shell schema**: `snyk test <captured-scope-options> --json-file-output="<requested-output>"`; replace each placeholder with separately quoted literal arguments.
 - **Argv**: `["snyk", "test", ...scanArgs, "--json-file-output=" + scanOutput]`. `scanArgs` is a list, not a joined string; use distinct baseline and post output paths.
 
-### Manifest and workspace scanning commands
+### Durable-mode saved-output scan examples
 
 | Project type | Package manager | Scope & Target | Bound argv template |
 |---|---|---|---|
@@ -275,8 +285,8 @@ Before crediting any scan result as valid evidence, evaluate these mandatory cov
    - `snyk code test` performs Static Application Security Testing (SAST) on application source code.
    - **Strict boundary**: Snyk Code findings are source code flaws, NOT dependency graph issues. Source findings must never be conflated with the dependency owner graph or remediated through dependency updates.
 6. **JSON output and option restrictions**:
-   - Output structured evidence via `--json-file-output="<safe-artifact>"`.
-   - `--show-vulnerable-paths` is unsupported with `--json-file-output` and must be omitted.
+  - Default one-shot keeps complete JSON stdout in-session; use `--json-file-output="<requested-output>"` only for durable mode or an explicitly requested saved artifact.
+  - `--show-vulnerable-paths` is unsupported with `--json-file-output` and must be omitted when saving output.
 7. **Exit code evaluation**:
    - `0`: Scan complete, no vulnerabilities detected.
    - `1`: Scan complete, vulnerabilities detected.
@@ -300,6 +310,6 @@ Before crediting any scan result as valid evidence, evaluate these mandatory cov
 | Transitive override unreviewed / breaks consumers | Defer override; preserve blocker and human-gate reasons | Review impact across all consumers; obtain explicit human approval for override |
 | Exact gated proposal lacks approval | No gated write; `needs-approval` before required execution, otherwise `partial` | Main collects exact current-baseline human decision |
 | Local compiler / tsc missing | Stop typecheck; do not run unpinned `npx` | Verify local devDependencies install or obtain explicit compiler execution authority |
-| Graph / typecheck / build / test / runtime failure | Stop dependent sets; `partial`, findings remaining/unverified as evidenced | Diagnose, preserve outputs and new risks; rollback only safely authorized owned hunks |
+| Graph / typecheck / build / test / runtime failure | Stop dependent sets; `partial`; findings are `unverified` until a completed comparable post-scan confirms current presence | Diagnose, preserve outputs and new risks; recover only through authorized rollback or a new counted forward repair |
 | Scanner failure (exit 2, 3, or workspace error) | Record failed / incomplete evidence; `partial` | Diagnose scanner error / flags; do not credit failed scan as fixed findings |
 | Local verification passed, pending live scan | Handoff to main; `local verification complete; Snyk verification pending` | Main executes authentic same-scope live Snyk rescan before any terminal completion |
