@@ -112,7 +112,7 @@ Before entering any remediation stage, the parent orchestrator binds available r
 ### 3.6 Scanner Lifecycle and Upload (`CK_VERIFY_IMPORT`, `CK_UPLOAD`)
 1. Verify the reviewed diff and branch/PR selector are represented in the Markdown report. Do not run Git status or compare commit state. Verify two-factor coverage report freshness per `project-discovery.md §2`.
 2. Verify explicit upload authorization naming target server URL, project keys, and selectors.
-3. Persist and approve the per-target `CK_UPLOAD` in-flight intent in sonar-report.md per §5.1, then dispatch `evidence_actor_id` in `verify-upload` mode with selected skill root, checkout root, per-target execution root/manifest absolute paths and marker approval. Persistence failure prohibits dispatch.
+3. Persist and approve the per-target `CK_UPLOAD` in-flight intent in sonar-report.md per §5.1, then dispatch `evidence_actor_id` in `verify-upload` mode with selected skill root, per-target execution root/manifest absolute paths and marker approval. Persistence failure prohibits dispatch.
 4. Evidence actor executes approved lifecycle commands in declared order with explicit per-command `cwd: execution_root`, writes only discovered scanner scratch (e.g., `${project.build.directory}/sonar/` or `.scannerwork/`), uploads payload over TLS, and captures `ceTaskId`.
 
 ### 3.7 Background Task Tracking (`CK_TASK_WAIT`)

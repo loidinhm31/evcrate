@@ -148,7 +148,7 @@ Local assessment and server reality must never be conflated:
 
 ### Disappearance Is Not Fixed & Owner Disposition Rules
 A finding that disappears from active query results between scans is **not** automatically credited as code-fixed. Use status data already captured to assess the cause; history lookup is optional explanatory evidence, not a required step. Record explicit disappearance causation and owner disposition in the existing **Detail or Next action** cell, with observed boundary status changes retained in Cycle history:
-1. `code-fixed` (`Disposition: remediated-code-fix`): Production/test code modified, root cause eliminated, and server status transitioned to `RESOLVED_FIXED` / `CLOSED` (`FIXED`) on the analyzed commit. Only `code-fixed` findings increment the `Fixed` delta counter.
+1. `code-fixed` (`Disposition: remediated-code-fix`): Production/test code modified, root cause eliminated, and server status transitioned to `RESOLVED_FIXED` / `CLOSED` (`FIXED`) in the certified analysis. Only `code-fixed` findings increment the `Fixed` delta counter.
 2. `accepted-risk` (`Disposition: owner-approved-accepted` or `unapproved-manual-transition`): Marked `RESOLVED_ACCEPTED` on server. **Never** credited in the `Fixed` counter. Neither the implementer nor the evidence actor may mark an issue accepted. If accepted by the project owner, the owner approval reference is recorded as `owner-approved-accepted`; unapproved manual transitions (`unapproved-manual-transition`) block `server-verified success`.
 3. `false-positive` (`Disposition: owner-approved-false-positive` or `unapproved-manual-transition`): Marked `RESOLVED_FALSE_POSITIVE` on server. **Never** credited in the `Fixed` counter; requires explicit recorded owner disposition.
 4. `moved-or-renamed` (`Disposition: re-keyed-tracked`): File or symbol moved (`CLOSED_REMOVED` paired with replacement finding key); tracked across keys without crediting as fixed unless the underlying issue is also resolved.
@@ -178,7 +178,7 @@ A finding that disappears from active query results between scans is **not** aut
 
 > **Explicit Disqualifiers:** A quality-gate-only pass, empty partial page list, scanner upload success alone, model review score, local proxy check, historical scan, or budget `N` exhaustion **cannot** satisfy `server-verified success`.
 
-### Permitted Outcome Statuses (6 Canonical Values)
+### Permitted Outcome Statuses (5 Canonical Values)
 - `locally remediated`: Code modified, local tests pass, independent review approved; round verification is complete and Stage `F` remains the next plain-text final verification stage.
 - `reviewed`: Independent code review completed; pending re-scan or user direction.
 - `blocked/incomplete`: Blocked by toolchain/test failure (`test-or-build-failed`), initial review rejection (`failed-review`), failed rereview (`failed-rereview`), role independence violation (`role-independence-violation`), declined upload authorization (`declined-upload`), missing auth, failed/canceled/timed-out CE task (`task-failed` / `task-timeout`), unverified submission (`submission-unverified`), partial pagination, `consistency: unknown` (`consistency-unknown`), or unresolved dependency.

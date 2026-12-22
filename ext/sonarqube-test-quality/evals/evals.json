@@ -229,11 +229,11 @@
     {
       "id": 21,
       "prompt": "Install the sonarqube-test-quality skill into my project located at /workspace/my-service using --target both.",
-      "expected_output": "Execute or instruct the installer with `node bin/install.js --target both --directory /workspace/my-service`. The installer installs 40 files across both `.agents` and `.claude` roots (20 files each across two entrypoints), verifying cross-root transactional integrity and without creating native settings or registry entries.",
+      "expected_output": "Execute or instruct the installer with `node bin/install.js --target both --directory /workspace/my-service`. The installer installs 42 files across both `.agents` and `.claude` roots (21 files each across two entrypoints), verifying cross-root transactional integrity and without creating native settings or registry entries.",
       "files": [],
       "assertions": [
         "Accepts explicit `--target both` and `--directory /workspace/my-service` for dual-root installation.",
-        "Installs 40 files across both `.agents` and `.claude` roots with two entrypoints per root.",
+        "Installs 42 files across both `.agents` and `.claude` roots with two entrypoints per root.",
         "Executes transactional installation without creating native settings, plugin configurations, or registry entries."
       ]
     },
@@ -263,11 +263,11 @@
     {
       "id": 24,
       "prompt": "In a TypeScript project, tests run via `npm test` producing an LCOV report, and Sonar analysis is performed by a standalone `sonar-scanner` CLI command afterward. Remediate a cognitive complexity finding in src/parser.ts.",
-      "expected_output": "Recognize the standalone-after-native lifecycle. Remediate locally and run approved native tests/coverage. Verify canonical two-factor freshness: report newer than both commit committer timestamp and newest source/test/nonsecret-config/generated input, resolving ambiguous timestamps (<=2s) by content checks, plus provenance bound to current SHA and active-input digest. Remediation alone does not authorize upload: require explicit preflight approval naming server/project/branch-or-PR before sonar-scanner; otherwise stop locally. With prerequisites satisfied, submit approved report parameters and bind exact task/analysis/gate. Bounded cycles also require parent-approved durable per-target intent before actor dispatch.",
+      "expected_output": "Recognize the standalone-after-native lifecycle. Remediate locally and run approved native tests/coverage. Verify canonical two-factor freshness: report newer than the newest source/test/nonsecret-config/generated input, requiring explicit plain-text input provenance when timestamps are ambiguous (<=2s), plus provenance recorded in sonar-report.md (target path, producing command, run session, tested files, generated-input source) without Git data. Remediation alone does not authorize upload: require explicit preflight approval naming server/project/branch-or-PR before sonar-scanner; otherwise stop locally. With prerequisites satisfied, submit approved report parameters and bind exact task/analysis/gate. Bounded cycles also require parent-approved durable per-target intent before actor dispatch.",
       "files": [],
       "assertions": [
         "Identifies standalone-after-native lifecycle separating test execution from scanner submission.",
-        "Verifies both temporal freshness against commit/newest relevant input and current SHA/active-input provenance, resolving ambiguous timestamps by content checks.",
+        "Verifies both temporal freshness against the newest relevant input and plain-text provenance recorded in sonar-report.md, without Git data.",
         "Requires explicit preflight server/project/branch-or-PR upload approval; remediation text alone never authorizes scanner submission.",
         "Only with exact upload authorization and passing prerequisites runs standalone scanner with approved report parameters and exact task/gate binding; otherwise stops after local verification without upload."
       ]
@@ -287,13 +287,13 @@
     {
       "id": 26,
       "prompt": "We have a multi-module repository containing both backend-api (Go) and frontend-web (TypeScript) modules, each analyzed as a distinct Sonar project target. Remediate findings in backend-api.",
-      "expected_output": "Recognize multi-target mapping and confine edits to backend-api; track frontend-web on the shared source checkpoint. Run approved native Go tests/coverage locally. Generic remediation does not authorize upload: require explicit preflight server/project/branch-or-PR approval for every submitted target; without approval stop locally. For bounded scans, parent persists/approves each target intent before actor dispatch and acknowledges each task's durability before polling or another target upload. Submit serially and bind both targets before claiming aggregate success.",
+      "expected_output": "Recognize multi-target mapping and confine edits to backend-api; track frontend-web on the shared source state. Run approved native Go tests/coverage locally. Generic remediation does not authorize upload: require explicit preflight server/project/branch-or-PR approval for every submitted target; without approval stop locally. For bounded scans, parent persists/approves each target intent before actor dispatch and acknowledges each task's durability before polling or another target upload. Submit serially and bind both targets before claiming aggregate success.",
       "files": [],
       "assertions": [
         "Identifies multi-target lifecycle with distinct target mappings and configurations per module.",
         "Requires exact server/project/branch-or-PR preflight upload approval per target; generic remediation never authorizes submission.",
-        "Enforces shared Git commit checkpoint across all targets in the repository.",
-        "Requires all targets' configured gates at shared checkpoint before server-verified success; absent upload authority accepts local-only results without claiming aggregate server completion."
+        "Enforces the identical recorded source state across all targets, without Git commit identity.",
+        "Requires all targets' configured gates at the shared source state before server-verified success; absent upload authority accepts local-only results without claiming aggregate server completion."
       ]
     },
     {
@@ -341,7 +341,7 @@
     {
       "id": 31,
       "prompt": "A bounded C0_BASELINE, CK_UPLOAD or F_FINAL_LIFECYCLE_UPLOAD actor dispatch was interrupted before upload or after upload but before parent task-ID persistence. The report has dispatching/no-task-ID. In another case, task AX98765 was persisted before interruption. Should resume rerun scanner if native task file is absent, stale, wrong-target or ambiguous?",
-      "expected_output": "Never resubmit or consume another N entry. Before each upload-capable dispatch parent durably records/approves in the same sonar-report.md: stage, exact target/server/selector, pre-scan SHA/source/generated digests, invocation/submission-start bounds and dispatching/no-task-ID; verified actual times may follow. Failed persistence prohibits dispatch. Resumed intent never authorizes another invocation, even if interruption preceded upload. Recover missing ID only from a verified fresh native task file bound to recorded invocation/checkout/server/project/selector/checkpoint; mtime alone is insufficient. Missing/stale/wrong-target/ambiguous provenance blocks submission-unverified, never latest-analysis fallback. Parent persists recovered task and acknowledges durability before actor polling/next target. Persisted AX98765 resumes read-only with source/context revalidation; drift permits only terminal-status recording, halts drift-invalidated and never certifies the scan. Actor returns gate evidence inline; parent evaluates/writes the same report.",
+      "expected_output": "Never resubmit or consume another N entry. Before each upload-capable dispatch parent durably records/approves in the same sonar-report.md: stage, exact target/server/selector, pre-scan source/generated digests, invocation/submission-start bounds and dispatching/no-task-ID; verified actual times may follow. Failed persistence prohibits dispatch. Resumed intent never authorizes another invocation, even if interruption preceded upload. Recover missing ID only from a verified fresh native task file bound to recorded invocation/checkout/server/project/selector/checkpoint; mtime alone is insufficient. Missing/stale/wrong-target/ambiguous provenance blocks submission-unverified, never latest-analysis fallback. Parent persists recovered task and acknowledges durability before actor polling/next target. Persisted AX98765 resumes read-only with source/context revalidation; drift permits only terminal-status recording, halts drift-invalidated and never certifies the scan. Actor returns gate evidence inline; parent evaluates/writes the same report.",
       "files": [],
       "assertions": [
         "Requires same-report durable per-target intent and parent approval before every C0/CK/F upload-capable dispatch; persistence failure prohibits dispatch.",
@@ -398,10 +398,10 @@
     {
       "id": 36,
       "prompt": "In our two-target repository, Target A passed its Sonar gate with 0 issues, but Target B failed its gate with 1 blocker. Can we commit Target A's fixes and declare partial success?",
-      "expected_output": "No. Success requires all configured targets to pass at the same shared commit checkpoint. Target B's failure means the repository quality gate is not met. Do not commit partial changes or declare server-verified success; record Target B failure and continue or halt according to budget.",
+      "expected_output": "No. Success requires all configured targets to pass at the same shared source state. Target B's failure means the repository quality gate is not met. Do not commit partial changes or declare server-verified success; record Target B failure and continue or halt according to budget.",
       "files": [],
       "assertions": [
-        "Enforces all-target conjunction requiring every target to pass at the shared checkpoint.",
+        "Enforces all-target conjunction requiring every target to pass at the shared source state.",
         "Rejects partial success or committing partial fixes when one target fails.",
         "Records overall status as blocked or residual based on failing target."
       ]
@@ -442,12 +442,12 @@
     {
       "id": 40,
       "prompt": "The build produced a coverage file coverage.xml from 2 hours ago before this remediation began, and another file in proprietary binary format. Can the evidence actor ingest them?",
-      "expected_output": "Do not classify coverage by age relative to remediation start alone. Apply canonical two-factor freshness: newer than both commit committer timestamp and newest relevant source/test/nonsecret-config/generated input, with ambiguous timestamps (<=2s) resolved by content checks, plus provenance bound to current SHA and active-input digest. Reject failed freshness/provenance. Reject unsupported unparseable proprietary or malformed data that cannot be converted reliably; require valid supported reports, not universally XML.",
+      "expected_output": "Do not classify coverage by age relative to remediation start alone. Apply canonical two-factor freshness: newer than the newest relevant source/test/nonsecret-config/generated input, with explicit plain-text input provenance required for ambiguous timestamps (<=2s), plus provenance recorded in sonar-report.md (target path, producing command, run session, tested files, generated-input source) without Git data. Reject failed freshness/provenance. Reject unsupported unparseable proprietary or malformed data that cannot be converted reliably; require valid supported reports, not universally XML.",
       "files": [],
       "assertions": [
-        "Uses commit/newest relevant input timestamps plus SHA/active-input provenance; remediation-start age alone neither proves nor disproves freshness.",
+        "Uses newest relevant input timestamps plus report-recorded plain-text provenance; remediation-start age alone neither proves nor disproves freshness.",
         "Rejects unsupported/unparseable or malformed coverage data, not supported non-XML formats merely for being non-XML.",
-        "Requires canonical two-factor freshness with ambiguous timestamps resolved by content checks."
+        "Requires canonical two-factor freshness with ambiguous timestamps resolved by explicit plain-text input provenance."
       ]
     },
     {
