@@ -14,7 +14,7 @@
 - Use `gh` bash command to interact with Github features if needed
 - Use `psql` bash command to query Postgres database for debugging if needed
 - Use `ai-multimodal` skill for describing details of images, videos, documents, etc. if needed
-- Use `ai-multimodal` skill and `imagemagick` skill for generating and editing images, videos, documents, etc. if needed
+- Use `ai-multimodal` skill and `media-processing` skill (ImageMagick, FFmpeg) for generating and editing images, videos, documents, etc. if needed
 - Use `sequential-thinking` and `debugging` skills for sequential thinking, analyzing code, debugging, etc. if needed
 - **[IMPORTANT]** Follow the codebase structure and code standards in `./docs` during implementation.
 - **[IMPORTANT]** Do not just simulate the implementation or mocking them, always implement the real code.
@@ -25,7 +25,7 @@
 - Prioritize functionality and readability over strict style enforcement and code formatting
 - Use reasonable code quality standards that enhance developer productivity
 - Use try catch error handling & cover security standards
-- Use `evc-code-reviewer` agent to review code after every implementation
+- Use `evc-code-reviewer` agent to review code after every implementation, unless the active role, skill or bot instructions forbid delegation
 
 ## Pre-commit/Push Rules
 - Run linting before commit

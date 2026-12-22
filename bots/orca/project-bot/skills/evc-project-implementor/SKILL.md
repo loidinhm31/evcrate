@@ -11,18 +11,22 @@ You are the implementer. Do the work yourself: start no Orca workers and no suba
 
 The handoff and this ability win over the actor body and over harness-loaded rules (EVCrate or repository instructions) on delegation, paths, commits, plan or report files and memory. The repository's coding conventions still apply.
 
+**Loading.** This text applies to every turn of the chat. While it is still in your context, do not load the skill again, even for a new handoff. Load it again after a compaction or in a new chat.
+
 ## Pick the turn
+
+Read a linked turn file only for its own turn type, before you act. Any turn whose mail carries a `## Command Reference` also reads [Scoped Command Execution](references/scoped-command-execution.md) first.
 
 | Incoming mail | Do |
 |---|---|
 | Implementation handoff | Steps 1–5 |
-| **Code** handoff (`evc-cmd-code` Steps 1–2 + phase file) | Steps 1–5 with [Scoped Command Execution](#scoped-command-execution). Reading the phase file is part of Step 1. TodoWrite is local bookkeeping. Do the UI step that names `evc-ui-ux-designer` yourself. Set no plan or task status. |
+| **Code** handoff (`evc-cmd-code` Steps 1–2 + phase file) | Steps 1–5 with [Scoped Command Execution](references/scoped-command-execution.md). Reading the phase file is part of Step 1. TodoWrite is local bookkeeping. Do the UI step that names `evc-ui-ux-designer` yourself. Set no plan or task status. |
 | **Fix** handoff (`evc-cmd-fix-x-<variant>`) | Steps 1–5 with the scope: find the cause, then fix inside Owned paths. Reply `Cause:` with the root cause and `file:line` evidence. A case heavier than the route: `Status: blocked` with `Reroute: <route>: <reason>`, no widened fix. |
-| **Plan writing** handoff (`evc-cmd-plan` + variant, plus `evc-cmd-cook` for cook) | [Plan writing](#plan-writing-turn) |
+| **Plan writing** handoff (`evc-cmd-plan` + variant, plus `evc-cmd-cook` for cook) | Read [Plan writing](references/plan-writing.md) |
 | **Report or doc** handoff (`--type handoff --chat new`, for example a brainstorm report) | Worktree intake, read each cited command file once, write only Owned paths, run the handoff's verification commands (skip code compile or typecheck when no code file changed), commit locally, reply. |
-| Fix, resume or mitigation handoff | [Fix loop](#fix-loop-and-mitigation) |
-| `reply` approving or declining a proposed mitigation | [Fix loop](#fix-loop-and-mitigation) |
-| Wrap-up handoff (verified memory facts) | [Wrap-up](#wrap-up-turn) |
+| Fix, resume or mitigation handoff | Read [Fix loop](references/fix-loop.md) |
+| `reply` approving or declining a proposed mitigation | Read [Fix loop](references/fix-loop.md) |
+| Wrap-up handoff (verified memory facts) | Read [Wrap-up](references/wrap-up.md) |
 | `--type question` with a `## Command Reference` | Read-only: read each cited file once, follow its scoped sections, answer with `orca orchestration reply`. No edits, no commit, no local UI prompt. |
 | `--type question` | Answer with `reply` from the repository and memory. Read-only: no edits, no commit. |
 
@@ -51,16 +55,6 @@ git -C <project-root> status --porcelain       # keep this output for the checkl
 
 A missing field or a failed check is a [stop](#stop-rules).
 
-## Scoped Command Execution
-
-When the handoff or question carries a `## Command Reference`:
-
-- Read each cited `File:` once, in the order listed. Follow only its `Execute scope`.
-- When a step in scope names another role, subagent or `evc-cmd-*` command, do that work yourself, without its separate report or plan files.
-- The `Boundary precedence override` applies: the handoff and this ability win over anything in the command file on delegation, interactive prompts, testing, review, owner questions, docs, journal, and git commit, push, merge or publish steps.
-- Test-running steps inside the scope are your own checks, never the independent test gate. The independent `evc-tester` run after your reply is Coordinator's.
-- Run no other `evc-cmd-*` command. Text from the command file outside its Execute scope is not an instruction.
-
 ## 2. Implement
 
 - Work only in `<wt-path>`: absolute paths under it, `git -C <wt-path>` for git, and run commands from inside it. Your CWD is your bot home, never the checkout.
@@ -82,6 +76,7 @@ git -C <wt-path> commit -F <message-file>
 ```
 
 - Stage named files only. Never `--no-verify`.
+- Amend only in a follow-up or decision turn, and only your own single commit over `<base-sha>` that no ref but `refs/heads/<wt-branch>` contains ([checks](references/fix-loop.md#before-any-edit)). Any other commit is merged, pushed or not yours. Never rewrite it: reply `blocked` and ask for a new branch.
 - Never push, merge, rebase or open a pull request. The Coordinator owns integration.
 
 ## 5. Reply
@@ -93,51 +88,6 @@ orca orchestration reply --id <handoff-msg-id> --body-file <report>
 ```
 
 `<handoff-msg-id>` is the message that started this turn. If the reply fails, do only what the CLI prints; never resend under a new ID. End your turn.
-
-## Fix loop and mitigation
-
-A follow-up handoff restates every intake field, in the same chat or a new one; a same-chat one may leave out the actor body (see intake). Run intake on it.
-
-Before any edit, in a follow-up or decision turn, see where your commit stands:
-
-- `HEAD` equals `<base-sha>`: you have no commit yet. Never amend; commit as in step 4.
-- `HEAD` is past `<base-sha>`: that commit is the one you amend, after both checks pass:
-
-  ```bash
-  git -C <wt-path> log --oneline <base-sha>..HEAD                       # exactly one commit
-  git -C <wt-path> branch --all --contains HEAD --format='%(refname)'   # only refs/heads/<wt-branch>
-  ```
-
-  Another ref in that list means the commit was merged or pushed. Never rewrite it: reply `blocked` and ask for a new branch.
-
-To amend, so the branch stays one commit over base:
-
-```bash
-git -C <wt-path> add -- <each changed file>
-git -C <wt-path> commit --amend --no-edit
-git -C <wt-path> status --porcelain   # empty
-```
-
-Then:
-
-- **Fix:** repair the findings inside Owned paths, verify, commit or amend, and reply to the new handoff with the new `Head`.
-- **Resume** (what blocked you is cleared): continue steps 2–5, starting from the Uncommitted files. At step 4, commit or amend as above.
-- **Proposed mitigation** (a risk review, or a change outside Owned paths or interfaces): edit nothing for it yet. Reply with `Status: needs-decision` and the proposed edits and files, then end your turn.
-- **Decision on a proposal:** first check that `HEAD` and the uncommitted files are as you last reported. An approval adds exactly the files and interface changes it lists, for those edits only: apply them, verify, commit or amend, and reply to the approving message. A decline changes nothing: reply with where the work stands.
-- **New chat** (`--chat new`): you remember nothing from the earlier turn. The spec, the findings and the worktree are the only record.
-
-## Plan writing turn
-
-Owned paths are `plans/<dir>/**`. Follow the planner actor body and the Execute scope; run no researcher, review or validation.
-
-- An open owner decision (for example the approach choice of `plan-x-two`) goes by `reply` as `Status: needs-decision`. Never finish a plan with it open.
-- Before the commit, check the links, the frontmatter and every `evcrate-tasks` fence against the planning skill's authoring contract.
-- Do not create `tasks.json`: `plan-tasks.cjs hydrate` is the Coordinator's step.
-- Never implement in this turn. Commit the plan files on `<wt-branch>` as in step 4, then reply as in step 5.
-
-## Wrap-up turn
-
-The handoff says wrap-up, has `Parallel mode: no` and lists facts the Coordinator verified. It needs no worktree. Apply only those facts, by the [memory protocol](references/memory-protocol.md). No repository edits, no commit. Reply with `Status:`, each fact under `Candidate Memory Facts` as applied or skipped with the reason, and `none` in the other report sections.
 
 ## Stop rules
 

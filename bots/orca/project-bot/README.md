@@ -18,7 +18,11 @@ The kit is plain files. It has no scripts and grants no permissions. `evcrate bo
 | `template.json` | Template ID, version and the managed targets |
 | `SOUL.template.md` | The bot's purpose and identity, plus two managed blocks: `how-i-work` and `never` |
 | `memory-seed.md` | Lines added once to the bot's `MEMORY.md` |
-| `skills/evc-project-implementor/SKILL.md` | The implementation ability |
+| `skills/evc-project-implementor/SKILL.md` | The implementation ability: turn table, intake, commit limits and Stop rules |
+| `skills/evc-project-implementor/references/scoped-command-execution.md` | Read when the mail carries a `## Command Reference` |
+| `skills/evc-project-implementor/references/fix-loop.md` | Read for fix, resume, mitigation and decision turns |
+| `skills/evc-project-implementor/references/plan-writing.md` | Read for plan writing turns |
+| `skills/evc-project-implementor/references/wrap-up.md` | Read for wrap-up turns |
 | `skills/evc-project-implementor/references/reply-and-handoff.md` | Reply contract and handoff fields |
 | `skills/evc-project-implementor/references/verification-checklist.md` | Checks before a `done` reply |
 | `skills/evc-project-implementor/references/memory-protocol.md` | Where knowledge lives and when it is written |
