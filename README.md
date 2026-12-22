@@ -75,13 +75,13 @@ evcrate resources list|get
 evcrate imports preview|apply
 evcrate scopes list|get|assign|remove|enable|disable
 evcrate changes preview|apply
-evcrate bots list [--template orca-project-bot]
-evcrate bots status --name <bot>|--all
-evcrate bots install --template orca-project-bot --name <bot> --project-id <id> --project-name <name> --project-root <path> --dry-run|--apply [--force]
-evcrate bots update --name <bot>|--all --dry-run|--apply [--force]
+evcrate bots list [--template <id>] [--json]
+evcrate bots status (--name <bot> | --all) [--json]
+evcrate bots install --template orca-project-bot --name <bot> --project-id <id> --project-name <name> --project-root <path> [--bot-home <path>] [--branch <ref>] [--stack <text>] [--template-dir <path>] [--force] (--dry-run | --apply) [--json]
+evcrate bots update (--name <bot> | --all) [--template <id>] [--template-dir <path>] [--force] (--dry-run | --apply) [--json]
 ```
 
-`bots` installs and updates Orca project bots from the `orca-project-bot` template in `bots/orca/project-bot/` ([kit README](bots/orca/project-bot/README.md)). `status`/`update` take exactly one of `--name`/`--all`; `install`/`update` take exactly one of `--dry-run`/`--apply`.
+`bots` installs and updates Orca project bots from the `orca-project-bot` template in `bots/orca/project-bot/` ([kit README](bots/orca/project-bot/README.md)); run `--apply` only while the bot is idle. `status`/`update` take exactly one of `--name`/`--all`; `install`/`update` take exactly one of `--dry-run`/`--apply`.
 
 ### Release test gate
 
@@ -142,6 +142,8 @@ mode is `native`. Invalid or unreadable config stops the bot's dispatch. For Orc
 dispatch, run the bot in Orca with the desired worker harness installed and
 enabled. No separate qualification report or hash is needed. See
 [coordinator bot routing](docs/system-architecture.md#coordinator-bot-routing).
+
+For persistent per-project implementor bots installed with `evcrate bots install`, see the [project-bot kit](bots/orca/project-bot/README.md) and [Orca bot architecture](docs/orca-bot-architecture.md) (3-pattern routing, Step 2 worktree handoff, and template lifecycle).
 
 ### First-time Orca worker setup
 
@@ -279,6 +281,7 @@ The companion contributes an `EVCrate` Activity Bar icon and `Model Bindings` si
 
 - [Agent guidance](./AGENTS.md) — shared agent workflows and subagent completion contract.
 - [System architecture](./docs/system-architecture.md) — distribution, wire, context, and publication contracts.
+- [Orca bot architecture](./docs/orca-bot-architecture.md) — hub-and-spoke project-bot routing and `evcrate bots` lifecycle.
 - [Project overview and PDR](./docs/project-overview-pdr.md) — requirements, acceptance criteria, and release gates.
 - [Code standards](./docs/code-standards.md) — implementation and review rules.
 - [Codebase summary](./docs/codebase-summary.md) — source/module map from Repomix.
