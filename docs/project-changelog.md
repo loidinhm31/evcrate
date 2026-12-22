@@ -2,8 +2,27 @@
 
 ## Unreleased
 
-**Updated:** 2026-12-12
+**Updated:** 2026-12-16
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-12-16 — feat(bots): cross-harness `evc-cmd-*` routing; `orca-project-bot` 1.1.0
+
+- The Coordinator now resolves the actor and `evc-cmd-*` file in the target harness's own layout (project bot `agent`, worker `worker.harness`; worktree copy first, then HOME; missing file or remote target stops) instead of assuming `~/.claude/`. It tests the file with `[ -f ]`, never reads a command body, and passes `## Command Reference` (path, Execute scope, boundary override); the actor body goes to a project bot on `--chat new` only.
+- `workflow-map.md` gained Command routes and fix tables: project bot gets scoped `evc-cmd-code` Steps 1–2, `evc-cmd-fix-x-*` (replies `Cause:`/`Reroute:`; heavier cases reroute automatically, lighter need the owner) and `evc-cmd-plan*` (bot is default plan author); owner model/effort goes through `orca bot set` on an idle bot. New `tests/bots/workflow-map-routing.test.mjs` checks the tables against the command files.
+- `orca-project-bot` `1.0.0` → `1.1.0` (same `schemaVersion`, managed entries and block ids): updated `SOUL.md` blocks, skill and reply contract, one new `MEMORY.md` seed; `bots-kit-integration` tests the upgrade from a frozen `1.0.0` kit. Run `evcrate bots update --dry-run`, then `--apply` on idle bots; the Coordinator stops on `outdated` bots. Details: [Orca bot architecture](./orca-bot-architecture.md#cross-harness-single-read-evc-cmd--passing). Live rollout and cross-harness smoke are not yet run.
+
+### 2026-12-14 — test(bots): live Orca install and smoke (a)–(d) (Phase 07)
+
+- Live-installed `orca-project-bot` into Orca bot `SmokeTest` (`agent: antigravity`, `~/.orca/bots/smoketest`, `state: "current"`) and updated Coordinator kit against a throwaway smoke repo (V2); Orca-owned `bot.json`, `AGENTS.md`, and `CLAUDE.md` remained byte-identical to pre-install backups.
+- Verified Smoke (a)–(d) end-to-end: (a) bare-worktree handoff without `worker-start` and single local commit; (b) independent `evc-tester`/`evc-code-reviewer`, fix loop, `needs-decision` mitigation, owner-approved `--no-ff` merge, and worktree removal; (c) 2 parallel `--chat new` turns preserving `MEMORY.md`/`memory/*` hashes until serialized wrap-up; (d) owner-approved `evc-fullstack-developer` hybrid fallback with a 7-line, 549-byte non-secret Context Pack excerpt.
+- Completed V2 cleanup (removed throwaway repo, `smoke-plans`, temporary Coordinator discovery line, and temporary `~/.local/bin/evcrate` symlink; hid Orca repo; kept `SmokeTest` `current`) and recorded Q3 permission mode (`antigravity` default Orca bot settings edited external worktrees with 0 prompts; other harnesses untested), A4 (`bot:<orcaBotName>` resolution), and A12 (`orca orchestration reply` woke the bot cleanly; `endBotTurnMemory` preserved seeds and appended ` · from: another agent` on `MEMORY.md`, leaving `memory/<topic>.md` untouched) in [Orca bot architecture §7](./orca-bot-architecture.md#7-orca-permission-mode-verified-in-live-smoke) and [project-bot README](../bots/orca/project-bot/README.md#permissions).
+
+### 2026-12-14 — feat(bots): project-bot template kit and evcrate bots CLI
+
+- Added `bots/orca/project-bot/` (`orca-project-bot` 1.0.0: `template.json`, `SOUL.template.md`, `memory-seed.md`, `evc-project-implementor` skill and references) and included `bots/orca/**` in `package.json#files`.
+- Implemented `src/bots/` and `evcrate bots list|status|install|update` (`src/cli/bots-arguments.ts`, `bots-command.ts`, `CliBotsResult`, exit 4 conflicts) with `.evcrate/bot-manifest.json`, `<state-home>/orca-bots.json`, `replace`/`managed-blocks`/`seed-append` modes, SHA-256 drift checks, backups, per-file CAS, and rollback.
+- Updated `bots/orca/coordinator/` for Pattern A/B/C routing, Step 2 bare-worktree handoffs (`bot:<orcaBotName>`), hybrid fallback, and serialized wrap-up; added [Orca bot architecture](./orca-bot-architecture.md) and linked docs.
+- Phase 06 verified local build, `npm test` (951/953 pass, 2 known env skips), `release:check`, `distribute:check`, and `npm pack --dry-run` (17 `bots/` files); live Orca smoke and Q3/A4/A12 verification completed in Phase 07 above.
 
 ### 2026-12-12 — refactor(orchestration): native workflows; Orca coordinator bot kit
 
@@ -750,126 +769,6 @@
 - Same-snapshot inventory now drives server-filtered History/Overview; project switches clear cached rows, detail, and cursor. Labels fall back to abbreviated canonical IDs.
 - Configuration identifies current owner policy, Evaluations their bound source; both say they are not filtered by History project. Provider labeling uses the custom/host plugin label rather than implying an account or project identity. Host navigation/page brands EVCrate only for matching plugin metadata.
 
-### 2026-09-24 — fix(auth): guard production auth without breaking development
-
-**Status:** Phase 00 DONE (2026-09-24); review approved **9.4/10**; user approved.  
-**Plan:** [All-project advisor history](../plans/260924-1055-all-project-advisor-history/plan.md) · [Phase 00](../plans/260924-1055-all-project-advisor-history/phase-00-secure-auth-prerequisite.md)  
-**Evidence:** [source review](../plans/260924-1055-all-project-advisor-history/reports/summary-review.md)
-
-- Production startup with missing MongoDB configuration is guarded, and missing DB no longer triggers token issuance by itself.
-- Explicit development/test token bootstrap and test-server login remain available; browser default-profile seeding is limited to development/test, and test-server access stays scoped to the fixture actor.
-- Verification: **1,876/1,876 tests passed**.
-
-### 2026-09-24 — feat(history): freeze cross-project advisor data contract (Phase 01)
-
-**Status:** Phase 01 DONE (2026-09-24); review approved **9.5/10**; user approved.  
-**Plan:** [All-project advisor history](../plans/260924-1055-all-project-advisor-history/plan.md) · [Phase 01](../plans/260924-1055-all-project-advisor-history/phase-01-cross-project-contract.md)
-
-- Froze `evcrate-advisor-data` v2 while preserving strict v1 schema/behavior support, all eight method names, and on-disk execution/outcome history v1.
-- Added `project_id: string | null` to v2 summary/page queries: `null` means All Projects only in owner-root context; single-project context remains bound.
-- Defined a same-snapshot per-project inventory, capped at 500 entries and independent of active query filters, plus a versioned owner-safe display-name sidecar.
-- Added runner scope contract `ContextScopeKind` (`project` | `history-root`) and `ContextScopeDescriptor` with optional root identity/source revision.
-- Verification: **92/92 test executions passed** (86 test suite + 6 runner); review approved **9.5/10**.
-
-### 2026-09-24 — feat(auth): complete owner-root history authorization and context (Phase 02)
-
-**Status:** Phase 02 DONE (2026-09-24); review complete; user approved. **Plan:** [All-project advisor history](../plans/260924-1055-all-project-advisor-history/plan.md) · [Phase 02](../plans/260924-1055-all-project-advisor-history/phase-02-host-authorization-context.md). **Evidence:** [validation](../plans/reports/tester-260924-1424-phase02-host-root-authorization-context.md); [review](../plans/reports/code-review-260924-1436-phase-02-host-root-authorization.md)
-
-- Bound history to the trusted owner source with authenticated admission, on-demand runner hydration, invoke-time reauthorization, and lifecycle revocation; kept project mode default-deny and non-history operations grant-protected. Original suite report: 2,550 pass, one Windows skip; later targeted checks cover restart/cache, ancestor-symlink, and wrong-owner UID. Phases 03–05 are complete; see their linked completion entries.
-
-### 2026-09-24 — feat(history): complete owner-safe all-project worker (Phase 03; DONE, 9.5/10 review score)
-
-**Plan:** [Phase 03](../plans/260924-1055-all-project-advisor-history/phase-03-worker-history-provider.md). **Evidence:** [tests](../plans/reports/testerphase03final-260924-1621-phase-03-owner-safe-history-worker.md) · [review](../plans/reports/code-review-260924-1628-phase-03-owner-safe-history-worker.md). **Results:** 354/354 tests passed (0 failed, 0 skipped); review 9.5/10; canonical advisor checkpoint complete. Candidate manifest check: tester FAIL; later review PASS.
-- Descriptor-pinned owner-root file checks; safe project names persist, and malformed/unknown metadata does not hide records (legacy unnamed projects show abbreviated IDs); HMAC-bound cursors tie-break `started_at DESC → project_id ASC → task_run_id ASC → consultation_id ASC`; candidate inventory reuses `collectPluginPackageRecords`. Phase 04 and the paired Phase 05 qualification/release are complete; see the Phase 05 record above.
-
-### 2026-09-21 — feat(plugin): complete Phase E00 domain contracts and parity qualification
-
-**Status:** Phase E00 DONE (2026-09-21); review approved **9.5/10**.  
-**Plan:** [Phase E00 plan](../plans/260920-1603-dam-hopper-advisor-plugin/phase-00-domain-contracts-and-parity.md)  
-**Evidence:** [validation](../plans/reports/tester-260921-0805-phase-e00-domain-contracts-parity.md); [code review](../plans/reports/code-review-260921-0808-phase-e00-domain-contracts-and-parity.md)
-
-- Completed the `evcrate-advisor-data` v1 domain contracts, strict schemas,
-  generated manifest, positive/negative wire fixtures, exact path identity,
-  canonical checkpoint digest, metric/evaluation parity fixtures, and reviewed
-  read-closure feasibility artifact.
-- Qualified the E00 verification matrix: build, schema generation check,
-  advisor-plugin tests, advisor metrics, advisor parity, and evaluation tests
-  passed **28/28** with no failures or skips.
-- G0 budget/cancellation/UI-memory assumptions are recorded; E01 and E02 are
-  complete; E03–E05 remain pending.
-
-### 2026-09-21 — feat(plugin): complete Phase E01 owner-safe read provider
-
-**Status:** Phase E01 DONE (2026-09-21; 100%); review approved **9.5/10**.  
-**Plan:** [Phase E01 plan](../plans/260920-1603-dam-hopper-advisor-plugin/phase-01-owner-safe-provider.md)  
-**Evidence:** [verification](../plans/reports/audit-260921-1139-phase-e01-verification.md); [re-review](../plans/reports/code-review-260921-1216-phase-e01-fixes-re-review.md)
-
-- Delivered a read-only, context-bound provider for all eight E00 operations:
-  history refresh/summary/page/detail, current policy, and evaluation
-  list/read/compare.
-- Backend modules: `provider.cjs` dispatch/validation; `provider-errors.cjs`
-  safe typed errors; `binding.cjs` target/owner identity; `snapshot-store.cjs`
-  bounded retention; `cursor-manager.cjs` signed pagination;
-  `history-scanner.cjs` cooperative scanning; `history-detail.cjs` fingerprinted
-  rereads; `history-provider.cjs` refresh/summary/page/detail;
-  `policy-provider.cjs` current policy; and `evaluation-provider.cjs` bound
-  evaluation operations.
-- Descriptor-pinned TOCTOU protection opens policy, evaluation, and history
-  files with `O_RDONLY | O_NOFOLLOW`, rechecks descriptor ownership, regular-file,
-  single-link, and size invariants, and closes the descriptor. History
-  fingerprints include device/inode identity.
-- Preserved cancellation/deadline behavior, same-context stale retention,
-  cross-context isolation, deterministic code-point ordering, and `<= 1 MiB`
-  pages. No provider mutators, HOME scan, path rebinding, or controller dispatch.
-- The controller closure remains exactly 33 files: inventory delta `0`; no
-  controller, installer, or distribution projection files changed.
-- Verification: **56/56 tests passed** across 8 files: 9 plugin-provider tests,
-  38 advisor-controller regressions, and 9 protocol/parity tests. E02 worker/SDK
-  integration is complete; joint G1 owner-worker qualification remains unclaimed.
-
-### 2026-09-21 — feat(plugin): complete Phase E02 framed Node plugin worker
-
-**Status:** Phase E02 DONE (2026-09-21; implementation closure); Cycle 2 review approved **9.5/10**.  
-**Plan:** [Phase E02 plan](../plans/260920-1603-dam-hopper-advisor-plugin/phase-02-plugin-worker.md)  
-**Evidence:** [Cycle 2 review](../plans/reports/code-review-260921-1441-phase-e02-cycle2.md); [advisor checkpoint](../plans/reports/advisor-260921-1445-phase-e02-cycle2-checkpoint.json)
-
-- Delivered pinned D00 SDK handshake, strict framed JSON-RPC worker, bounded
-  context/revision lifecycle, capability dispatch, cancellation/settlement,
-  safe error mapping, stdout purity, and process-failure handling.
-- Built deterministic backend-only candidate with exact content-hash inventory;
-  no root runtime dependency or standalone picker/UI.
-- Verification: **53/53 plugin tests passed** (22 focused worker tests +
-  31 plugin tests); candidate check and deterministic build passed. Joint G1
-  owner-worker qualification remains downstream; E03 is next.
-
-### 2026-09-21 — feat(plugin): complete Phase E03 embedded provider-neutral four-view UI
-
-**Status:** Phase E03 DONE (2026-09-21; implementation closure); review approved **9.2/10**.  
-**Plan:** [Phase E03 plan](../plans/260920-1603-dam-hopper-advisor-plugin/phase-03-embedded-four-view-ui.md)  
-**Evidence:** [validation](../plans/reports/tester-260921-1717-phase-e03-embedded-four-view-ui.md); [review](../plans/reports/code-review-260921-1718-phase-e03-embedded-four-view-ui.md)
-
-- Replaced view-owned acquisition with shared provider/reducer/views and a temporary standalone picker (later removed by E05); DamHopper uses bounded `MessagePort` without credentials, paths, sockets, or arbitrary network.
-- Added bridge 1.0.0's eight validated envelopes, single-use nonce ack, session/generation fences, cancellation, late-response suppression, availability, and revocation cleanup.
-- Kept Overview, paged History/detail, current account-wide policy labels, and bound-source Evaluations with provenance and candidate masking.
-- Built `plugin/ui/index.html` as opaque-srcdoc inlined CSS/IIFE (328,337 bytes, <=5 MiB), with no external assets/network/filesystem picker, `eval`, or `Function`. Manifest/candidate include UI, `/plugins/evcrate.advisor` navigation, and its SHA-256 inventory entry (64 records).
-- Verification: **68/68 tests passed** — 23 focused E03 UI tests, 14 viewer browser/build tests, 22 worker tests, and 9 plugin contract tests. Host-enforced CSP/sandbox, joint G2 LAN acceptance, E04 packaging, and G4 cutover remain downstream gates.
-
-### 2026-09-22 — feat(plugin): qualify E04 independent package and Gate G3
-
-- Qualified independently installable package `evcrate.advisor` v0.1.0: 45 members, 176,842 bytes compressed, archive SHA-256 `1ada5334...`. Staging excluded from root npm packaging.
-- Qualification evidence: plugin lifecycle 5/5, package integrity 5/5, root isolation 1/1, companion DamHopper lifecycle 8/8. Gate G3 qualified; review approved 9.3/10.
-
-### 2026-09-19 — feat(viewer): historical packaging, CSP, preview, and release inventory (Phase 08)
-
-- Added viewer TypeScript, Vite, and Playwright boundaries: strict ES2020 browser typechecking, loopback HTTP CSP on `127.0.0.1:4173`, and package inventory under 5 MiB (39/39 tests passed). Detailed records preserved in [changelog archive](./project-changelog-archive.md#2026-09-19--featviewer-complete-packaging-csp-preview-and-release-inventory-phase-08).
-
-### 2026-09-18–2026-09-19 — feat(viewer, advisor): historical React Explorer, browser traversal, and controller closure (Phases 02–07)
-
-- Completed React Explorer under `viewer/src/` (Phase 07), browser traversal scanner/metrics/counsel (Phases 04–06), and deterministic metrics kernel/controller closure (Phases 02–03). Detailed records preserved in [changelog archive](./project-changelog-archive.md).
-
-### 2026-09-14–2026-09-15 — docs(release): historical Windows qualification and bounded support cutover (Phases 05–10)
-
-- Completed the hosted `windows-2025` x64 matrix for PowerShell 5.1/7 and Node `22.19.0`/`24.21.0` for standalone installer lifecycle (Phases 09–10) and self-contained qualification harness/CI workflows (Phases 05–08). Detailed records preserved in [changelog archive](./project-changelog-archive.md).
 ## Historical entries
 
 Older phase detail is preserved in the [project changelog archive](./project-changelog-archive.md); this document remains the maintained phase mirror for the active milestone.

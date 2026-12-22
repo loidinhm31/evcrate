@@ -16,10 +16,11 @@ The kit is plain files. It has no scripts and grants no permissions.
 | `SOUL.md` | The bot's purpose, how it works, what it never does |
 | `memory-seed.md` | Lines to add to the bot's `MEMORY.md` |
 | `skills/evc-orca-coordinator/SKILL.md` | The coordination ability: 12 steps, rules, run ledger |
-| `skills/evc-orca-coordinator/references/workflow-map.md` | EVCrate lifecycles as role steps and gates |
+| `skills/evc-orca-coordinator/references/workflow-map.md` | EVCrate lifecycles as role steps and gates, plus the command and fix route tables |
 | `skills/evc-orca-coordinator/references/task-spec-template.md` | Worker spec template with examples |
-| `skills/evc-orca-coordinator/references/harness-invocation.md` | Command and actor forms per harness |
+| `skills/evc-orca-coordinator/references/harness-invocation.md` | Command and actor forms and file paths per harness (path resolution matrix) |
 | `skills/evc-orca-coordinator/references/terminal-workers.md` | Opt-in: run workers in terminals instead of chats |
+| `skills/evc-orca-coordinator/references/project-bot-implementor.md` | Send code changes to a project's own bot |
 
 ## Prerequisites
 
@@ -27,6 +28,7 @@ The kit is plain files. It has no scripts and grants no permissions.
 - The CLI of every harness you route to, installed and signed in.
 - EVCrate installed and published to your home folder, in a version whose route selector reports `source`.
 - Node.js on `PATH`.
+- Optional: project bots installed with `evcrate bots install` ([project-bot kit](../project-bot/README.md)).
 
 ## Install or update
 
@@ -103,9 +105,25 @@ The bot takes routes only from `orchestration.json`: the workspace file `.evcrat
 
 A role under `workers.roles` runs as its own Orca worker. Other roles run as native subagents. `"mode": "native"` turns Orca dispatch off. `model` is optional.
 
+## Project bots
+
+A [project bot](../project-bot/README.md) implements code changes for one project.
+
+- Add one line per project to the coordinator's `MEMORY.md`: `project <project-id> -> bot:<orcaBotName>`.
+- The coordinator checks that line against `evcrate bots status --all --json` and addresses the bot as `bot:<orcaBotName>`, the name in its `bot.json`.
+- The coordinator passes `evc-cmd-*` commands to the bot as a file path and the steps to follow, and the actor body only on a new chat. This needs project-bot template `1.1.0`: run `evcrate bots update --dry-run`, then `evcrate bots update --apply` only while that bot is idle. An older bot is reported as `outdated` and discovery stops until it is updated.
+- When the owner names a model or effort, the coordinator runs `orca bot set` while the bot is idle. The setting is bot-wide and stays until changed.
+- The permission mode a project bot needs is recorded in `docs/orca-bot-architecture.md`.
+
 ## Updating the workflow map
 
 `references/workflow-map.md` cites the command section each lifecycle mirrors. After EVCrate commands change, compare those sections, edit the map, and repeat install steps 1 and 3.
+
+The routing test checks the two route tables against the command files and `evc-cmd-fix.md`. It reads repository files only: no model and no network.
+
+```bash
+node --test tests/bots/workflow-map-routing.test.mjs
+```
 
 ## Uninstall
 

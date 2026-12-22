@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "templateId": "orca-project-bot",
+  "templateVersion": "1.0.0",
+  "managed": [
+    { "mode": "replace", "source": "skills/evc-project-implementor", "target": "skills/evc-project-implementor" },
+    { "mode": "managed-blocks", "source": "SOUL.template.md", "target": "SOUL.md", "blocks": ["how-i-work", "never"] },
+    { "mode": "seed-append", "source": "memory-seed.md", "target": "MEMORY.md" }
+  ]
+}

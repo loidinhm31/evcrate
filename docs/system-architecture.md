@@ -122,8 +122,8 @@ session history remain intact. Failed rebuilds still require a fresh safe read.
 
 Workflows delegate natively in every target; none of them reads
 `orchestration.json` or runs the selector. The owner-installed Orca coordinator
-bot (`bots/orca/coordinator/`, outside `package.json#files` and
-build/distribution) is the consumer: it runs EVCrate lifecycles as role steps
+bot (`bots/orca/coordinator/`, packaged via `package.json#files` `bots/orca/**`
+but not a build/distribution input) is the consumer: it runs EVCrate lifecycles as role steps
 and resolves each role with the projected `scripts/orchestration-mode.cjs`.
 
 The selector checks the following in order:
@@ -167,15 +167,20 @@ stderr with a nonzero exit; the JSON result remains the committed harness receip
 Dispatch is role-level. With `mode: "orca"`, only a `source: "role"` result starts
 an Orca worker, on exactly that route; `class`, `default` and `null` results run
 as native subagents. A failed selector, or a route without `source`, stops the
-step with no fallback. Worker specs embed the role's complete installed actor
-body; launch receipts, completion evidence and owner gates are defined in the
-kit's [coordination ability](../bots/orca/coordinator/skills/evc-orca-coordinator/SKILL.md).
-Choosing Orca does not grant write access. This is coordinator guidance, not tool
-interception; repository checks do not prove live bot or worker behavior. See
+step with no fallback. The script is identical in every target: the coordinator
+runs the first installed HOME copy (claude, antigravity, codex, omp, pi, copilot,
+vscode), not a fixed `~/.claude/` path. A project with a project bot sends its
+implement role to `bot:<orcaBotName>` instead of the selector route
+([project-bot-implementor](../bots/orca/coordinator/skills/evc-orca-coordinator/references/project-bot-implementor.md)).
+
+Paths are target-agnostic: the coordinator resolves the target harness (bot: `orca bot list` `agent`; worker: `worker.harness`; `agy` is `antigravity`) and finds the actor file and each `evc-cmd-*` command in that harness's layout, the worktree copy first, then HOME ([path matrix](../bots/orca/coordinator/skills/evc-orca-coordinator/references/harness-invocation.md#path-matrix)). A missing file or remote target stops the step; no other harness's path, the coordinator's own included, is substituted. Workers get the complete actor body in the spec, a project bot on a new chat only. The coordinator never reads a command body: it tests the file and passes its path and Execute scope in a `## Command Reference` that the target reads once. Receipts, evidence and gates: [coordination ability](../bots/orca/coordinator/skills/evc-orca-coordinator/SKILL.md).
+
+Choosing Orca does not grant write access. This is coordinator guidance, not tool interception; repository checks do not prove live bot or worker behavior. See
 [first-time setup](../README.md#first-time-orca-worker-setup), the
-[illustrative configuration](../.evcrate/orchestration.example.json) and the
+[illustrative configuration](../.evcrate/orchestration.example.json), the
 [validation report](../plans/261130-0937-configurable-orca-workers/reports/tester-classes-validation.md)
-for the earlier selector checks.
+and [Orca bot architecture](./orca-bot-architecture.md#cross-harness-single-read-evc-cmd--passing)
+(single-read contract, scoped routes, `evcrate bots` template `1.1.0`).
 
 Help helpers resolve their installed target and command catalog from adjacent
 `scanner-layout.json`, not the caller's working directory. Declared adapter inputs
@@ -775,6 +780,7 @@ reviews.
 ## Related documents
 
 - [Agent guidance](../AGENTS.md)
+- [Orca bot architecture](./orca-bot-architecture.md)
 - [Project overview and PDR](./project-overview-pdr.md)
 - [Code standards](./code-standards.md)
 - [Codebase summary](./codebase-summary.md)

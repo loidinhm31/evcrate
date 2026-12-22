@@ -3,6 +3,7 @@ import { serializeControlPlaneError, CONTROL_PLANE_ERROR_DETAILS } from '../erro
 import type { SerializedControlPlaneError } from '../errors/control-plane-error.js';
 import { CONTROL_PLANE_EXIT_CODES } from '../errors/control-plane-error.js';
 import type { ResourceResult } from '../protocol/resource-control.js';
+import type { JsonValue } from '../protocol/json.js';
 import type { CliOutput } from './types.js';
 
 export interface CliErrorResult {
@@ -14,7 +15,16 @@ export interface CliErrorResult {
   readonly error: SerializedControlPlaneError;
 }
 
-export type CliResult = ResourceResult | CliErrorResult;
+export interface CliBotsResult {
+  readonly protocol: 'evcrate-cli';
+  readonly protocolVersion: 1;
+  readonly requestId: string;
+  readonly command: `bots ${'list' | 'status' | 'install' | 'update'}`;
+  readonly status: 'ok' | 'preview' | 'applied' | 'conflict';
+  readonly payload: JsonValue;
+}
+
+export type CliResult = ResourceResult | CliErrorResult | CliBotsResult;
 
 export interface RenderOptions {
   readonly json?: boolean;
@@ -44,6 +54,46 @@ function formatLegacyLeftoversWarning(leftovers: unknown): string {
   return lines.join('\n');
 }
 
+interface BotsTextEntry {
+  readonly name: string;
+  readonly orcaBotName: string | null;
+  readonly templateId: string | null;
+  readonly fromVersion?: string | null;
+  readonly toVersion?: string;
+  readonly actions?: readonly { readonly op: string }[];
+  readonly state?: string;
+  readonly project?: { readonly id: string } | null;
+  readonly drift?: readonly BotsTextDrift[];
+  readonly backup?: string | null;
+  readonly error?: string;
+}
+interface BotsTextDrift { readonly bot?: string; readonly path: string; readonly kind: string; }
+
+/** Folder names and manifest strings reach the terminal here, so control characters are removed. */
+const printable = (value: string): string => value.replace(/[\u0000-\u001f\u007f-\u009f]/gu, '?');
+
+function botsText(result: CliBotsResult): string {
+  const payload = result.payload as unknown as {
+    readonly code?: string; readonly bots: readonly BotsTextEntry[]; readonly drift?: readonly BotsTextDrift[];
+  };
+  const lines = [result.status === 'conflict' ? `conflict ${payload.code}` : result.status];
+  for (const bot of payload.bots) {
+    const label = `${bot.name} (${bot.orcaBotName ?? '-'})`;
+    if (bot.actions) {
+      const changes = bot.actions.filter((action) => action.op !== 'unchanged').length;
+      lines.push(`${label} ${bot.templateId} ${bot.fromVersion ?? 'none'}->${bot.toVersion} ${changes} change(s)`);
+    } else {
+      lines.push(`${label} ${bot.state} ${bot.project?.id ?? '-'}`);
+    }
+    // Additive to the one-line format: the restore point after a write, and why a bot could not be read.
+    if (bot.backup) lines.push(`${bot.name} backup ${bot.backup}`);
+    if (bot.error) lines.push(`${bot.name} error ${bot.error}`);
+  }
+  const drift = payload.drift ?? payload.bots.flatMap((bot) => (bot.drift ?? []).map((item) => ({ ...item, bot: bot.name })));
+  lines.push(...drift.map((item) => `${item.bot} ${item.path} ${item.kind}`));
+  return lines.map(printable).join('\n');
+}
+
 function statusText(result: Record<string, unknown>, debug = false): string {
   if (result.status === 'error') {
     const error = result.error as Record<string, unknown> | undefined;
@@ -54,6 +104,7 @@ function statusText(result: Record<string, unknown>, debug = false): string {
       : '';
     return error ? `error ${String(error.code)}: ${String(error.message)}${detail}` : 'error';
   }
+  if (result.protocol === 'evcrate-cli') return botsText(result as unknown as CliBotsResult);
   if (result.status === 'recovered') return 'recovered';
   if (result.status === 'published' || result.status === 'activated') {
     const payload = result.payload as Record<string, unknown> | undefined;
@@ -89,7 +140,7 @@ export function writeResult(
 }
 
 export function exitCodeForResult(result: CliResult): number {
-  if (result.protocol === 'evcrate-cli') return CONTROL_PLANE_EXIT_CODES[result.error.category];
+  if (result.protocol === 'evcrate-cli' && result.status === 'error') return CONTROL_PLANE_EXIT_CODES[result.error.category];
   if (result.status === 'ok' || result.status === 'preview' || result.status === 'applied'
     || result.status === 'published' || result.status === 'activated' || result.status === 'recovered') return 0;
   if (result.status === 'conflict') return 4;

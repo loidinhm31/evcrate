@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
@@ -39,10 +39,12 @@ test('package metadata includes the CLI, declarations, and required runtime asse
   const files = output[0].files.map(({ path }) => path);
   for (const expected of [
     'dist/cli/evcrate.js', 'dist/index.js', 'dist/index.d.ts',
-    '.evcrate/source/.claude', '.evcrate/targets/manifest.json'
+    '.evcrate/source/.claude', '.evcrate/targets/manifest.json',
+    'bots/orca/project-bot/template.json', 'bots/orca/project-bot/skills/evc-project-implementor/SKILL.md'
   ]) assert.ok(files.includes(expected) || files.some((file) => file.startsWith(expected)), expected);
   assert.equal(files.some((f) => f.startsWith('distribution/') || f.startsWith('distribute.py')), false);
   assert.equal(files.some((f) => f.startsWith('plans/')), false, 'Packaged artifact must not contain plans/');
+  assert.equal(files.some((f) => f.startsWith('tests/fixtures/bots/')), false, 'Test bot fixtures must not be packaged');
   assert.equal(packageMetadata.private, true, 'Package must be marked private: true');
   assert.equal(packageMetadata.publishConfig, undefined, 'Package must not declare publishConfig');
   assert.equal(packageMetadata.dependencies, undefined, 'Package must declare zero production dependencies');
@@ -67,6 +69,7 @@ test('installed tarball runs version and resolves distinct target contexts', { t
   mkdirSync(installRoot); mkdirSync(home); mkdirSync(state);
   const tarball = packPackage(root);
   installPackage(tarball, installRoot);
+  assert.ok(existsSync(join(installRoot, 'node_modules', 'evcrate', 'bots', 'orca', 'project-bot', 'template.json')));
 
   const cliPath = join(installRoot, 'node_modules', '.bin', 'evcrate');
   const isWindows = process.platform === 'win32';

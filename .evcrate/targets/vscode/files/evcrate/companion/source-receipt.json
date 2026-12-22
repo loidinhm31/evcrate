@@ -2,7 +2,7 @@
   "schema": "evcrate-vscode-companion-source-receipt-v1",
   "extensionId": "eigencrate.evcrate-model-bindings",
   "version": "3.1.0",
-  "buildIdentity": "f7d2e287383731b5e7369163f95e9cc3d1aba2a02a9e994e2933353babee34d7",
+  "buildIdentity": "afe2d60e1493810fd8ea451306f24bd7ecc70533f0927c83c8e4ba7e1416714d",
   "inputs": {
     "extensions/vscode-model-bindings/media/evcrate-icon.svg": "a2f1b4489d24fb6e988627faddc820bcc722e772f5bac3880f0bab51d65779a4",
     "extensions/vscode-model-bindings/package.json": "0746b3048bb4dadd26b1649f5ec49c29eec4cbf990c8bc65c2cc0977ca5e9c56",
@@ -37,7 +37,7 @@
     "extensions/vscode-model-bindings/tsconfig.json": "bfe496fdce8ee2c3754d643b61f32b172ceefddd83db978db222b47e22e5fca9",
     "extensions/vscode-model-bindings/vscode.proposed.chatPromptFiles.d.ts": "b0b67a9b97d41cf9291adfb03548f94de67f2e1737ddd5ffe1c6fa3c0dd0e436",
     "package-lock.json": "30afe6206cf84c3d6026ddecc9cdd18b054f0395b0d0d0ce213746e871dd3aa6",
-    "package.json": "e874a9162efa9d76e8b557827cb4ddc507c6b555939e6dfa5325c5947680c19c",
+    "package.json": "7ab487e385352097237c1de9c25ec0f491e3b65fb6079e123d4cda03de199737",
     "scripts/build-vscode-companion.mjs": "242bf384b560c3864e35adc7b6da3201430b7fc58213abd6af895faa027ac3c0",
     "scripts/verify-vscode-companion.mjs": "c9ae7864b7e37473849af422842d98622f6d05ac163fd993c66d729b52c661eb",
     "scripts/vscode-companion-media.mjs": "a6b241411c299e970c018924fa7a0ed5bbc55365d08de1901d1377506a330902",
