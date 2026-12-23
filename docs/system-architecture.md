@@ -121,9 +121,9 @@ session history remain intact. Failed rebuilds still require a fresh safe read.
 ### Coordinator bot routing
 
 Workflows delegate natively in every target; none of them reads
-`orchestration.json` or runs the selector. The owner-installed Orca coordinator
-bot (`bots/orca/coordinator/`, packaged via `package.json#files` `bots/orca/**`
-but not a build/distribution input) is the consumer: it runs EVCrate lifecycles as role steps
+`orchestration.json` or runs the selector. The Orca coordinator bot
+(`bots/orca/coordinator/`, the `evcrate bots` template `orca-coordinator`, packaged
+in npm but not a build/distribution input) is the consumer: it runs EVCrate lifecycles as role steps
 and resolves each role with the projected `scripts/orchestration-mode.cjs`.
 
 The selector checks the following in order:
@@ -158,11 +158,12 @@ add `worker`, the selected route or `null`, and with a route `source`: `role`,
 `class` or `default`. Selection validates config only: it does not launch
 workers or verify live harness/model availability.
 
-An explicit `publish --apply --orchestration-mode native|orca` on the CLI
-can initialize the file in the selected HOME or project scope after the harness
-transaction commits. It creates only, never overwrites, and does not add the file
-to the managed inventory or recovery journal. A seeding error is reported on
-stderr with a nonzero exit; the JSON result remains the committed harness receipt.
+Two commands create the file in the selected HOME or project scope, and neither
+changes an existing one: `orchestration set --orchestration-mode native|orca` writes
+only this file (`conflict`, exit 4, when it holds the other mode), and `publish --apply
+--orchestration-mode native|orca` creates it after the harness transaction commits. The
+file is outside the managed inventory and recovery journal. A seeding error after a
+publish exits nonzero; the JSON result remains the committed harness receipt.
 
 Dispatch is role-level. With `mode: "orca"`, only a `source: "role"` result starts
 an Orca worker, on exactly that route; `class`, `default` and `null` results run
@@ -180,7 +181,7 @@ Choosing Orca does not grant write access. This is coordinator guidance, not too
 [illustrative configuration](../.evcrate/orchestration.example.json), the
 [validation report](../plans/261130-0937-configurable-orca-workers/reports/tester-classes-validation.md)
 and [Orca bot architecture](./orca-bot-architecture.md#cross-harness-single-read-evc-cmd--passing)
-(single-read contract, scoped routes, `evcrate bots` template `1.1.0`).
+(single-read contract, scoped routes, `evcrate bots` template `1.2.0`).
 
 Help helpers resolve their installed target and command catalog from adjacent
 `scanner-layout.json`, not the caller's working directory. Declared adapter inputs
@@ -465,13 +466,13 @@ The source is organized around narrow contracts:
   target overlay staging (`overlay-staging.ts`), publication, recovery, managed
   JSON/JSONC, Pi settings, and cutover gates.
 - `src/cli/`: argument parsing, request-file handling, dispatch, process runner,
-  output, and the executable wrapper.
+  output, the executable wrapper, and the [interactive menu](./interactive-cli.md).
 - `src/filesystem/` and `src/errors/`: bounded paths/I/O/hashes/locks/atomicity and
   stable sanitized errors.
 
 The CLI accepts `version`, `resources list|get`, `imports preview|apply`,
-`scopes list|get|assign|remove|enable|disable`, `changes preview|apply`,
-and distribution `build|check|publish|all|recover`.
+`scopes list|get|assign|remove|enable|disable`, `changes preview|apply`, `bots`,
+`orchestration set`, and distribution `build|check|publish|all|recover`.
 A complete bounded versioned request file is mutually exclusive with positional
 command construction. JSON and non-TTY output use the same validated result.
 

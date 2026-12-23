@@ -1,6 +1,6 @@
 # Orca Bot Architecture
 
-Persistent per-project implementor bots paired with an Orca coordinator bot and managed by the `evcrate bots` CLI.
+Persistent per-project implementor bots paired with an Orca coordinator bot. The `evcrate bots` CLI and the [interactive menu](./interactive-cli.md) install and update both kinds.
 
 ## 1. Hub-and-spoke overview
 
@@ -95,19 +95,23 @@ Detailed commands, spec templates, and verification checks live in [project-bot-
 ```text
 evcrate bots list    [--template <id>] [--json]
 evcrate bots status  (--name <bot-name> | --all) [--json]
-evcrate bots install --template <id> --name <bot-name>
+evcrate bots install --template orca-project-bot --name <bot-name>
                      --project-id <id> --project-name <text> --project-root <abs>
                      [--bot-home <abs>] [--branch <ref>] [--stack <text>]
                      [--template-dir <path>] [--force] (--dry-run | --apply) [--json]
+evcrate bots install --template orca-coordinator --name <bot-name>
+                     [--bot-home <abs>] [--template-dir <path>] [--force] (--dry-run | --apply) [--json]
 evcrate bots update  (--name <bot-name> | --all) [--template <id>] [--template-dir <path>]
                      [--force] (--dry-run | --apply) [--json]
 ```
 
 - `status` and `update` require **exactly one** of `--name` or `--all`; `install` and `update` require **exactly one** of `--dry-run` or `--apply`; `list` and `status` reject both mode flags.
 - `--name` must match `^[a-z0-9][a-z0-9-]{0,62}$` and equal the `<bot-home>` folder basename. Default `<bot-home>` is `<homeRoot>/.orca/bots/<name>`. Explicit `--bot-home` must be an absolute real directory with no symlink ancestors.
-- `--project-root` must be passed explicitly on `install` (never defaulted from CWD), be an absolute real directory containing `.git` (directory or file), and `--project-id` must pass `validateProjectId`. `--project-name` is single-line `<= 60` chars; `--stack` is single-line `<= 120` chars (default `"not specified"`); placeholder values reject `{{`, `}}`, `<!--`, `-->`, and control characters.
+- The Coordinator belongs to no project: any project option (`--project-id`, `--project-name`, `--project-root`, `--branch`, `--stack`) with `--template orca-coordinator` is a usage error (exit 2).
+- `update --all` includes an installed Coordinator. Local edits in any bot, the Coordinator included, stop the whole run with `DRIFT_DETECTED`; nothing is updated.
+- `--project-root` must be passed explicitly on a project-bot `install` (never defaulted from CWD), be an absolute real directory containing `.git` (directory or file), and `--project-id` must pass `validateProjectId`. `--project-name` is single-line `<= 60` chars; `--stack` is single-line `<= 120` chars (default `"not specified"`); placeholder values reject `{{`, `}}`, `<!--`, `-->`, and control characters.
 - `--branch` defaults by reading `<project-root>/.git/HEAD` (`ref: refs/heads/<branch>`); detached HEAD, linked worktree `.git` files, or unreadable HEAD fail with `VALIDATION_INVALID` ("pass --branch"). No git subprocess is spawned.
-- Built-in template registry ships `orca-project-bot` (`bots/orca/project-bot/`). Passing `--template orca-coordinator` fails with `CAPABILITY_UNSUPPORTED` (`"template not bundled"`). `--template-dir <path>` overrides the template directory for dev/testing and requires `template.json.templateId` to equal `--template` (or the installed manifest's `templateId` on `update`).
+- Built-in template registry ships `orca-project-bot` (`bots/orca/project-bot/`) and `orca-coordinator` (`bots/orca/coordinator/`). Any other ID fails with `CAPABILITY_UNSUPPORTED`. `--template-dir <path>` overrides the template directory for dev/testing and requires `template.json.templateId` to equal `--template` (or the installed manifest's `templateId` on `update`).
 - `install` requires an Orca-created `<bot-home>/bot.json` containing non-empty single-line string `id` and `name` (`VALIDATION_INVALID` otherwise; no `--scaffold-only`).
 - **Idle-bot precondition:** Run `--apply` only while the target bot is idle (no running chat turn; pause the bot in Orca when possible).
 
@@ -115,7 +119,7 @@ evcrate bots update  (--name <bot-name> | --all) [--template <id>] [--template-d
 
 - **Template (`template.json` `schemaVersion: 1`):** Strict keys `schemaVersion`, `templateId`, `templateVersion` (semver), and `managed`. Loader rejects symlinks, dot-prefixed entries, non-regular files, files `> 256 KiB`, and `> 64` files. `templateHash` is `sha256:` over canonical JSON `{ managed, files }` where `files` lists `[relativePosixPath, sha256]` for every file under `managed[].source` sorted with `compareCanonicalPaths` (`README.md` and `template.json` excluded).
 - **Target allowlist:** Every `managed[].target` must be `SOUL.md`, `MEMORY.md`, or `skills/<name>` where `<name>` equals the source skill directory basename and does not start with `.`. Targets under `.evcrate/`, `memory/`, `AGENTS.md`, `CLAUDE.md`, or `bot.json` are rejected.
-- **Manifest (`<bot-home>/.evcrate/bot-manifest.json`, `<= 64 KiB`):** `schemaVersion: 1`, `templateId`, `templateVersion`, `templateHash`, `installedAt`, `updatedAt`, `bot: { name, orcaBotId, orcaBotName }`, `project: { id, name, root, defaultBranch, stack, docsPointers }`, `managedFiles`, and `appliedMemorySeedIds`. Dot-directory `.evcrate/` is skipped by Orca skill admission.
+- **Manifest (`<bot-home>/.evcrate/bot-manifest.json`, `<= 64 KiB`):** `schemaVersion: 1`, `templateId`, `templateVersion`, `templateHash`, `installedAt`, `updatedAt`, `bot: { name, orcaBotId, orcaBotName }`, `project: { id, name, root, defaultBranch, stack, docsPointers }` (`null` for the Coordinator; an evcrate released before that template reports such a manifest as invalid), `managedFiles`, and `appliedMemorySeedIds`. Dot-directory `.evcrate/` is skipped by Orca skill admission.
 - **Registry & discovery (`<state-home>/orca-bots.json`):** Sorted list of `{ name, botHome, templateId }` updated under `withLock(stateRoot, 'orca-bots', ...)`. Discovery merges the registry with scanning `<homeRoot>/.orca/bots/*/.evcrate/bot-manifest.json` (deduped by realpath):
   - **Orphans:** Bot homes whose manifest `bot.name` differs from the folder basename (e.g. `<bot>.bak-*` copies) are listed with `state: "orphan"`, excluded from `update --all`, and never resolved by `--name`.
   - **Missing:** Registry entries without a manifest report `state: "missing"`.
@@ -125,7 +129,7 @@ evcrate bots update  (--name <bot-name> | --all) [--template <id>] [--template-d
 
 | Mode | Target | Install behavior | Update behavior |
 |---|---|---|---|
-| `replace` | `skills/evc-project-implementor` | Copies real files/dirs; conflicts with `DRIFT_DETECTED` if any target file already exists unless `--force`. | Verifies recorded SHA-256s; updates/creates/prunes tracked `replace` paths only. Never touches `skills/<project>-*` unless shipped by the template. |
+| `replace` | `skills/evc-project-implementor` (Coordinator: `skills/evc-orca-coordinator`) | Copies real files/dirs; conflicts with `DRIFT_DETECTED` if any target file already exists unless `--force`. | Verifies recorded SHA-256s; updates/creates/prunes tracked `replace` paths only. Never touches `skills/<project>-*` unless shipped by the template. |
 | `managed-blocks` | `SOUL.md` | Renders full template (purpose sentence `<= 200` chars, no `<!--`); conflicts with `DRIFT_DETECTED` if existing `SOUL.md` is not Orca's `# <title>\n\nDescribe <title> here: …` placeholder unless `--force`. | Replaces only `<!-- evcrate:managed:start id="<id>" -->` … `<!-- evcrate:managed:end id="<id>" -->` interiors (`how-i-work`, `never`); bytes outside markers stay untouched. Broken/missing markers or CRLF line endings report `markers-corrupted` and fail closed **even with `--force`**. |
 | `seed-append` | `MEMORY.md` | Creates `MEMORY.md` with Orca header if missing; inserts missing `- YYYY-MM-DD <text>` seeds after header before first `- ` bullet. | Appends only `seedId`s absent from `appliedMemorySeedIds`; seeds whose text already exists are recorded without writing (retired lines via `orca bot memory forget` are not re-added). Fails `VALIDATION_INVALID` before write if line count would exceed `200`. |
 
@@ -137,15 +141,15 @@ evcrate bots update  (--name <bot-name> | --all) [--template <id>] [--template-d
   4. Writes files via `writeAtomicFile`, removes pruned files via `removePath`, writes `.evcrate/bot-manifest.json` last, and upserts `<state-home>/orca-bots.json`.
   5. **Rollback on failure:** Restores writes in reverse order (`SOUL.md` and `MEMORY.md` only if their current hash matches what this run wrote—otherwise leaves the file intact and reports `ROLLBACK_FAILED` with the backup path in detail), deletes newly created files, and removes `createdDirs` deepest-first if empty.
 
-### Template `1.1.0` upgrade (from `1.0.0`)
+### Template `1.2.0` upgrade (from `1.0.0` or `1.1.0`)
 
-`orca-project-bot` `1.1.0` keeps `schemaVersion: 1`, the three `managed` entries and the `how-i-work` / `never` block ids, so a healthy `1.0.0` bot upgrades through the normal `evcrate bots update --dry-run`, then `--apply` (idle bot only, never `--force` on drift).
+`orca-project-bot` `1.2.0` keeps `schemaVersion: 1`, the three `managed` entries and the `how-i-work` / `never` block ids, so a healthy older bot upgrades through the normal `evcrate bots update --name <bot-name> --dry-run`, then `--apply` (idle bot only, never `--force` on drift). From `1.1.0` only the skill changes: `SKILL.md` updates and four references are created. From `1.0.0` all of this changes:
 
-- **`replace`:** `skills/evc-project-implementor/SKILL.md` and `references/reply-and-handoff.md` update (scoped command execution, code/fix/plan-writing/report turns, `Cause:`/`Reroute:` fix reply lines, optional `## Command Reference`, actor body only on `--chat new`); `memory-protocol.md` and `verification-checklist.md` stay `unchanged`.
+- **`replace`:** `skills/evc-project-implementor/SKILL.md` and `references/reply-and-handoff.md` update (scoped command execution, code/fix/plan-writing/report turns, `Cause:`/`Reroute:` fix reply lines, optional `## Command Reference`, actor body only on `--chat new`); `references/scoped-command-execution.md`, `fix-loop.md`, `plan-writing.md` and `wrap-up.md` are created; `memory-protocol.md` and `verification-checklist.md` stay `unchanged`.
 - **`managed-blocks`:** `SOUL.md` blocks `how-i-work` and `never` change: the old "never run `/evc-cmd-code`" rule becomes "read an `evc-cmd-*` file only when a `## Command Reference` cites it, follow only its Execute scope, never run its test, review, subagent, direct owner-question, docs, journal, commit-to-main or publish steps". Project practices outside the markers are untouched.
 - **`seed-append`:** one new `MEMORY.md` line, seed id `scoped-command-reference`, appended once; existing lines are kept.
 - **Gate:** `tests/bots/bots-kit-integration.test.mjs` installs from the frozen `tests/fixtures/bots/orca-project-bot-1.0.0/` kit, adds owner edits (a practice line, a memory line, a project skill), then checks the dry-run ops, the apply, preserved owner content and an `unchanged` second apply.
-- **Coordinator side:** the Coordinator kit is not an `evcrate bots` template; it updates by the manual backup-and-copy runbook in its [README](../bots/orca/coordinator/README.md). Discovery stops on an `outdated` bot, so update project bots to `1.1.0` before the Coordinator sends scoped commands. Live rollout and cross-harness smoke are tracked in the plan, not recorded here.
+- **Coordinator side:** the Coordinator kit is its own template, `orca-coordinator`, and updates with `evcrate bots update`; its [README](../bots/orca/coordinator/README.md) has the runbook, including a bot set up by hand. Discovery stops on an `outdated` bot, so update project bots to `1.2.0` before the Coordinator sends scoped commands. Section 7 says what ran live.
 
 ### Manual restore from `backup.json`
 
@@ -175,7 +179,8 @@ Live smoke evidence ([phase-07-live-install.md](../plans/261213-2319-orca-projec
 
 - **Verified setting & scope (`antigravity`):** An Orca-created project bot (`SmokeTest`, `bot.json` `"agent": "antigravity"`, default Orca bot settings with no custom permission overrides) whose CWD is `~/.orca/bots/<name>/` edited files inside external bare worktrees (`~/orca/workspaces/<repo>/<worktree>/`) and ran `git -C <wt-path>` and `npm test` across sequential, fix-loop, and 2-way parallel turns with **zero interactive permission prompts**.
 - **Scope boundary:** Only `antigravity` was exercised as the project-bot harness in Phase 7, on template `1.0.0` handoffs; other bot harnesses (such as `claude` or `codex`) were not tested in the project-bot role and depend on their own Orca/harness permission settings.
-- **Not yet verified live:** `1.1.0` scoped `evc-cmd-*` turns (code, fix, plan, brainstorm), cross-harness path resolution (for example an `antigravity` Coordinator with a `claude` bot), `orca bot set` model/effort application, and a fix reroute. Repository checks (`workflow-map-routing` and `bots-kit-integration` tests) prove the map and the template upgrade, not live bot or Coordinator behavior.
+- **Verified live later, on template `1.1.0`** ([report](../plans/261215-2350-coordinator-evc-cmd-routing/reports/verification-and-smoke.md)): the update of four project bots from `1.0.0`; a scoped fix turn on `SmokeTest`; model and effort through `orca bot set`; the stop when the target harness has no command files. In real work from 2026-12-17 to 2026-12-22, code, fix and plan turns ran, and the command paths for `claude` bots worked. The paths for `antigravity` bots were checked in a dry run.
+- **Not recorded as verified live:** any turn on template `1.2.0`, which harness the Coordinator ran on in those turns, a brainstorm report turn, a fix reroute, and that a bot reads each command file exactly once. Repository checks (`workflow-map-routing` and `bots-kit-integration` tests) prove the map and the template upgrade, not live bot or Coordinator behavior.
 - **Confirmed runtime behaviors:**
   - `orca orchestration send --to "bot:<orcaBotName>"` (`bot:SmokeTest`, `bot.json` display name) resolved across `--type question`, `--type handoff --chat new`, and `--chat <id>`.
   - `orca orchestration reply --id <bot-msg-id>` woke the project bot cleanly without needing a follow-up `--type handoff`.

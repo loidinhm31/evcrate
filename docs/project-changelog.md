@@ -2,8 +2,16 @@
 
 ## Unreleased
 
-**Updated:** 2026-12-16
+**Updated:** 2026-12-23
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-12-23 — feat(cli): interactive menu, Coordinator template and `orchestration set`
+
+- Bare `evcrate` in a terminal opens a menu for bots, publishing, recovery and Orca mode instead of failing with exit 2. Without a terminal, in CI, or with an incomplete command it still exits 2. On Windows and macOS the `Targets` entries are not available in the menu; Windows support is follow-up work. See the [interactive CLI guide](./interactive-cli.md).
+- `evcrate bots install --template orca-coordinator` is accepted (before: `CAPABILITY_UNSUPPORTED`, exit 3). The Coordinator's manifest has `project: null`; an older evcrate cannot read it and reports it as invalid.
+- `evcrate bots update --all` includes an installed Coordinator. Local edits in it stop the whole run, as for any other bot.
+- New command `evcrate orchestration set` sets the mode, `orca` or `native`, without publishing. It never changes an existing file, and returns `conflict` (exit 4) when that file holds the other mode.
+- A command whose output pipe closes early exits with its own code, instead of 1 with a stack trace.
 
 ### 2026-12-16 — feat(bots): cross-harness `evc-cmd-*` routing; `orca-project-bot` 1.1.0
 

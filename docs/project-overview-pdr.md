@@ -100,12 +100,15 @@ hashes are not silently accepted. Capability signals remain separate from conten
 identity; executable capability derives from file extensions and shebang bytes, not source permission bits. Filesystem-policy Phase 02 completed journal migration and host-specific qualification.
 Conflicts preserve unmanaged or differently-owned nodes.
 
-### FR-4: One-shot TypeScript CLI
+### FR-4: TypeScript CLI
 
-**Requirement:** The `evcrate` bin parses one invocation, resolves one immutable
-context, dispatches one operation, writes one validated result, and exits. Supported
-operations are version, resource/import, scopes/changes, and distribution
-build/check/publish/all/recover.
+**Requirement:** The `evcrate` bin offers single commands plus an interactive mode.
+A single command parses one invocation, resolves one immutable context, dispatches one
+operation, writes one validated result, and exits. Supported operations are version,
+resource/import, scopes/changes, bots, orchestration mode, and distribution
+build/check/publish/all/recover. Bare `evcrate` in a terminal opens the
+[interactive menu](./interactive-cli.md), which runs the same commands; anywhere else
+it stays a usage error.
 
 **Acceptance:** `--request-file` accepts one complete bounded versioned envelope and
 is mutually exclusive with positional construction. Unknown input and child failures
