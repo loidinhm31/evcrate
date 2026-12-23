@@ -43,12 +43,13 @@ export function chooseDestination(
   });
 }
 
-/** Restores the state before an interrupted publish. It always asks first. */
+/** Runs the recovery of an interrupted publish, which can fail. It always asks first. */
 export async function recoverDestination(
   { terminal, bridge }: MenuContext, destination: Destination
 ): Promise<AreaOutcome> {
   writeLines(terminal, [
     `Recovery finishes or undoes an interrupted publish to ${destination.name}.`,
+    'It can fail (exit code 5), and evcrate may then be unable to publish or recover there.',
     'Stop all agent processes that use these harnesses first.'
   ]);
   const answer = await confirm(terminal, 'Recover now?');

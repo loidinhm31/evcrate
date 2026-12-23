@@ -179,6 +179,8 @@ Good to know:
 
 Finishes or undoes a publish that was interrupted. Choose `Home` or `This project`, stop running agents, then answer `Recover now?`.
 
+**Recovery can fail**, with exit code 5 and `RECOVERY_FAILED`. Files of the interrupted publish can then stay in the folder, and evcrate may be unable to publish or recover there again: no evcrate command clears that state. Do not delete what it leaves behind, because it can hold the only copies of files the publish replaced: the `release-*` folders in `~/.evcrate/publication/` for `Home`, or the `.evcrate-publish-*` folder in the project for `This project`.
+
 ### Orca mode
 
 Creates `~/.evcrate/orchestration.json` with `"mode": "orca"` and publishes nothing. The menu asks `Turn on Orca mode?` first. Afterwards, set `workers.roles` as in [step 5](#set-up-a-new-machine).

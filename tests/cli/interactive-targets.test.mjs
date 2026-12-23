@@ -1,6 +1,7 @@
 /** The Targets menu: publish, recover and Orca mode, in temp homes with their own state folder. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -324,21 +325,48 @@ test('the publish question defaults to No, and No, Esc and Ctrl-C publish nothin
   assert.equal(calls.some((call) => call.startsWith('apply')), false);
 });
 
-test('the question names the folder of a build that is not the installed package', async (t) => {
-  const context = setup(t);
-  markInstalled(context, ['claude']);
+/** Makes the menu publish from a build of its own, a folder that a test can break, and returns that folder. */
+function useOwnBuild(context) {
   const build = join(context.env.root, 'other-build');
-  for (const path of ['package.json', join('.evcrate', 'targets')]) {
+  for (const path of ['package.json', join('.evcrate', 'targets'), join('bots', 'orca')]) {
     cpSync(join(packageRoot, path), join(build, path), { recursive: true });
   }
   for (const folder of ['agents', 'commands', 'hooks', 'skills', 'workflows']) {
     mkdirSync(join(build, '.evcrate', 'source', '.claude', folder), { recursive: true });
   }
   context.runtime = { ...context.runtime, packageRoot: build };
+  return build;
+}
+
+test('the question names the folder of a build that is not the installed package', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude']);
+  const build = useOwnBuild(context);
   fakeEngine(context, { claude: { changes: [['create', '.claude/a']] } });
   const { text } = await runMenu(context.runtime, [...PUBLISH_HOME, ENTER, ...NO, ...QUIT]);
   assertInOrder(text, [`The build comes from ${build}, not from the installed package.`, 'Publish 1 harness(es)?']);
 });
+
+for (const lost of [join('.evcrate', 'source'), join('.evcrate', 'targets', 'manifest.json')]) {
+  test(`when ${lost} is lost before the last question, the error is shown and the Targets menu comes back`, async (t) => {
+    const context = setup(t);
+    markInstalled(context, ['claude']);
+    await installCoordinator(context);
+    const build = useOwnBuild(context);
+    const calls = fakeEngine(context, { claude: { changes: [['create', '.claude/a']] } });
+    const seen = [];
+    // The Orca mode question is open when the file goes, so the preview before it still worked.
+    const { exitCode, text, commands } = await runMenu(context.runtime, [
+      ...PUBLISH_HOME, ENTER, () => rmSync(join(build, lost), { recursive: true }), ...NO, look(seen), ...QUIT
+    ]);
+    assert.equal(exitCode, 0);
+    assertInOrder(text, ['Turn on Orca mode with this publish?', 'error ', 'Nothing was published.', 'Targets']);
+    assert.doesNotMatch(text, /Publish 1 harness/u);
+    assert.ok(seen[0].includes('Targets'), seen[0].join('\n'));
+    assert.deepEqual(applied(commands), []);
+    assert.equal(calls.some((call) => call.startsWith('apply')), false);
+  });
+}
 
 test('one harness that fails its dry run is disabled with its code, and the others can be published', async (t) => {
   const context = setup(t);
@@ -435,18 +463,46 @@ test('a project publish is refused in an evcrate checkout', async (t) => {
   assert.deepEqual([calls, commands], [[], []]);
 });
 
-test('the questions about VS Code still come after a publish of that harness', async (t) => {
+/** The companion extension that a publish of the VS Code harness leaves in the home. The fake engine writes no files. */
+function writeCompanion({ env }) {
+  const vsixRelativePath = 'evcrate/companion/evcrate-model-bindings-1.0.0.vsix';
+  const vsix = 'companion';
+  const plugin = join(env.homeRoot, '.evcrate-vscode');
+  writeText(join(plugin, vsixRelativePath), vsix);
+  writeText(join(plugin, 'evcrate', 'companion', 'package.json'), JSON.stringify({
+    schema: 'evcrate-vscode-companion-descriptor-v1', extensionId: 'eigencrate.evcrate-model-bindings',
+    version: '1.0.0', buildIdentity: HASH, vsixRelativePath,
+    vsixSha256: createHash('sha256').update(vsix).digest('hex'),
+    supportedHost: {
+      vscodeVersion: '1.140.0', vscodeCommit: '07f806f999227108933c2e30515b26eecc1fda74', copilotChatVersion: '0.68.0',
+      apiProposal: 'chatPromptFiles', extensionKind: ['workspace']
+    },
+    intentSchema: 'evcrate-vscode-agent-intent-v1'
+  }));
+}
+
+test('both questions about VS Code still come after a publish of that harness', async (t) => {
   const context = setup(t);
   markInstalled(context, ['vscode']);
+  writeCompanion(context);
   fakeEngine(context, { vscode: { changes: [['create', '.evcrate-vscode/a']] } });
   const asked = [];
-  const answers = { isInputTTY: true, isOutputTTY: true, isErrorTTY: true, writeNotice() {} };
+  const editorCalls = [];
+  const answers = { isInputTTY: true, isOutputTTY: true, isErrorTTY: true, writeNotice() {}, writeStderr() {} };
   const console = (name) => ({ ...answers, confirm: async () => { asked.push(name); return false; } });
   const { exitCode, text } = await runMenu({
-    ...context.runtime, vscodeSettingsConsole: console('settings'), vscodeCompanionConsole: console('companion')
+    ...context.runtime, vscodeSettingsConsole: console('settings'), vscodeCompanionConsole: console('companion'),
+    vscodeEditorExecutable: '/no-such-editor/code',
+    processRunner: {
+      async run({ args }) {
+        editorCalls.push(args.at(-1));
+        return { exitCode: 0, signal: null, stdout: '', stderr: '', termination: 'completed' };
+      }
+    }
   }, [...PUBLISH_HOME, ENTER, () => assert.deepEqual(asked, []), ...YES, ...QUIT]);
   assert.equal(exitCode, 0);
-  assert.ok(asked.includes('settings'), `asked: ${asked}\n${text}${context.printed.join('')}`);
+  assert.deepEqual(asked, ['settings', 'companion'], `${text}${context.printed.join('')}`);
+  assert.deepEqual(editorCalls, ['--version', '--show-versions'], 'two answers of no install nothing');
 });
 
 test('two chosen harnesses are really published to a temp home, and a second look shows them up to date', async (t) => {
@@ -534,7 +590,7 @@ test('Recover asks first, for the home and for the project', async (t) => {
   const calls = fakeEngine(context, {});
   const refused = await runMenu(context.runtime, [...RECOVER, ENTER, ...NO, ...QUIT]);
   assert.deepEqual([refused.commands, calls], [[], []]);
-  assertInOrder(refused.text, ['Stop all agent processes', 'Recover now?', 'Nothing was changed.']);
+  assertInOrder(refused.text, ['It can fail (exit code 5)', 'Stop all agent processes', 'Recover now?', 'Nothing was changed.']);
 
   const home = await runMenu(context.runtime, [...RECOVER, ENTER, ...YES, ...QUIT]);
   assert.deepEqual(home.commands, ['recover --scope home']);

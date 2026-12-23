@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { InvocationContext } from '../../context/invocation-context.js';
 import { installedPublicationTargets } from '../../distribution/publication-installed-targets.js';
 import { ControlPlaneError } from '../../errors/control-plane-error.js';
 import type { PublishDryRunResultPayload } from '../../protocol/publication-payloads.js';
@@ -50,12 +51,12 @@ async function endWithError(
   return { end: 'back' };
 }
 
-async function readInstalled(
-  context: MenuContext, destination: Destination
-): Promise<Step<readonly PersistedTarget[]>> {
+/** Reads from the context that the publish gets. It may fail at any step, when a file it needs is gone by then. */
+async function readContext<T>(
+  context: MenuContext, destination: Destination, read: (invocation: InvocationContext) => T
+): Promise<Step<T>> {
   try {
-    const { scope } = destination;
-    return { value: installedPublicationTargets(commandContext(context, scope), scope) };
+    return { value: read(commandContext(context, destination.scope)) };
   } catch (error) {
     if (!(error instanceof ControlPlaneError)) throw error;
     return endWithError(context, destination, { code: error.code, text: `error ${error.code}: ${error.message}` });
@@ -122,9 +123,8 @@ async function previewSelection(
 }
 
 function confirmationLines(
-  context: MenuContext, { name, scope }: Destination, targets: readonly PersistedTarget[]
+  packageRoot: string, { name }: Destination, targets: readonly PersistedTarget[]
 ): readonly string[] {
-  const { packageRoot } = commandContext(context, scope);
   return [
     'Make a backup of your own changes first: replaced and deleted files lose them.',
     ...(packageRoot === INSTALLED_PACKAGE
@@ -142,7 +142,9 @@ export async function publishFlow(context: MenuContext): Promise<AreaOutcome> {
   if (chosen.kind !== 'value') return chosen.kind;
   const destination = chosen.value;
 
-  const installed = await readInstalled(context, destination);
+  const installed = await readContext(
+    context, destination, (invocation) => installedPublicationTargets(invocation, destination.scope)
+  );
   if ('end' in installed) return installed.end;
   const harnesses = await checkHarnesses(context, destination, installed.value);
   if ('end' in harnesses) return harnesses.end;
@@ -156,7 +158,9 @@ export async function publishFlow(context: MenuContext): Promise<AreaOutcome> {
 
   const orcaMode = await askOrcaMode(context, destination);
   if (orcaMode.kind !== 'value') return orcaMode.kind;
-  writeLines(terminal, confirmationLines(context, destination, picked.value));
+  const packageRoot = await readContext(context, destination, (invocation) => invocation.packageRoot);
+  if ('end' in packageRoot) return packageRoot.end;
+  writeLines(terminal, confirmationLines(packageRoot.value, destination, picked.value));
   const answer = await confirm(terminal, `Publish ${picked.value.length} harness(es)?`);
   if (answer.kind === 'interrupt') return 'interrupt';
   if (answer.kind === 'back' || !answer.value) {

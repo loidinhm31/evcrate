@@ -27,7 +27,7 @@ function setup(t) {
   const env = makeTempHome(t);
   const printed = [];
   const runtime = {
-    packageRoot, cwd: env.root, now: env.now, platformHome: join(env.root, 'platform-home'),
+    packageRoot, cwd: env.root, now: env.now, platformHome: join(env.root, 'platform-home'), platform: 'linux',
     env: { EVCRATE_HOME: env.homeRoot, EVCRATE_STATE_HOME: env.stateRoot },
     output: { isTTY: true, write: (value) => printed.push(value) }
   };
@@ -470,6 +470,8 @@ test('Install says so when no bot home is free', async (t) => {
 
 const PICK_COORDINATOR = [...INSTALL, ENTER, DOWN, ENTER];
 
+const nextSteps = (text) => /Left to do for the Coordinator:\r\n((?: {2}\d\. [^\r]*\r\n)+)/u.exec(text)[1].trimEnd().split('\r\n');
+
 test('the Coordinator is installed by selecting and confirming only, and then appears in Update', async (t) => {
   const context = setup(t);
   const botHome = makeBotHome(context.env, 'boss');
@@ -477,10 +479,26 @@ test('the Coordinator is installed by selecting and confirming only, and then ap
   const argv = 'bots install --template=orca-coordinator --name=boss';
   assert.deepEqual(commands, [`${argv} --dry-run`, `${argv} --apply`]);
   assert.equal(readText(join(botHome, 'SOUL.md')), readText(join(coordinatorKit, 'SOUL.md')));
-  for (const step of [/Publish EVCrate/u, /Turn on Orca mode/u, /workers\.roles/u, /Restart the bot/u]) assert.match(text, step);
+  // The home comes from EVCRATE_HOME here, so the steps must not name `~`.
+  assert.deepEqual(nextSteps(text), [
+    '  1. Publish EVCrate to a harness (main menu, Targets).', '  2. Turn on Orca mode (main menu, Targets).',
+    `  3. Set workers.roles in ${join(context.env.homeRoot, '.evcrate', 'orchestration.json')}.`,
+    '  4. Restart the bot in Orca.'
+  ]);
   const list = look();
   assert.equal(await runLooking(context.runtime, [...UPDATE, list, ESC, ...QUIT]), 0);
   assert.ok(list.lines.some((row) => /\[-\] boss {2}current .*\(up to date\)/u.test(row)));
+});
+
+test('outside Linux the steps after a Coordinator install leave out what the menu cannot do there', async (t) => {
+  for (const platform of ['win32', 'darwin']) {
+    const context = setup(t);
+    makeBotHome(context.env, 'boss');
+    const { text } = await runMenu({ ...context.runtime, platform }, [...PICK_COORDINATOR, ...YES, ...QUIT]);
+    assert.deepEqual(nextSteps(text), ['  1. Restart the bot in Orca.']);
+    assert.match(text, /needs Publish and Orca mode, which this menu supports on Linux only\./u);
+    assert.doesNotMatch(text, /main menu, Targets|orchestration\.json/u);
+  }
 });
 
 /** A bot home with the ability copied in and an own SOUL.md, as before the install command existed. */

@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { getEventListeners } from 'node:events';
-import { existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createMenuTerminal } from '../../dist/cli/interactive/menu-terminal.js';
 import { printable, textWidth, truncateEnd, truncateStart } from '../../dist/cli/interactive/terminal-text.js';
 import { selectMany, selectOne } from '../../dist/cli/interactive/list-prompts.js';
 import { askText, confirm } from '../../dist/cli/interactive/line-prompts.js';
-import { CLOSED, KEY, createFakeTerminal, createFakeTty, opened, repeat, type } from './interactive-test-helpers.mjs';
+import {
+  CLOSED, KEY, createFakeTerminal, createFakeTty, inTerminal, opened, repeat, runInTerminal, runProgram, shellQuote, type
+} from './interactive-test-helpers.mjs';
 
 const BACK = { kind: 'back' };
 const INTERRUPT = { kind: 'interrupt' };
@@ -223,32 +224,7 @@ test('a terminal without a size uses 80 by 24', () => {
 
 // --- process exit ---
 
-/** Starts a child, sends the keys of each `[text to wait for, keys]` step and returns how it ended, with stdin open. */
-async function runChild(command, args, steps) {
-  const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, TERM: 'xterm' } });
-  let output = '';
-  let answeredAt;
-  let seen = 0;
-  const waiting = [...steps];
-  const onOutput = (chunk) => {
-    output += chunk;
-    for (let at; waiting.length > 0 && (at = output.indexOf(waiting[0][0], seen)) >= 0;) {
-      const [text, keys] = waiting.shift();
-      seen = at + text.length;
-      answeredAt = performance.now();
-      child.stdin.write(keys);
-    }
-  };
-  child.stdout.on('data', onOutput);
-  child.stderr.on('data', onOutput);
-  const guard = setTimeout(() => child.kill('SIGKILL'), 15_000);
-  const [code, signal] = await new Promise((resolve, reject) => {
-    child.on('error', reject);
-    child.on('close', (...result) => resolve(result));
-  });
-  clearTimeout(guard);
-  return { code, signal, output, elapsed: performance.now() - answeredAt };
-}
+const env = { ...process.env, TERM: 'xterm' };
 
 const onePrompt = `
   import { createMenuTerminal } from ${moduleUrl('menu-terminal')};
@@ -258,16 +234,14 @@ const onePrompt = `
 `;
 
 test('a process that showed one prompt exits by itself with stdin still open', async () => {
-  const result = await runChild(process.execPath, ['--input-type=module', '-e', onePrompt], [['[y/N]', 'y\r']]);
+  const result = await runProgram(process.execPath, ['--input-type=module', '-e', onePrompt], {
+    env, steps: [['[y/N]', 'y\r']]
+  });
   assert.equal(result.code, 0, result.output);
   assert.match(result.output, /outcome=\{"kind":"value","value":true\}/u);
   assert.ok(result.elapsed < 2_000, `took ${result.elapsed} ms`);
 });
 
-const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
-const hasScript = existsSync('/usr/bin/script')
-  && /util-linux/u.test(spawnSync('/usr/bin/script', ['--version'], { encoding: 'utf8' }).stdout ?? '');
-const inTerminal = { skip: hasScript ? false : 'needs /usr/bin/script from util-linux' };
 for (const [name, keys, expected] of [
   ['an answer', 'y\r', '{"kind":"value","value":true}'],
   ['Ctrl-C', '\u0003', '{"kind":"interrupt"}'],
@@ -275,8 +249,8 @@ for (const [name, keys, expected] of [
 ]) {
   test(`in a pseudo-terminal the process exits by itself after ${name}`, inTerminal, async () => {
     // stty runs after the process, so it reports the mode the terminal was left in.
-    const command = `${quote(process.execPath)} --input-type=module -e ${quote(onePrompt)}; echo code=$?; stty -a`;
-    const result = await runChild('/usr/bin/script', ['-qc', command, '/dev/null'], [['[y/N]', keys]]);
+    const command = `${shellQuote(process.execPath)} --input-type=module -e ${shellQuote(onePrompt)}; echo code=$?; stty -a`;
+    const result = await runInTerminal(command, { env, steps: [['[y/N]', keys]] });
     assert.ok(result.output.includes(`outcome=${expected} raw=false`), result.output);
     assert.match(result.output, /code=0/u);
     assert.match(result.output, /(?<!-)\bicanon\b/u);
@@ -298,9 +272,9 @@ test('in a pseudo-terminal keys pressed while a command runs do not reach the ne
     const second = await confirm(terminal, 'Second?');
     console.log('answers=' + first.value + ',' + second.value);
   `;
-  const command = `${quote(process.execPath)} --input-type=module -e ${quote(twoPrompts)}`;
+  const command = `${shellQuote(process.execPath)} --input-type=module -e ${shellQuote(twoPrompts)}`;
   const steps = [['[y/N]', 'y\r'], ['busy', 'y\ry'], ['[y/N]', '\r']];
-  const result = await runChild('/usr/bin/script', ['-qc', command, '/dev/null'], steps);
+  const result = await runInTerminal(command, { env, steps });
   assert.match(result.output, /answers=true,false/u);
 });
 

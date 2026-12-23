@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { coordinatorSnapshot, listInstallableBotHomes } from '../../bots/bot-candidates.js';
 import type { BotCandidate } from '../../bots/bot-candidates.js';
 import { resolveHomeRoot } from '../../context/path-resolution.js';
+import { orchestrationModePath } from '../orchestration-mode-seed.js';
 import { driftText, fileLines, overwriteLines } from './bot-rows.js';
 import type { BotAnswer } from './bot-rows.js';
 import { ask } from './bots-update-flow.js';
@@ -11,18 +12,29 @@ import { selectOne } from './list-prompts.js';
 import type { AreaOutcome, MenuContext } from './main-menu.js';
 import type { PromptOutcome } from './menu-terminal.js';
 import { askProject } from './project-form.js';
+import { targetsWork } from './targets-area.js';
 
 const PROJECT_BOT = 'orca-project-bot';
 const COORDINATOR = 'orca-coordinator';
 const KINDS = [{ label: 'Project bot', value: PROJECT_BOT }, { label: 'Coordinator', value: COORDINATOR }];
 
-const COORDINATOR_NEXT_STEPS = [
-  'Left to do for the Coordinator:',
-  '  1. Publish EVCrate to a harness (main menu, Targets).',
-  '  2. Turn on Orca mode (main menu, Targets).',
-  '  3. Set workers.roles in ~/.evcrate/orchestration.json.',
-  '  4. Restart the bot in Orca.'
-];
+/** What is left for the person to do, without the steps that this platform does not support. */
+function coordinatorNextSteps(context: MenuContext, homeRoot: string): readonly string[] {
+  const heading = 'Left to do for the Coordinator:';
+  if (!targetsWork(context)) {
+    return [
+      heading, '  1. Restart the bot in Orca.',
+      'To run roles as Orca workers it also needs Publish and Orca mode, which this menu supports on Linux only.'
+    ];
+  }
+  return [
+    heading,
+    '  1. Publish EVCrate to a harness (main menu, Targets).',
+    '  2. Turn on Orca mode (main menu, Targets).',
+    `  3. Set workers.roles in ${orchestrationModePath(homeRoot)}.`,
+    '  4. Restart the bot in Orca.'
+  ];
+}
 
 /** Lets the person pick a free bot home and what to install there, shows the files, asks, and installs. */
 export async function installBotFlow(context: MenuContext): Promise<AreaOutcome> {
@@ -57,7 +69,9 @@ export async function installBotFlow(context: MenuContext): Promise<AreaOutcome>
   if (approved.kind !== 'value') return approved.kind;
   if (!approved.value) return 'back';
   const exitCode = await bridge.run([...argv, '--apply', ...(force ? ['--force'] : [])]);
-  if (exitCode === 0 && template.value === COORDINATOR) writeLines(terminal, COORDINATOR_NEXT_STEPS);
+  if (exitCode === 0 && template.value === COORDINATOR) {
+    writeLines(terminal, coordinatorNextSteps(context, homeRoot));
+  }
   return 'back';
 }
 

@@ -56,7 +56,7 @@ The kit is plain files. It has no scripts and grants no permissions. `evcrate bo
 
 3. Publish EVCrate to your home folder, unless this version is published already. Orca mode has no effect until one harness is published.
 
-   **Back up first:** `publish --apply` replaces whole settings files in your home folder, and your own changes in them are lost. These commands copy each one you have. Compare it with its copy afterwards. See the [backup guidance](../../../docs/upgrade-backup-and-leftover-guidance.md#whole-file-config-replacement-no-merge).
+   **Back up first:** `publish --apply` replaces whole settings files in your home folder, and your own changes in them are lost. These commands copy each one you have. Compare it with its copy afterwards. The backup guidance is in `docs/upgrade-backup-and-leftover-guidance.md` of the EVCrate repository.
 
    ```bash
    for f in .claude/settings.json .claude/.evcrate.json .claude/.evcrateignore \

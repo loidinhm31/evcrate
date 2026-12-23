@@ -151,13 +151,11 @@ export const inTerminal = { skip: hasScript ? false : 'needs /usr/bin/script fro
 export const HANG_GUARD_MS = 60_000;
 
 /**
- * Runs a shell command in a pseudo-terminal. Each step is `[text to wait for, keys]`; a function instead of
- * keys gets the output so far. `elapsed` is the time from the last step to the end, with stdin still open.
+ * Runs a program. Each step is `[text to wait for, keys]`; a function instead of keys gets the output so far.
+ * `elapsed` is the time from the last step to the end, with stdin still open.
  */
-export async function runInTerminal(command, { env, cwd, steps = [] }) {
-  const child = spawn('/usr/bin/script', ['-qc', command, '/dev/null'], {
-    env, cwd, stdio: 'pipe', timeout: HANG_GUARD_MS, killSignal: 'SIGKILL'
-  });
+export async function runProgram(program, args, { env, cwd, steps = [] }) {
+  const child = spawn(program, args, { env, cwd, stdio: 'pipe', timeout: HANG_GUARD_MS, killSignal: 'SIGKILL' });
   const waiting = [...steps];
   let output = '';
   let seen = 0;
@@ -174,9 +172,13 @@ export async function runInTerminal(command, { env, cwd, steps = [] }) {
   };
   child.stdout.on('data', onOutput);
   child.stderr.on('data', onOutput);
-  const signal = await new Promise((resolve, reject) => {
-    child.on('error', reject).on('close', (_code, endedBy) => resolve(endedBy));
+  const [code, signal] = await new Promise((resolve, reject) => {
+    child.on('error', reject).on('close', (...ended) => resolve(ended));
   });
-  assert.equal(signal, null, `the terminal was stopped before the command ended:\n${output}`);
-  return { output, stepsLeft: waiting.length, elapsed: performance.now() - lastStepAt };
+  assert.equal(signal, null, `the program was stopped before it ended:\n${output}`);
+  return { code, output, stepsLeft: waiting.length, elapsed: performance.now() - lastStepAt };
 }
+
+/** Runs a shell command in a pseudo-terminal, with the options and the result of `runProgram`. */
+export const runInTerminal = (command, options) =>
+  runProgram('/usr/bin/script', ['-qc', command, '/dev/null'], options);
