@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,6 +7,11 @@ import { parseArguments } from '../../dist/cli/arguments.js';
 import { dispatchInvocation } from '../../dist/cli/dispatch.js';
 import { resolveInvocationContext } from '../../dist/context/invocation-context.js';
 import { decodeJsonc } from '../../dist/distribution/jsonc.js';
+
+// A project publish keeps its records in the state folder, so keep them out of the user's real one.
+const stateHome = mkdtempSync(join(tmpdir(), 'evcrate-cli-settings-state-'));
+process.env.EVCRATE_STATE_HOME = stateHome;
+after(() => rmSync(stateHome, { recursive: true, force: true }));
 
 test('parseArguments: parses registerVscodeSettings flags', () => {
   const invPositive = parseArguments(['publish', '--apply', '--target', 'vscode', '--register-vscode-settings']);
