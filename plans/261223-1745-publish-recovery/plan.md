@@ -34,14 +34,14 @@ Effort is agent working time, test runs included (`test:publication` alone takes
 ## Frozen, and unchanged by this plan
 
 - Commands, flags, output formats, error codes and messages, and the JSON payloads.
-- Format of journals, markers, progress records and lock files. Only *when* a progress record is written changes. An older evcrate can still read what the new one writes.
+- Format of journals, markers, progress records and lock files. Only *when* a progress record is written changes; a delete also puts an empty file in the temporary `stage/` folder. An older evcrate can still read what the new one writes.
 - Exit codes keep their meaning. Cases that ended in 5 now succeed with 0, including files the person changed or deleted (decisions 1 and 2).
 
 ## Scope
 
 - In: home and project publishes, all harnesses, journals v2 to v4 that record their workspace (v2.10 and later installs), kills of publish and of recovery.
 - Out: power loss (only killed processes are measured and tested), Windows and macOS menu support, what a normal publish does to managed files the person edited.
-- `recover` still refuses: format v1 journals with a changed file, journals without a recorded workspace, damaged or forged state, a changed or lost backup, and a folder, link or oversized file where a file belongs. The file concerned and its backup stay as they are.
+- `recover` still refuses: format v1 journals with a changed file, journals without a recorded workspace, damaged or forged state, a changed or lost backup, a publish working folder that someone deleted while files differ from their old content, and a folder, link or oversized file where a file belongs. The file concerned and its backup stay as they are.
 
 ## Owner decisions (2026-12-23)
 

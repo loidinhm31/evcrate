@@ -25,7 +25,7 @@ Priority P2, status Pending. The menu and the guide say that recovery can fail f
 
 - Menu, before `Recover now?`: replace the sentence that evcrate may be unable to publish or recover there. Say that files changed or deleted since stay that way, that copies go to the `recovered` folder, and that it should not be committed. Keep "Stop all agent processes".
 - Guide, section Recover: replace the warning. Cover the `recovered` folder, extra `release-*` folders, empty folders after an undone publish, an empty lock (wait 60 seconds), and that a deleted file stays missing until the next publish, except one whose old version evcrate still has to put back.
-- Guide, remaining refusals and what to do: a folder, link or oversized file at a path (move it away, run `recover` again); a changed or lost backup; damaged or forged state; an unfinished publish of format v1 with a changed file.
+- Guide, remaining refusals and what to do: a folder, link or oversized file at a path (move it away, run `recover` again); a changed or lost backup; a deleted working folder of the killed publish (put the old files back, for example from Git, then run `recover` again); damaged or forged state; an unfinished publish of format v1 with a changed file.
 - Architecture, section 4: record before replacement; recovery can be restarted; what counts as proof.
 
 ## Related Code Files

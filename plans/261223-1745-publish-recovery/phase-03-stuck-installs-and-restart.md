@@ -41,13 +41,21 @@ Priority P1, status Pending. Recognise what the old order left behind, and let r
 
 **`recovered` folder** (new module `publication-set-aside.ts`): `<project>/.evcrate-recovered-<release id>/` or `~/.evcrate/publication/recovered-<release id>/`, made only when needed. `at-recovery/<path>` holds what was in place when recovery ran; `before-publish/<path>` holds an old version that could not be put back (phase 5). It is on the same volume as the workspace. Files only (`kind === 'file'`); every folder on the way must be real, not a link.
 
-- **Name.** Compare the content with `<path>`, then `<path>.1`, `<path>.2`, ... Equal to one of them: already saved, write nothing. Otherwise use the first free name. Never overwrite. So a second run adds nothing.
+- **Name.** Compare the content with `<path>`, then `<path>.1`, `<path>.2`, ... Equal to one of them: already saved, write nothing. Otherwise use the first free name, up to `<path>.99`. Refuse if all are taken, or if one of the names tried is a link, a folder or anything else that is not a regular file. Never overwrite. So a second run adds nothing.
 - **Move.** Link to the free name, then unlink the source (plain rename where links are unsupported, after checking that the name is free). If an equal regular file is already saved, confirm its hash, then unlink the source. A kill between the two steps leaves both; the next run takes this second path.
 - **Copy.** Read with the size limit and no-follow. Write to one fixed file `.partial` in the `recovered` folder (exclusive, no-follow, same mode bits), fsync, check that the bytes still match the source, then place it as in Move. Delete an old `.partial` whenever recovery opens this folder, also when nothing is left to copy; the publish lock makes that safe. So a half-written copy never gets a final name.
 
-**Restart.** With a journal present, a marker with status `recovered`, the same release id, and `managed_paths` equal to the journal's previous ones means: only clean-up is left. Decide this after the root checks and before `assertMarkerMatches`. Then check the workspace identity if the workspace exists, skip `assertPromotionEvidence` and the files, run `cleanup`, return `rolled-back`. A half-removed or missing workspace is fine. Compare only the records the journal has; a home `harness` record it does not have stays as it is. Journal v2 or later with a recorded workspace only.
+**Restart.** Only clean-up is left when the journal is not `committed` and the marker is exactly the one recovery writes for this journal: equal, as canonical JSON, to `recoveredMarker(journal, <harness record in place>)`. That covers every field, and the builder has produced the same fields since journal v2. Anything else takes the normal path, which refuses a `recovered` marker that does not fit. Decide this after the root checks and before `assertMarkerMatches`. Then check the workspace identity if the workspace exists, skip `assertPromotionEvidence` and the files, run `cleanup`, return `rolled-back`. A half-removed or missing workspace is fine. A home `harness` record that the journal does not have is taken over as it is, and must be `complete` or `recovered`. Journal v2 or later with a recorded workspace only.
 
-**Undo before the first file.** `restoreNoPromotion` changes its order to: marker, workspace, journal last. Recovery accepts a journal without any record when every destination still equals its old state and no backup exists: with the previous marker, none, or a `promoting` one of the same release (left by the old order), and with the workspace missing or half removed.
+**Undo before the first file.** `restoreNoPromotion` changes its order to: marker, workspace, journal last. Recovery accepts a journal without any record when every destination still has its old content and no backup exists: with the previous marker, none, or a `promoting` one of the same release (left by the old order), and with the workspace missing or half removed. Compare content only, so a file put back from Git counts. Check all files first; on a difference refuse and change nothing.
+
+**Proof that no file was replaced.** Phase 5 may relax the rule above only with one of these:
+
+- The journal is `staged`: it becomes `promoting` before the first file.
+- The marker is the previous one. Its record for the journal's phase is `complete` or `recovered`, names another release, and its `managed_paths` equal the journal's previous ones. Only the new undo order leaves this next to a `promoting` journal.
+- There is no marker or no such record, the journal has no previous ownership, and no operation had an old file.
+
+A `promoting` marker of the same release is never proof: a publish killed halfway whose workspace someone deleted looks the same, and its old versions are gone.
 
 **Marker without a journal** (old installs only). Marker v2 or v3 `promoting` and its workspace gone:
 
@@ -88,8 +96,8 @@ Priority P1, status Pending. Recognise what the old order left behind, and let r
     "title": "Let a killed recovery or undo be finished",
     "blocked_by": ["recover-stuck-installs"],
     "allowed_files": ["src/distribution/publication-recovery.ts", "src/distribution/publication-recovery-evidence.ts", "src/distribution/publication.ts", "tests/distribution/publication-kill-helpers.mjs", "tests/distribution/publication-kill-recovery.test.mjs"],
-    "constraints": ["Accept a missing workspace only with a recovered marker of the same release or with every destination unchanged", "Remove the journal last in every path", "Refuse a promoting marker without a journal while its workspace exists", "Never change a marker record that is not promoting"],
-    "acceptance": ["Recovery killed at any step finishes when run again, in project and home", "It also finishes with a half-removed workspace, including a journal v2 with promoted inside and no progress folder", "A replaced workspace is still refused during clean-up", "A publish killed while undoing before its first file recovers at every step", "A promoting marker without journal and workspace is cleared, no file changes, and a complete record next to it is unchanged"],
+    "constraints": ["Accept a missing workspace only with the exact recovered marker of this journal or with the old content at every destination", "Restart never applies to a committed journal", "Remove the journal last in every path", "Refuse a promoting marker without a journal while its workspace exists", "Never change a marker record that is not promoting"],
+    "acceptance": ["Recovery killed at any step finishes when run again, in project and home", "It also finishes with a half-removed workspace, including a journal v2 with promoted inside and no progress folder", "A replaced workspace is still refused during clean-up", "A recovered marker with any field changed, or next to a committed journal, is refused and the workspace stays", "After a kill past an update or a delete, with the workspace then deleted by hand, recovery is refused and changes nothing; with the old content put back it recovers", "A publish killed while undoing before its first file recovers at every step", "A promoting marker without journal and workspace is cleared, no file changes, and a complete record next to it is unchanged"],
     "verification": ["npm run build", "node --test tests/distribution/publication-kill-recovery.test.mjs", "npm run test:publication"]
   }
 ]
@@ -107,7 +115,7 @@ Priority P1, status Pending. Recognise what the old order left behind, and let r
 ## Risk Assessment
 
 - A person's own file with exactly evcrate's content, at a create that had not been staged yet, is moved too. It is not lost, and evcrate's next publish puts the same content there.
-- Someone deleted the workspace by hand, with the only backups in it: still refused unless all files are unchanged. evcrate cannot restore what is gone.
+- Someone deleted the workspace by hand, with the only backups in it: still refused unless every file has its old content. evcrate cannot restore what is gone. An undo that an older evcrate left without its workspace looks the same, so it is refused too if a file was changed since.
 - Accepting more states could hide tampering. Keep the identity, digest and symlink checks before any new branch.
 
 ## Security Considerations

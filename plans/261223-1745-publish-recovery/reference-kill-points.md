@@ -57,6 +57,7 @@ The person installs the new evcrate and runs `evcrate recover` or publishes agai
 | Empty `publish.lock` | Cleared once it is 60 seconds old (`distribution-primitives.test.mjs`) |
 | Recovery killed at 13 or 14; `promoting` marker without a journal | Clean-up finishes |
 | Home publishes that fail after writing | The next publish works. Extra `release-*` folders with backups stay until the person deletes them (`publication-kill-home.test.mjs`) |
+| Person deleted the workspace of an unfinished publish | Still refused, because the old versions in it are gone. Works once every file has its old content again, or if none was changed (`publication-kill-recovery.test.mjs`) |
 | Person changed a file meanwhile | Table D |
 
 On-disk state measured with the old order, used to build the fixtures (operation 171 = update or create, 859 = delete):
