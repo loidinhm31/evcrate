@@ -48,7 +48,7 @@ async function runMenu(context, steps, command = evcrate) {
 }
 
 for (const [name, steps, code] of [
-  ['Quit', [[HELP, DOWN], [HELP, ENTER]], 0],
+  ['Quit', [[HELP, DOWN], [HELP, DOWN], [HELP, ENTER]], 0],
   ['Esc', [[HELP, ESC]], 0],
   ['Ctrl-C', [[HELP, CTRL_C]], 130],
   ['Ctrl-C in the bots menu', [[HELP, ENTER], [HELP, CTRL_C]], 130]

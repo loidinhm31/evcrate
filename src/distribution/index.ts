@@ -8,7 +8,13 @@ export * from './shared-json.js';
 export * from './publication-inventory.js';
 export * from './publication-plan.js';
 export * from './publication-recovery.js';
-export * from './publication.js';
+export {
+  MAX_RETAINED_RELEASE_AGE_MS, MAX_RETAINED_RELEASE_BYTES, PUBLICATION_STATE_DIRECTORY, defaultPublicationHandler,
+  publicationStateRoot, publishApply, publishDryRun, recoverPublication
+} from './publication.js';
+export type {
+  PublicationHandler, PublicationHooks, PublicationOptions, TransactionDescriptor, TransactionRetention
+} from './publication.js';
 export * from './promotion.js';
 export * from './cutover.js';
 export * from './local-build-staging.js';

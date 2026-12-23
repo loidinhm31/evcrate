@@ -227,7 +227,7 @@ test('bot status shows every bot of bots status --all with its versions, project
   const { bots } = result.payload;
   assert.deepEqual(bots.map((bot) => bot.name), ['alpha', 'bravo', 'charlie', 'delta']);
 
-  const { exitCode, text } = await runMenu(runtime, [ENTER, ENTER, ESC, DOWN, ENTER]);
+  const { exitCode, text } = await runMenu(runtime, [ENTER, ENTER, ESC, DOWN, DOWN, ENTER]);
   assert.equal(exitCode, 0);
   assert.ok(text.includes('$ evcrate bots status --all\r\n'));
   for (const bot of bots) {
@@ -250,7 +250,7 @@ test('bot status says so when there are no bots', async (t) => {
 test('a failed status shows the error and the menu goes on', async (t) => {
   const { env, runtime } = setup(t);
   writeText(join(env.stateRoot, 'evcrate', 'orca-bots.json'), '{ broken');
-  const { exitCode, text } = await runMenu(runtime, [ENTER, ENTER, ESC, DOWN, ENTER]);
+  const { exitCode, text } = await runMenu(runtime, [ENTER, ENTER, ESC, DOWN, DOWN, ENTER]);
   assert.equal(exitCode, 0);
   assert.match(text, /\r\nerror [A-Z_]+: .+\r\n.*--debug\.\r\n/u);
 });
@@ -260,9 +260,9 @@ test('the menu returns after an action, Esc goes one level up and Quit returns 0
   const seen = [];
   const look = (count) => (screen) => seen.push(last(screen, count));
   const { exitCode } = await runMenu(setup(t).runtime, [
-    look(4), ENTER, look(5), ENTER, look(6), ESC, look(4), DOWN, ENTER
+    look(5), ENTER, look(5), ENTER, look(6), ESC, look(5), DOWN, DOWN, ENTER
   ]);
-  const mainMenu = [`EVCrate ${version}`, '> Bots', '  Quit', 'Enter: choose  Esc: back'];
+  const mainMenu = [`EVCrate ${version}`, '> Bots', '  Targets', '  Quit', 'Enter: choose  Esc: back'];
   const botsMenu = ['Bots', '> Status', '  Update', '  Install', 'Enter: choose  Esc: back'];
   assert.deepEqual(seen, [mainMenu, botsMenu, ['No bots found.', ...botsMenu], mainMenu]);
   assert.equal(exitCode, 0);

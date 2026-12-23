@@ -5,6 +5,7 @@ import type { CommandBridge } from './command-bridge.js';
 import { selectOne } from './list-prompts.js';
 import { createMenuTerminal } from './menu-terminal.js';
 import type { MenuTerminal } from './menu-terminal.js';
+import { targetsArea } from './targets-area.js';
 
 export interface MenuContext {
   readonly terminal: MenuTerminal;
@@ -21,7 +22,7 @@ export interface MenuArea {
 }
 
 /** The main menu shows these in order, above Quit. */
-const AREAS: readonly MenuArea[] = [botsArea];
+const AREAS: readonly MenuArea[] = [botsArea, targetsArea];
 const QUIT = { label: 'Quit', value: undefined };
 
 /** Shows the main menu until the person quits, and returns the exit code of the process. */

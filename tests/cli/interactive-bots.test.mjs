@@ -186,6 +186,20 @@ test('the confirmation defaults to No, and Esc or No changes nothing', async (t)
   assert.deepEqual(snapshot(botHome), before);
 });
 
+test('Update lists exactly the files that the outdated bot would get before it asks', async (t) => {
+  const context = setup(t);
+  await projectBot(context, 'worker');
+  const { payload } = await command(context, ['bots', 'update', '--name=worker', '--dry-run']);
+  const verbs = { create: 'create', update: 'update', delete: 'delete', 'append-seed': 'add lines to' };
+  const files = payload.bots[0].actions.filter(({ op }) => op !== 'unchanged').map(({ op, path }) => `  ${verbs[op]} ${path}`);
+  assert.ok(files.length > 0);
+  const { text } = await runMenu(context.runtime, [...UPDATE, ENTER, ...NO, ...QUIT]);
+  const list = ['worker:', ...files, 'These bots must be idle: worker', ''].join('\r\n');
+  const shown = text.indexOf(list);
+  assert.notEqual(shown, -1, `expected this list:\n${list}\nin:\n${text}`);
+  assert.ok(shown < text.indexOf('Update 1 bot(s)?'), 'the list comes before the question');
+});
+
 test('a conflict in one of three bots leaves the other two updated, and the result names all three', async (t) => {
   const context = setup(t);
   await projectBot(context, 'a');

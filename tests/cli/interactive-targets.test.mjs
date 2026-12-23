@@ -1,0 +1,652 @@
+/** The Targets menu: publish, recover and Orca mode, in temp homes with their own state folder. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import entry from '../../dist/index.js';
+import { runMainMenu } from '../../dist/cli/interactive/main-menu.js';
+import {
+  conflictLines, harnessRow, hasChanges, previewLines, summarizePublish, summaryText
+} from '../../dist/cli/interactive/publish-summary.js';
+import { REPLACED_SETTINGS } from '../../dist/cli/interactive/replaced-settings.js';
+import {
+  PUBLICATION_BINDING_ORDER, PUBLICATION_PROJECT_TARGET_BINDINGS, PUBLICATION_TARGET_BINDINGS
+} from '../../dist/protocol/publication-payloads.js';
+import { PERSISTED_TARGETS } from '../../dist/protocol/validation.js';
+import { makeBotHome, makeTempHome, readText, snapshot, writeText } from '../bots/bots-test-helpers.mjs';
+import { createFakeTerminal, KEY, type } from './interactive-test-helpers.mjs';
+
+const { ControlPlaneError, main, publicationStateRoot, resolvePublicationProjectContext } = entry;
+const packageRoot = fileURLToPath(new URL('../..', import.meta.url)).replace(/[/\\]+$/u, '');
+const [ENTER, DOWN, SPACE, ESC, CTRL_C] = [KEY.enter, KEY.down, KEY.space, KEY.escape, KEY.ctrlC];
+const YES = [...type('y'), ENTER];
+const NO = [ENTER];
+const QUIT = [ESC, ESC];
+const TARGETS = [DOWN, ENTER];
+const PUBLISH_HOME = [...TARGETS, ENTER, ENTER];
+const PUBLISH_PROJECT = [...TARGETS, ENTER, DOWN, ENTER];
+const RECOVER = [...TARGETS, DOWN, ENTER];
+const ORCA_MODE = [...TARGETS, DOWN, DOWN, ENTER];
+
+function setup(t) {
+  const env = makeTempHome(t);
+  const printed = [];
+  const runtime = {
+    packageRoot, cwd: env.projectRoot, now: env.now, platformHome: join(env.root, 'platform-home'), platform: 'linux',
+    env: { EVCRATE_HOME: env.homeRoot, EVCRATE_STATE_HOME: env.stateRoot },
+    output: { isTTY: true, write: (value) => printed.push(value) }
+  };
+  return { env, runtime, printed, modeFile: join(env.homeRoot, '.evcrate', 'orchestration.json') };
+}
+
+/** Runs the menu and returns its exit code, everything it wrote, and the commands it printed. */
+async function runMenu(runtime, keys) {
+  const terminal = createFakeTerminal(keys, { columns: 400, rows: 60 });
+  const exitCode = await runMainMenu(runtime, terminal);
+  const text = terminal.output.join('');
+  assert.deepEqual(terminal.queue, [], `every key was used:\n${text}`);
+  assert.doesNotMatch(text, /The command failed/u);
+  return { exitCode, text, commands: [...text.matchAll(/\$ evcrate ([^\r\n]*)/gu)].map((match) => match[1]) };
+}
+
+/** A key that keeps the screen a person sees at that point in `seen`. */
+const look = (seen) => (screen) => seen.push([...screen.lines]);
+
+/** Checks that each text is there, in this order. */
+function assertInOrder(text, parts) {
+  let from = 0;
+  for (const part of parts) {
+    const at = text.indexOf(part, from);
+    assert.notEqual(at, -1, `expected ${JSON.stringify(part)} after position ${from} in:\n${text}`);
+    from = at + part.length;
+  }
+}
+
+const row = (lines, target) => lines.find((line) => /^[> ] \[/u.test(line) && line.slice(6).startsWith(target));
+
+/** The marker a publish leaves behind, for harnesses that each own one path. */
+function markInstalled({ env }, targets) {
+  const state = publicationStateRoot(env.homeRoot);
+  mkdirSync(state, { recursive: true, mode: 0o700 });
+  const wanted = new Set(targets.flatMap((target) => PUBLICATION_TARGET_BINDINGS[target]));
+  const harness = {
+    phase: 'harness', scope: 'home', status: 'complete', release_id: 'earlier', selected_targets: targets,
+    binding_order: PUBLICATION_BINDING_ORDER.filter((binding) => wanted.has(binding)),
+    managed_paths: Object.fromEntries(targets.map((target) => [
+      target, { [PUBLICATION_TARGET_BINDINGS[target].at(-1)]: ['owned.md'] }
+    ])),
+    previous_managed_paths: {}, build_manifest_path: '.evcrate/build-manifest.json',
+    build_manifest_digest: 'a'.repeat(64), transaction_dir: 'release-earlier', retained_release_id: null,
+    destination_root: env.homeRoot, durable_state_root: state, workspace_root: join(state, 'release-earlier'),
+    workspace_name: 'release-earlier', project_identity: null, retention: 'bounded-one-home-release'
+  };
+  const marker = { schema_version: 3, transaction_type: 'target-publication', scope: 'home', records: { harness } };
+  writeFileSync(join(state, 'release-marker.json'), JSON.stringify(marker), { mode: 0o600 });
+}
+
+const HASH = 'b'.repeat(64);
+const change = (target, action, path) => ({ target, path, action, beforeHash: null, intendedHash: HASH });
+
+/** A result of the publication engine. `plan` holds the changes, leftovers or error code of each harness. */
+function payloadOf(plan, scope, targets, projectIdentity = null) {
+  const wanted = new Set(targets.flatMap((target) => PUBLICATION_TARGET_BINDINGS[target]));
+  return {
+    scope, projectIdentity, buildManifestPath: '.evcrate/build-manifest.json', buildManifestDigest: HASH,
+    phases: [{
+      phase: 'harness', scope, selectedTargets: targets,
+      bindingOrder: scope === 'home' ? PUBLICATION_BINDING_ORDER.filter((binding) => wanted.has(binding))
+        : targets.flatMap((target) => PUBLICATION_PROJECT_TARGET_BINDINGS[target]),
+      changes: targets.flatMap((target) => (plan[target]?.changes ?? []).map(([action, path]) => change(target, action, path)))
+    }],
+    legacyLeftovers: targets.flatMap((target) => (plan[target]?.leftovers ?? [])
+      .map((path) => ({ target, path, kind: 'skill' })))
+      .sort((left, right) => (`${left.target}\0${left.path}` < `${right.target}\0${right.path}` ? -1 : 1))
+  };
+}
+
+/** Replaces the engine. `calls` holds what it was asked, such as `dry-run home claude,codex`. */
+function fakeEngine(context, plan) {
+  const calls = [];
+  const answer = (kind, invocation, { scope, selectedTargets }) => {
+    calls.push(`${kind} ${scope} ${selectedTargets.join(',')}`);
+    const failed = selectedTargets.find((target) => plan[target]?.error);
+    if (failed) throw new ControlPlaneError(plan[failed].error, `${failed} cannot be published`);
+    const identity = scope === 'home' ? null : resolvePublicationProjectContext(invocation).projectIdentity;
+    return payloadOf(plan, scope, [...selectedTargets], identity);
+  };
+  context.runtime = {
+    ...context.runtime,
+    publicationHandler: {
+      publishDryRun: (invocation, request) => answer('dry-run', invocation, request),
+      publishApply(invocation, _options, request) {
+        const payload = answer('apply', invocation, request);
+        const result = { status: 'committed', releaseId: 'release', retainedReleaseId: null };
+        const { legacyLeftovers: _leftovers, ...rest } = payload;
+        return { ...rest, phases: [{ ...payload.phases[0], ...result }] };
+      },
+      recover(invocation, { scope, projectIdentity }) {
+        calls.push(`recover ${scope}`);
+        return { scope, projectIdentity, action: 'none', phases: [] };
+      }
+    }
+  };
+  return calls;
+}
+const ALL = [...PERSISTED_TARGETS].sort().join(',');
+const applied = (commands) => commands.filter((argv) => argv.includes('--apply'));
+
+async function installCoordinator({ env, runtime }) {
+  makeBotHome(env, 'boss');
+  const quiet = { ...runtime, output: { isTTY: false, write() {} } };
+  const argv = ['bots', 'install', '--template=orca-coordinator', '--name=boss', '--apply', '--json'];
+  assert.equal(await main(argv, quiet), 0);
+}
+
+// --- summary ---
+
+test('each change action is counted once, and only an update of a settings file replaces it', () => {
+  const plan = {
+    claude: {
+      changes: [
+        ['create', '.claude/a'], ['merge-create', '.claude/b'], ['update', '.claude/settings.json'],
+        ['merge-update', '.claude/.evcrateignore'], ['delete', '.claude/d'], ['noop', '.claude/e'],
+        ['preserve', '.claude/f'], ['conflict', '.claude/g']
+      ],
+      leftovers: ['skills/old']
+    }
+  };
+  const [summary, ...others] = summarizePublish(payloadOf(plan, 'home', ['claude']), ['claude']);
+  assert.deepEqual(others, []);
+  assert.deepEqual(summary, {
+    target: 'claude', installed: true, add: 2, update: 2, deletions: ['.claude/d'], conflicts: ['.claude/g'],
+    replacedSettings: ['.claude/settings.json'], leftovers: ['skills/old']
+  });
+  assert.equal(summaryText(summary), 'claude: installed, 2 to add, 2 to update, 1 to delete, 1 in conflict');
+  assert.equal(harnessRow(summary).disabledReason, 'conflict');
+  assert.deepEqual(conflictLines(summary), ['claude has files in conflict:', '  .claude/g']);
+});
+
+test('only an installed harness with something to do starts ticked', () => {
+  const plan = {
+    claude: { changes: [['create', '.claude/a']] }, codex: { changes: [['noop', '.codex/a']] },
+    pi: { changes: [['create', '.pi/a']] }
+  };
+  const summaries = summarizePublish(payloadOf(plan, 'home', ['claude', 'codex', 'pi', 'omp']), ['claude', 'codex']);
+  assert.deepEqual(summaries.map(hasChanges), [true, false, true, false]);
+  assert.deepEqual(summaries.map(harnessRow), [
+    { label: 'claude: installed, 1 to add', value: 'claude', preselected: true },
+    { label: 'codex: installed, up to date', value: 'codex', preselected: false },
+    { label: 'pi: not installed, 1 to add', value: 'pi', preselected: false },
+    { label: 'omp: not installed, nothing to do', value: 'omp', preselected: false }
+  ]);
+  assert.deepEqual(harnessRow({ target: 'vscode', failure: 'error PATH_UNSAFE' }), {
+    label: 'vscode', value: 'vscode', disabledReason: 'error PATH_UNSAFE'
+  });
+});
+
+test('settings files are matched by the paths of the chosen scope, for every harness', () => {
+  for (const scope of ['home', 'project']) {
+    const plan = Object.fromEntries(PERSISTED_TARGETS.map((target) => [target, {
+      changes: REPLACED_SETTINGS[target][scope].map((path) => ['update', path])
+    }]));
+    // Goes through the bindings check of the protocol, so a path that no publish can write fails here.
+    const payload = entry.validatePublishDryRunResultPayload(
+      payloadOf(plan, scope, [...PERSISTED_TARGETS], scope === 'home' ? null : HASH)
+    );
+    for (const summary of summarizePublish(payload, [])) {
+      assert.deepEqual(summary.replacedSettings, REPLACED_SETTINGS[summary.target][scope], `${scope} ${summary.target}`);
+    }
+  }
+  const homeOnly = { antigravity: { changes: [['update', '.gemini/config/hooks.json']] } };
+  const payload = { ...payloadOf(homeOnly, 'home', ['antigravity']), scope: 'project' };
+  assert.deepEqual(summarizePublish(payload, [])[0].replacedSettings, []);
+});
+
+test('the home table holds every path that the upgrade guidance lists as replaced', () => {
+  const guidance = readText(join(packageRoot, 'docs', 'upgrade-backup-and-leftover-guidance.md'));
+  const listed = [...guidance.matchAll(/^\|(.*)\| Replaced \|$/gmu)]
+    .flatMap(([, cell]) => [...cell.matchAll(/`([^`]+)`/gu)].map((match) => match[1]));
+  assert.ok(listed.length >= 7, `the guidance table was read: ${listed}`);
+  const known = PERSISTED_TARGETS.flatMap((target) => REPLACED_SETTINGS[target].home);
+  assert.deepEqual(listed.filter((path) => !known.includes(path)), []);
+});
+
+test('the preview names settings, at most ten deletions and the files evcrate leaves', () => {
+  const deletions = Array.from({ length: 12 }, (_, index) => `.claude/old-${index}`);
+  const plan = {
+    claude: {
+      changes: [['update', '.claude/settings.json'], ...deletions.map((path) => ['delete', path])], leftovers: ['skills/old']
+    }
+  };
+  const lines = (count) => {
+    const [summary] = summarizePublish(payloadOf(plan, 'home', ['claude']), ['claude']);
+    return previewLines({ ...summary, deletions: deletions.slice(0, count) });
+  };
+  assert.deepEqual(lines(12), [
+    'claude: installed, 1 to update, 12 to delete', '  replaces your settings file .claude/settings.json',
+    ...deletions.slice(0, 10).map((path) => `  deletes ${path}`), '  and deletes 2 more file(s)',
+    '  leaves the old file skills/old, evcrate will not remove it'
+  ]);
+  assert.equal(lines(10).some((line) => line.includes('more file(s)')), false);
+});
+
+// --- publish ---
+
+test('all harnesses are listed with their changes, and exactly the ticked ones are previewed and published', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude', 'codex']);
+  writeText(join(context.env.homeRoot, '.gemini', 'config', 'hooks.json'), '{}');
+  const calls = fakeEngine(context, {
+    claude: { changes: [['update', '.claude/settings.json'], ['delete', '.claude/gone']], leftovers: ['skills/old'] },
+    codex: { changes: [['noop', '.codex/config.toml']] },
+    antigravity: { changes: [['update', '.gemini/config/hooks.json']] },
+    pi: { changes: [['create', '.pi/a']] }
+  });
+  const seen = [];
+  const { exitCode, text, commands } = await runMenu(context.runtime, [
+    ...PUBLISH_HOME, look(seen), DOWN, DOWN, DOWN, SPACE, ENTER, look(seen), ...YES, ...QUIT
+  ]);
+  assert.equal(exitCode, 0);
+  assert.deepEqual(PERSISTED_TARGETS.map((target) => row(seen[0], target)?.slice(2)), [
+    '[x] claude: installed, 1 to update, 1 to delete', '[ ] codex: installed, up to date',
+    '[ ] antigravity: not installed, 1 to update', '[ ] pi: not installed, 1 to add',
+    '[ ] omp: not installed, nothing to do', '[ ] copilot: not installed, nothing to do',
+    '[ ] vscode: not installed, nothing to do'
+  ]);
+  assert.match(seen[1].at(-1), /^\[y\/N\] /u);
+  const selection = '--scope home --target claude --target pi';
+  assert.deepEqual(commands, [`publish --dry-run ${selection}`, `publish --apply ${selection}`]);
+  assert.deepEqual(calls, [`dry-run home ${ALL}`, 'dry-run home claude,pi', 'apply home claude,pi']);
+  assertInOrder(text, [
+    'Checking harnesses…', '$ evcrate publish --dry-run', 'claude: installed, 1 to update, 1 to delete\r\n',
+    '  replaces your settings file .claude/settings.json\r\n', '  deletes .claude/gone\r\n',
+    '  leaves the old file skills/old, evcrate will not remove it\r\n', 'pi: not installed, 1 to add\r\n',
+    'Make a backup', 'This publishes claude, pi to your home.', 'Publish 2 harness(es)?', '$ evcrate publish --apply'
+  ]);
+  assert.doesNotMatch(text, /The build comes from/u);
+});
+
+test('the publish question defaults to No, and No, Esc and Ctrl-C publish nothing', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude']);
+  const calls = fakeEngine(context, { claude: { changes: [['create', '.claude/a']] } });
+  for (const answer of [NO, [ESC]]) {
+    const { exitCode, text, commands } = await runMenu(context.runtime, [...PUBLISH_HOME, ENTER, ...answer, ...QUIT]);
+    assert.equal(exitCode, 0);
+    assert.match(text, /Nothing was published\./u);
+    assert.deepEqual(applied(commands), []);
+  }
+  assert.equal((await runMenu(context.runtime, [...PUBLISH_HOME, ENTER, CTRL_C])).exitCode, 130);
+  assert.equal(calls.some((call) => call.startsWith('apply')), false);
+});
+
+test('the question names the folder of a build that is not the installed package', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude']);
+  const build = join(context.env.root, 'other-build');
+  for (const path of ['package.json', join('.evcrate', 'targets')]) {
+    cpSync(join(packageRoot, path), join(build, path), { recursive: true });
+  }
+  for (const folder of ['agents', 'commands', 'hooks', 'skills', 'workflows']) {
+    mkdirSync(join(build, '.evcrate', 'source', '.claude', folder), { recursive: true });
+  }
+  context.runtime = { ...context.runtime, packageRoot: build };
+  fakeEngine(context, { claude: { changes: [['create', '.claude/a']] } });
+  const { text } = await runMenu(context.runtime, [...PUBLISH_HOME, ENTER, ...NO, ...QUIT]);
+  assertInOrder(text, [`The build comes from ${build}, not from the installed package.`, 'Publish 1 harness(es)?']);
+});
+
+test('one harness that fails its dry run is disabled with its code, and the others can be published', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude', 'codex']);
+  const calls = fakeEngine(context, {
+    claude: { changes: [['create', '.claude/a']] }, codex: { error: 'PATH_UNSAFE' }
+  });
+  const seen = [];
+  const { commands } = await runMenu(context.runtime, [...PUBLISH_HOME, look(seen), ENTER, ...YES, ...QUIT]);
+  assert.equal(row(seen[0], 'codex').slice(2), '[-] codex (error PATH_UNSAFE)');
+  assert.equal(row(seen[0], 'claude').slice(2), '[x] claude: installed, 1 to add');
+  assert.deepEqual(calls, [
+    `dry-run home ${ALL}`, ...PERSISTED_TARGETS.map((target) => `dry-run home ${target}`),
+    'dry-run home claude', 'apply home claude'
+  ]);
+  assert.deepEqual(applied(commands), ['publish --apply --scope home --target claude']);
+});
+
+test('a conflict disables its harness and lists the paths', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude', 'codex']);
+  fakeEngine(context, {
+    claude: { changes: [['create', '.claude/a']] }, codex: { changes: [['create', '.codex/a'], ['conflict', '.codex/hooks.json']] }
+  });
+  const seen = [];
+  const { text } = await runMenu(context.runtime, [...PUBLISH_HOME, look(seen), ESC, ...QUIT]);
+  assert.equal(row(seen[0], 'codex').slice(2), '[-] codex: installed, 1 to add, 1 in conflict (conflict)');
+  assertInOrder(text, ['codex has files in conflict:\r\n  .codex/hooks.json\r\n', 'Harnesses to publish']);
+});
+
+test('a conflict or an error that appears in the preview of the selection stops before the question', async (t) => {
+  for (const [late, expected] of [
+    [{ changes: [['conflict', '.claude/mine']] }, 'claude has files in conflict:\r\n  .claude/mine\r\nNothing was published.'],
+    [{ error: 'PATH_UNSAFE' }, 'error PATH_UNSAFE: ']
+  ]) {
+    const context = setup(t);
+    markInstalled(context, ['claude']);
+    const plan = { claude: { changes: [['create', '.claude/a']] } };
+    const calls = fakeEngine(context, plan);
+    const { text, commands } = await runMenu(context.runtime, [
+      ...PUBLISH_HOME, () => { plan.claude = late; }, ENTER, ...QUIT
+    ]);
+    assert.deepEqual(commands, ['publish --dry-run --scope home --target claude']);
+    assert.deepEqual(calls, [`dry-run home ${ALL}`, 'dry-run home claude']);
+    assertInOrder(text, ['$ evcrate publish --dry-run', expected]);
+    assert.match(text, /Nothing was published\./u);
+    assert.doesNotMatch(text, /Publish 1 harness/u);
+  }
+});
+
+test('a marker that cannot be read is shown with its code and publishes nothing', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude']);
+  writeFileSync(join(publicationStateRoot(context.env.homeRoot), 'release-marker.json'), '{', { mode: 0o600 });
+  const calls = fakeEngine(context, {});
+  const seen = [];
+  const { exitCode, text, commands } = await runMenu(context.runtime, [...PUBLISH_HOME, look(seen), ...QUIT]);
+  assert.equal(exitCode, 0);
+  assertInOrder(text, ['error PUBLICATION_FAILED: ', 'Nothing was published.']);
+  assert.deepEqual([calls, commands], [[], []]);
+  assert.match(seen[0].join('\n'), /Orca mode \(error PUBLICATION_FAILED\)/u, 'not shown as "publish a harness first"');
+});
+
+test('a project publish names its folder in the question and in every command', async (t) => {
+  const context = setup(t);
+  const calls = fakeEngine(context, {
+    antigravity: { changes: [['update', '.antigravity/hooks.json'], ['update', '.agents/hooks.json']] }
+  });
+  await installCoordinator(context);
+  const { text, commands } = await runMenu(context.runtime, [
+    ...PUBLISH_PROJECT, DOWN, DOWN, SPACE, ENTER, ...YES, ...QUIT
+  ]);
+  const { projectRoot } = context.env;
+  const selection = `--scope project --project-root=${projectRoot} --target antigravity`;
+  assert.deepEqual(commands, [`publish --dry-run ${selection}`, `publish --apply ${selection}`]);
+  assert.deepEqual(calls, [`dry-run project ${ALL}`, 'dry-run project antigravity', 'apply project antigravity']);
+  assertInOrder(text, [
+    `This project: ${projectRoot}`, '  replaces your settings file .antigravity/hooks.json',
+    '  replaces your settings file .agents/hooks.json', `This publishes antigravity to the project ${projectRoot}.`,
+    'Publish 1 harness(es)?'
+  ]);
+  assert.doesNotMatch(text, /Turn on Orca mode with this publish/u);
+  assert.equal(existsSync(context.modeFile), false);
+});
+
+test('a project publish is refused in an evcrate checkout', async (t) => {
+  const context = setup(t);
+  writeText(join(context.env.projectRoot, '.evcrate', 'targets', 'manifest.json'), '{}');
+  const calls = fakeEngine(context, {});
+  const seen = [];
+  // Enter on the disabled row does nothing, so the list stays open for Esc.
+  const { commands } = await runMenu(context.runtime, [...PUBLISH_PROJECT, look(seen), ESC, ...QUIT]);
+  assert.ok(seen[0].includes(`> - This project: ${context.env.projectRoot} (this is an evcrate checkout)`), seen[0].join('\n'));
+  assert.deepEqual([calls, commands], [[], []]);
+});
+
+test('the questions about VS Code still come after a publish of that harness', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['vscode']);
+  fakeEngine(context, { vscode: { changes: [['create', '.evcrate-vscode/a']] } });
+  const asked = [];
+  const answers = { isInputTTY: true, isOutputTTY: true, isErrorTTY: true, writeNotice() {} };
+  const console = (name) => ({ ...answers, confirm: async () => { asked.push(name); return false; } });
+  const { exitCode, text } = await runMenu({
+    ...context.runtime, vscodeSettingsConsole: console('settings'), vscodeCompanionConsole: console('companion')
+  }, [...PUBLISH_HOME, ENTER, () => assert.deepEqual(asked, []), ...YES, ...QUIT]);
+  assert.equal(exitCode, 0);
+  assert.ok(asked.includes('settings'), `asked: ${asked}\n${text}${context.printed.join('')}`);
+});
+
+test('two chosen harnesses are really published to a temp home, and a second look shows them up to date', async (t) => {
+  const context = setup(t);
+  const { homeRoot } = context.env;
+  const settings = ['.claude/settings.json', '.codex/config.toml'].map((path) => join(homeRoot, path));
+  writeText(settings[0], '{"mine":"secret-token"}');
+  writeText(settings[1], 'mine = "secret-token"\n');
+  writeText(join(homeRoot, '.omp', 'mine.md'), 'mine\n');
+  writeText(join(homeRoot, '.pi', 'mine.md'), 'mine\n');
+  const others = () => ['.omp', '.pi'].map((folder) => snapshot(join(homeRoot, folder)));
+  const before = others();
+  const seen = [];
+  const atQuestion = (screen) => {
+    look(seen)(screen);
+    for (const path of settings) assert.match(readText(path), /secret-token/u, 'nothing is replaced before the answer');
+  };
+  const { exitCode, text, commands } = await runMenu(context.runtime, [
+    ...PUBLISH_HOME, look(seen), SPACE, DOWN, SPACE, ENTER, atQuestion, ...YES, ENTER, ENTER, look(seen), ESC, ...QUIT
+  ]);
+  assert.equal(exitCode, 0);
+  for (const target of PERSISTED_TARGETS) {
+    assert.match(row(seen[0], target), new RegExp(`^[> ] \\[[ -]\\] ${target}: not installed, `, 'u'));
+  }
+  const [question, shown] = [seen[1].join('\n'), /replaces your settings file (\S+)/gu];
+  assert.deepEqual([...question.matchAll(shown)].map((match) => match[1]), ['.claude/settings.json', '.codex/config.toml']);
+  assertInOrder(question, ['  replaces your settings file .codex/config.toml', 'Publish 2 harness(es)?']);
+  assert.deepEqual(applied(commands), ['publish --apply --scope home --target claude --target codex']);
+  for (const target of ['claude', 'codex']) {
+    assert.equal(row(seen[2], target).slice(2), `[ ] ${target}: installed, up to date`);
+  }
+  assert.ok(seen[2].includes('Every installed harness is up to date.'));
+  assert.ok(seen[2].includes('To turn on Orca mode without a publish, choose Orca mode in the Targets menu.'));
+  assert.deepEqual(others(), before);
+  for (const folder of ['.copilot', '.evcrate-vscode', '.gemini']) {
+    assert.equal(existsSync(join(homeRoot, folder)), false, folder);
+  }
+  for (const path of settings) assert.doesNotMatch(readText(path), /secret-token/u);
+  assert.doesNotMatch(text, /secret-token/u);
+});
+
+// --- the area and recovery ---
+
+test('outside Linux every entry is disabled with the reason, and Bots still works', async (t) => {
+  for (const platform of ['win32', 'darwin']) {
+    const context = setup(t);
+    const seen = [];
+    const { exitCode, text, commands } = await runMenu({ ...context.runtime, platform }, [
+      ...TARGETS, ENTER, DOWN, ENTER, DOWN, ENTER, look(seen), ESC, ENTER, ENTER, ...QUIT
+    ]);
+    assert.equal(exitCode, 0);
+    assert.deepEqual(seen[0].slice(-5, -1), ['Targets', '  - Publish (supported on Linux only)',
+      '  - Recover (supported on Linux only)', '> - Orca mode (supported on Linux only)']);
+    assert.deepEqual(commands, ['bots status --all']);
+    assert.match(text, /No bots found\./u);
+  }
+});
+
+test('Recover asks first, for the home and for the project', async (t) => {
+  const context = setup(t);
+  const calls = fakeEngine(context, {});
+  const refused = await runMenu(context.runtime, [...RECOVER, ENTER, ...NO, ...QUIT]);
+  assert.deepEqual([refused.commands, calls], [[], []]);
+  assertInOrder(refused.text, ['Stop all agent processes', 'Recover now?', 'Nothing was changed.']);
+
+  const home = await runMenu(context.runtime, [...RECOVER, ENTER, ...YES, ...QUIT]);
+  assert.deepEqual(home.commands, ['recover --scope home']);
+  const project = await runMenu(context.runtime, [...RECOVER, DOWN, ENTER, ...YES, ...QUIT]);
+  assert.deepEqual(project.commands, [`recover --scope project --project-root=${context.env.projectRoot}`]);
+  assert.deepEqual(calls, ['recover home', 'recover project']);
+});
+
+test('Esc and Ctrl-C on the Recover question change nothing', async (t) => {
+  const context = setup(t);
+  const calls = fakeEngine(context, {});
+  const back = await runMenu(context.runtime, [...RECOVER, ENTER, ESC, ...QUIT]);
+  assert.equal(back.exitCode, 0);
+  assertInOrder(back.text, ['Recover now?', 'Nothing was changed.']);
+  const stopped = await runMenu(context.runtime, [...RECOVER, ENTER, CTRL_C]);
+  assert.equal(stopped.exitCode, 130);
+  assert.match(stopped.text, /Recover now\?/u);
+  assert.deepEqual([back.commands, stopped.commands, calls], [[], [], []]);
+});
+
+test('an interrupted publish leads to Recover, which has its own question', async (t) => {
+  const context = setup(t);
+  const calls = fakeEngine(context, {});
+  const state = publicationStateRoot(context.env.homeRoot);
+  mkdirSync(state, { recursive: true, mode: 0o700 });
+  writeFileSync(join(state, 'publication-journal.json'), '{', { mode: 0o600 });
+  const refused = await runMenu(context.runtime, [...PUBLISH_HOME, ...NO, ...QUIT]);
+  assertInOrder(refused.text, [
+    'error RECOVERY_FAILED: ', 'An earlier publish was interrupted.', 'Recover now?', 'Nothing was changed.'
+  ]);
+  assert.deepEqual([refused.commands, calls], [[], []]);
+  const accepted = await runMenu(context.runtime, [...PUBLISH_HOME, ...YES, ...QUIT]);
+  assert.deepEqual([accepted.commands, calls], [['recover --scope home'], ['recover home']]);
+});
+
+test('a publish that is interrupted while the menu checks the harnesses also leads to Recover', async (t) => {
+  const context = setup(t);
+  const calls = fakeEngine(context, { claude: { error: 'RECOVERY_FAILED' } });
+  const { commands } = await runMenu(context.runtime, [...PUBLISH_HOME, ...YES, ...QUIT]);
+  assert.deepEqual([commands, calls], [['recover --scope home'], [`dry-run home ${ALL}`, 'recover home']]);
+});
+
+// --- Orca mode ---
+
+test('with a Coordinator and no mode file a home publish can turn on Orca mode, for the ticked harnesses only', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude']);
+  await installCoordinator(context);
+  const calls = fakeEngine(context, {
+    claude: { changes: [['create', '.claude/a']] }, codex: { changes: [['create', '.codex/a']] }
+  });
+  const declined = await runMenu(context.runtime, [...PUBLISH_HOME, ENTER, ...NO, ...YES, ...QUIT]);
+  assert.match(declined.text, /Turn on Orca mode with this publish\?\r\n\[y\/N\] /u);
+  assert.deepEqual(applied(declined.commands), ['publish --apply --scope home --target claude']);
+  assert.equal(existsSync(context.modeFile), false);
+
+  calls.length = 0;
+  const { text, commands } = await runMenu(context.runtime, [...PUBLISH_HOME, ENTER, ...YES, ...YES, ...QUIT]);
+  assert.deepEqual(commands, [
+    'publish --dry-run --scope home --target claude',
+    'publish --apply --scope home --target claude --orchestration-mode orca'
+  ]);
+  assert.deepEqual(calls, [`dry-run home ${ALL}`, 'dry-run home claude', 'apply home claude']);
+  assert.equal(JSON.parse(readText(context.modeFile)).mode, 'orca');
+  assert.ok(text.includes(`Orca mode still needs workers.roles: set it in ${context.modeFile}.`));
+
+  const again = await runMenu(context.runtime, [...PUBLISH_HOME, ENTER, ...NO, ...QUIT]);
+  assert.doesNotMatch(again.text, /Turn on Orca mode with this publish/u, 'not asked once the file exists');
+});
+
+test('Esc and Ctrl-C on the Orca mode question of a publish publish nothing', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude']);
+  await installCoordinator(context);
+  const calls = fakeEngine(context, { claude: { changes: [['create', '.claude/a']] } });
+  for (const [keys, expected] of [[[ESC, ...QUIT], 0], [[CTRL_C], 130]]) {
+    calls.length = 0;
+    const { exitCode, text, commands } = await runMenu(context.runtime, [...PUBLISH_HOME, ENTER, ...keys]);
+    assert.equal(exitCode, expected);
+    assert.match(text, /Turn on Orca mode with this publish\?/u);
+    assert.doesNotMatch(text, /Publish 1 harness/u);
+    assert.deepEqual(commands, ['publish --dry-run --scope home --target claude']);
+    assert.deepEqual(calls, [`dry-run home ${ALL}`, 'dry-run home claude']);
+    assert.equal(existsSync(context.modeFile), false);
+  }
+});
+
+test('without a Coordinator a home publish does not ask about Orca mode', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude']);
+  fakeEngine(context, { claude: { changes: [['create', '.claude/a']] } });
+  const { text, commands } = await runMenu(context.runtime, [...PUBLISH_HOME, ENTER, ...YES, ...QUIT]);
+  assert.doesNotMatch(text, /Turn on Orca mode/u);
+  assert.deepEqual(applied(commands), ['publish --apply --scope home --target claude']);
+});
+
+test('the Orca mode entry creates the mode file after a Yes and publishes nothing', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude']);
+  const calls = fakeEngine(context, {});
+  const declined = await runMenu(context.runtime, [...ORCA_MODE, ...NO, ...QUIT]);
+  assertInOrder(declined.text, [`This creates ${context.modeFile}.`, 'Turn on Orca mode?\r\n[y/N] ', 'Nothing was changed.']);
+  assert.deepEqual(declined.commands, []);
+  assert.equal(existsSync(context.modeFile), false);
+
+  const seen = [];
+  const { exitCode, text, commands } = await runMenu(context.runtime, [...ORCA_MODE, ...YES, look(seen), ...QUIT]);
+  assert.equal(exitCode, 0);
+  assert.deepEqual([commands, calls], [['orchestration set --orchestration-mode orca'], []]);
+  assert.equal(JSON.parse(readText(context.modeFile)).mode, 'orca');
+  assert.ok(text.includes(`Orca mode still needs workers.roles: set it in ${context.modeFile}.`));
+  assert.ok(seen[0].includes(`  - Orca mode (already set, edit ${context.modeFile} to change it)`), seen[0].join('\n'));
+});
+
+test('Esc and Ctrl-C on the question of the Orca mode entry create no file', async (t) => {
+  const context = setup(t);
+  markInstalled(context, ['claude']);
+  for (const [keys, expected] of [[[ESC, ...QUIT], 0], [[CTRL_C], 130]]) {
+    const { exitCode, text, commands } = await runMenu(context.runtime, [...ORCA_MODE, ...keys]);
+    assert.equal(exitCode, expected);
+    assert.match(text, /Turn on Orca mode\?/u);
+    assert.deepEqual(commands, []);
+    assert.equal(existsSync(context.modeFile), false);
+  }
+});
+
+test('the Orca mode entry is disabled while no harness is installed', async (t) => {
+  const context = setup(t);
+  const seen = [];
+  const { commands } = await runMenu(context.runtime, [...ORCA_MODE, look(seen), ...QUIT]);
+  assert.ok(seen[0].includes('> - Orca mode (publish a harness first)'), seen[0].join('\n'));
+  assert.deepEqual(commands, []);
+  assert.equal(existsSync(context.modeFile), false);
+});
+
+/** Ways in which the folder of the mode file cannot be used. */
+const UNUSABLE = {
+  'is a file': (folder) => writeFileSync(folder, 'mine'),
+  // The root user can read every folder.
+  ...(process.getuid?.() === 0 ? {} : { 'cannot be read': (folder) => mkdirSync(folder, { mode: 0o000 }) })
+};
+
+/** Runs the menu, then makes the folder usable again: the temp home cannot be removed before that. */
+async function runWithUnusable(folder, runtime, keys) {
+  try { return await runMenu(runtime, keys); } finally { chmodSync(folder, 0o700); }
+}
+
+for (const [problem, makeUnusable] of Object.entries(UNUSABLE)) {
+  test(`when .evcrate ${problem}, the Orca mode entry shows an error and a project publish still works`, async (t) => {
+    const context = setup(t);
+    const folder = join(context.env.homeRoot, '.evcrate');
+    makeUnusable(folder);
+    fakeEngine(context, { claude: { changes: [['create', '.claude/a']] } });
+    const seen = [];
+    const { exitCode, commands } = await runWithUnusable(folder, context.runtime, [
+      ...TARGETS, look(seen), ENTER, DOWN, ENTER, SPACE, ENTER, ...YES, ...QUIT
+    ]);
+    assert.equal(exitCode, 0);
+    assert.ok(seen[0].includes('  - Orca mode (error PATH_UNSAFE)'), seen[0].join('\n'));
+    assert.deepEqual(applied(commands), [
+      `publish --apply --scope project --project-root=${context.env.projectRoot} --target claude`
+    ]);
+  });
+
+  test(`when .evcrate ${problem} by the time of the Orca mode question, a home publish goes on without it`, async (t) => {
+    const context = setup(t);
+    markInstalled(context, ['claude']);
+    await installCoordinator(context);
+    fakeEngine(context, { claude: { changes: [['create', '.claude/a']] } });
+    const folder = join(context.env.homeRoot, '.evcrate');
+    const breakFolder = () => {
+      rmSync(folder, { recursive: true });
+      makeUnusable(folder);
+    };
+    const { exitCode, text, commands } = await runWithUnusable(folder, context.runtime, [
+      ...PUBLISH_HOME, breakFolder, ENTER, ...YES, ...QUIT
+    ]);
+    assert.equal(exitCode, 0);
+    assert.doesNotMatch(text, /Turn on Orca mode with this publish/u);
+    assert.deepEqual(applied(commands), ['publish --apply --scope home --target claude']);
+  });
+}
