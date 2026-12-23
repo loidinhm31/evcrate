@@ -503,10 +503,12 @@ function assertProjectApplyResultBudget(
 function restoreNoPromotion(
   stateRoot: string, transactionRoot: string, previousMarker: Record<string, unknown> | null
 ): void {
-  removePath(transactionRoot);
-  removePath(join(stateRoot, PUBLICATION_JOURNAL_NAME));
+  // The journal goes last: recovery needs it to finish an undo that was killed.
   if (previousMarker === null) removePath(markerPath(stateRoot));
   else writeAtomicFile(markerPath(stateRoot), canonicalJsonBytes(previousMarker));
+  syncDirectory(stateRoot);
+  removePath(transactionRoot);
+  removePath(join(stateRoot, PUBLICATION_JOURNAL_NAME));
   syncDirectory(stateRoot);
 }
 function existingRealAncestor(path: string): string {

@@ -8,7 +8,7 @@ import {
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { runLocalBuild } from '../../dist/index.js';
+import { canonicalJsonBytes, hashBytes, runLocalBuild } from '../../dist/index.js';
 import { collectRelativeFiles, makeTempDir, packageRoot } from './parity-verification-helpers.mjs';
 
 const cli = join(packageRoot, 'dist', 'cli', 'evcrate.js');
@@ -121,21 +121,16 @@ export function createCase(parent, target, { scope = 'project', files = {} } = {
 }
 
 /**
- * Runs the real CLI. `killAt` stops it before that step; `action` runs a function body before step
- * `actionAt` or right after step `actionAfter`. Returns the exit, the parsed output and the list of steps.
+ * Runs node with the preload. `killAt` stops it before that step; `action` runs a function body before step
+ * `actionAt` or right after step `actionAfter`. Returns the exit, the output and the list of steps.
  */
-async function runCli(item, packageDir, command, { killAt, actionAt, actionAfter, action } = {}) {
-  const log = join(item.root, 'steps.jsonl');
+async function runSteps(root, args, { cwd, env = {} }, { killAt, actionAt, actionAfter, action } = {}) {
+  const log = join(root, 'steps.jsonl');
   rmSync(log, { force: true });
-  const args = [
-    '--require', preload, cli, ...command, '--target', item.target, '--home', item.home, '--scope', item.scope,
-    ...(item.scope === 'project' ? ['--project-root', item.project] : []), '--json'
-  ];
-  const result = await runNode(args, {
-    cwd: packageDir,
+  const result = await runNode(['--require', preload, ...args], {
+    cwd,
     env: {
-      PATH: process.env.PATH, HOME: item.home, TMPDIR: item.root,
-      EVCRATE_STATE_HOME: item.state, EVCRATE_DISABLE_FSYNC: '1', EVCRATE_TEST_STEP_LOG: log,
+      PATH: process.env.PATH, TMPDIR: root, EVCRATE_DISABLE_FSYNC: '1', EVCRATE_TEST_STEP_LOG: log, ...env,
       ...(killAt === undefined ? {} : { EVCRATE_TEST_KILL_AT: String(killAt) }),
       ...(actionAt === undefined ? {} : { EVCRATE_TEST_ACTION_AT: String(actionAt) }),
       ...(actionAfter === undefined ? {} : { EVCRATE_TEST_ACTION_AFTER: String(actionAfter) }),
@@ -144,8 +139,22 @@ async function runCli(item, packageDir, command, { killAt, actionAt, actionAfter
   });
   const steps = existsSync(log)
     ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [];
+  return { ...result, steps };
+}
+
+/** Runs the real CLI on a case, with the options of `runSteps`. */
+async function runCli(item, packageDir, command, options) {
+  const result = await runSteps(item.root, [
+    cli, ...command, '--target', item.target, '--home', item.home, '--scope', item.scope,
+    ...(item.scope === 'project' ? ['--project-root', item.project] : []), '--json'
+  ], { cwd: packageDir, env: { HOME: item.home, EVCRATE_STATE_HOME: item.state } }, options);
   const output = result.signal === null ? JSON.parse(result.stdout) : null;
-  return { ...result, output, errorCode: output?.error?.code ?? null, steps };
+  return { ...result, output, errorCode: output?.error?.code ?? null };
+}
+
+/** Runs an ES module script with the options of `runSteps`; `root` is its folder for temporary files. */
+export function runScript(root, script, options) {
+  return runSteps(root, ['--input-type=module', '--eval', script], { cwd: root }, options);
 }
 
 export function publish(item, packageDir, options) {
@@ -168,7 +177,9 @@ export function readTree(item) {
     .filter((path) => !path.startsWith('.evcrate/publication/'))
     .map((path) => {
       const file = join(item.destination, path);
-      const hash = createHash('sha256').update(readFileSync(file)).digest('hex');
+      // Files published to a home name it, so the folder of the case is left out.
+      const content = readFileSync(file, 'latin1').replaceAll(item.root, '<case>');
+      const hash = createHash('sha256').update(content, 'latin1').digest('hex');
       return [path, `${hash}${lstatSync(file).mode & 0o100 ? ' x' : ''}`];
     }));
 }
@@ -239,4 +250,101 @@ export function firstRecordStep(steps) {
   const record = steps.find(({ op, paths }) => op === 'rename' && /\/progress\/[0-9]+\.json$/u.test(paths[1] ?? ''));
   assert.ok(record, 'a publish records its files');
   return record.step;
+}
+
+/** An upgrade from v1 to v2 that nothing disturbs: the trees before and after it, and its steps. */
+export async function referenceUpgrade(parent, versions, target, options) {
+  const item = createCase(parent, target, options);
+  assertSucceeded(await publish(item, versions.v1), 'first publish');
+  const before = readTree(item);
+  const result = await publish(item, versions.v2);
+  assertSucceeded(result, 'upgrade');
+  return { item, before, after: readTree(item), steps: result.steps };
+}
+/** Publishes v1, then kills the publish of v2 before step `killAt`. */
+export async function killedCase(parent, versions, reference, killAt, options) {
+  const { target, scope } = reference.item;
+  const item = createCase(parent, target, { scope });
+  assertSucceeded(await publish(item, versions.v1), 'first publish');
+  assert.deepEqual(readTree(item), reference.before, 'the first publish is the same in every case');
+  assertKilled(await publish(item, versions.v2, { ...options, killAt }));
+  return item;
+}
+
+const stateFile = (item, name) => {
+  const folders = stateFolders(item);
+  assert.equal(folders.length, 1, 'a case has one state folder');
+  return join(folders[0], name);
+};
+export const journalPath = (item) => stateFile(item, 'publication-journal.json');
+export const markerPath = (item) => stateFile(item, 'release-marker.json');
+export function readJson(path) { return JSON.parse(readFileSync(path, 'utf8')); }
+export function writeJson(path, value) { writeFileSync(path, canonicalJsonBytes(value)); }
+/** The number of the operation for `path`, which names its files in the workspace. */
+export function operationIndex(journal, path) {
+  const index = journal.operations.findIndex(({ destination }) => destination === path);
+  assert.notEqual(index, -1, `no operation for ${path}`);
+  return index;
+}
+
+/** Rewrites the state of a killed publish as evcrate 2.x wrote it: journal v2 or v3 with marker v2. */
+export function toOlderState(item, version, changeOperations = (operations) => operations) {
+  const journal = readJson(journalPath(item));
+  const marker = readJson(markerPath(item));
+  const home = item.scope === 'home';
+  const older = (records) => (home ? { shared: { ...records.harness, phase: 'shared', selected_targets: [],
+    binding_order: ['.evcrate/bin'], managed_paths: {}, previous_managed_paths: {} }, ...records } : records);
+  const operations = changeOperations(journal.operations);
+  // A home publish of that time also handled the controller folder.
+  if (home) operations.push({
+    target: 'advisor-controller', binding: '.evcrate/bin', local_root: '.evcrate/bin', relative_path: '.evcrate/bin',
+    kind: 'directory', action: 'noop', destination: '.evcrate/bin', backup: null, before: { present: false },
+    intendedHash: null, intended: null, promoted: false
+  });
+  writeJson(journalPath(item), {
+    ...journal, schema_version: version, operations, operation_count: operations.length,
+    operations_digest: hashBytes(canonicalJsonBytes(operations)), records: older(journal.records),
+    ...(home ? { logical_phase: 'combined', binding_order: ['.evcrate/bin', ...journal.binding_order] } : {})
+  });
+  writeJson(markerPath(item), { ...marker, schema_version: 2, records: older(marker.records) });
+}
+
+/** Rewrites a stuck home publish as evcrate 1.x wrote it: journal and marker v1, which have no records. */
+export function toVersion1(item) {
+  toOlderState(item, 2);
+  const { records, logical_phase: phase, ...journal } = readJson(journalPath(item));
+  assert.equal(phase, 'combined', 'only a home publish has this form');
+  const flat = (paths) => ({ '.evcrate/bin': [], ...paths[item.target] });
+  const older = {
+    ...journal, schema_version: 1, managed_paths: flat(journal.managed_paths),
+    previous_managed_paths: flat(journal.previous_managed_paths)
+  };
+  writeJson(journalPath(item), older);
+  writeJson(markerPath(item), Object.fromEntries([
+    'schema_version', 'status', 'transaction_type', 'release_id', 'selected_targets', 'binding_order', 'managed_paths',
+    'previous_managed_paths', 'build_manifest_path', 'build_manifest_digest', 'transaction_dir', 'retained_release_id'
+  ].map((key) => [key, older[key]])));
+}
+
+/** The files that recovery kept for the person, by their path in the `recovered` folders. */
+export function savedFiles(item) {
+  const [parent, prefix] = item.scope === 'home'
+    ? [join(item.home, '.evcrate', 'publication'), 'recovered-'] : [item.project, '.evcrate-recovered-'];
+  return Object.fromEntries(readdirSync(parent).filter((name) => name.startsWith(prefix))
+    .flatMap((name) => collectRelativeFiles(join(parent, name))
+      .map((path) => [path, readFileSync(join(parent, name, path), 'utf8')])));
+}
+/** `readTree` without the `recovered` folder of a project. */
+export function readPublishedTree(item) {
+  return Object.fromEntries(Object.entries(readTree(item)).filter(([path]) => !path.startsWith('.evcrate-recovered-')));
+}
+/** Everything a refused recovery must leave alone: the destination, the workspace, the journal and the marker. */
+export function readEverything(item) {
+  const roots = [item.destination, ...(item.scope === 'home' ? [] : stateFolders(item))];
+  return roots.map((root) => Object.fromEntries(collectRelativeFiles(root)
+    .filter((path) => !path.endsWith('publish.lock'))
+    .map((path) => {
+      const file = join(root, path);
+      return [path, lstatSync(file).isSymbolicLink() ? 'link' : readFileSync(file).toString('base64')];
+    })));
 }
