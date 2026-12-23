@@ -1,16 +1,21 @@
-import type { botsStatus } from '../../bots/bot-inventory.js';
-import { DEBUG_HINT, failureText, writeLines } from './command-bridge.js';
+import type { BotStatus } from './bot-rows.js';
+import { installBotFlow } from './bots-install-flow.js';
+import { readBots, updateBotsFlow } from './bots-update-flow.js';
+import { writeLines } from './command-bridge.js';
 import { selectOne } from './list-prompts.js';
 import type { AreaOutcome, MenuArea, MenuContext } from './main-menu.js';
 
-type BotStatus = ReturnType<typeof botsStatus>['payload']['bots'][number] & { readonly error?: string };
-
 interface BotAction {
   readonly label: string;
-  run(context: MenuContext): Promise<void>;
+  /** `back` shows this menu again. */
+  run(context: MenuContext): Promise<AreaOutcome>;
 }
 
-const ACTIONS: readonly BotAction[] = [{ label: 'Status', run: showStatus }];
+const ACTIONS: readonly BotAction[] = [
+  { label: 'Status', run: showStatus },
+  { label: 'Update', run: updateBotsFlow },
+  { label: 'Install', run: installBotFlow }
+];
 
 export const botsArea: MenuArea = {
   label: 'Bots',
@@ -19,23 +24,16 @@ export const botsArea: MenuArea = {
     for (;;) {
       const choice = await selectOne(context.terminal, { message: 'Bots', choices });
       if (choice.kind !== 'value') return choice.kind;
-      await choice.value.run(context);
-      if (context.bridge.stopCode() !== undefined) return 'interrupt';
+      const outcome = await choice.value.run(context);
+      if (outcome === 'interrupt' || context.bridge.stopCode() !== undefined) return 'interrupt';
     }
   }
 };
 
-async function showStatus({ terminal, bridge }: MenuContext): Promise<void> {
-  const argv = ['bots', 'status', '--all'];
-  bridge.show(argv);
-  const answer = await bridge.query(argv);
-  if (answer.result === undefined) return;
-  if (answer.exitCode !== 0) {
-    writeLines(terminal, [failureText(answer), DEBUG_HINT]);
-    return;
-  }
-  const { bots } = (answer.result as unknown as { readonly payload: { readonly bots: readonly BotStatus[] } }).payload;
-  writeLines(terminal, bots.length === 0 ? ['No bots found.'] : bots.flatMap(statusLines));
+async function showStatus(context: MenuContext): Promise<AreaOutcome> {
+  context.bridge.show(['bots', 'status', '--all']);
+  writeLines(context.terminal, (await readBots(context) ?? []).flatMap(statusLines));
+  return 'back';
 }
 
 /** One short line per fact, so long paths wrap without breaking a table. */

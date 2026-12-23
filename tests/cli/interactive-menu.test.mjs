@@ -260,10 +260,10 @@ test('the menu returns after an action, Esc goes one level up and Quit returns 0
   const seen = [];
   const look = (count) => (screen) => seen.push(last(screen, count));
   const { exitCode } = await runMenu(setup(t).runtime, [
-    look(4), ENTER, look(3), ENTER, look(4), ESC, look(4), DOWN, ENTER
+    look(4), ENTER, look(5), ENTER, look(6), ESC, look(4), DOWN, ENTER
   ]);
   const mainMenu = [`EVCrate ${version}`, '> Bots', '  Quit', 'Enter: choose  Esc: back'];
-  const botsMenu = ['Bots', '> Status', 'Enter: choose  Esc: back'];
+  const botsMenu = ['Bots', '> Status', '  Update', '  Install', 'Enter: choose  Esc: back'];
   assert.deepEqual(seen, [mainMenu, botsMenu, ['No bots found.', ...botsMenu], mainMenu]);
   assert.equal(exitCode, 0);
   assert.equal((await runMenu(setup(t).runtime, [ESC])).exitCode, 0, 'Esc on the main menu leaves it');

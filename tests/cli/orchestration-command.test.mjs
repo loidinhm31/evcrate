@@ -155,14 +155,16 @@ test('the scope defaults to home', async (t) => {
 });
 
 test('text output names the file, and a conflict says what to edit', async (t) => {
-  const env = setup(t);
-  const path = modeFile(env, 'home');
-  assert.equal((await setMode(env, 'home', 'native', { tty: true })).text, `applied\nhome ${path} native\n`);
-  assert.equal((await setMode(env, 'home', 'native', { tty: true })).text, `ok\nhome ${path} native\n`);
-  const conflict = await setMode(env, 'home', 'orca', { tty: true });
-  assert.equal(conflict.exitCode, 4);
-  assert.equal(conflict.text,
-    `conflict\nhome ${path} native\nThe file was not changed. To use orca mode, edit "mode" in ${path}\n`);
+  for (const scope of ['home', 'project']) {
+    const env = setup(t);
+    const path = modeFile(env, scope);
+    assert.equal((await setMode(env, scope, 'native', { tty: true })).text, `applied\n${scope} ${path} native\n`);
+    assert.equal((await setMode(env, scope, 'native', { tty: true })).text, `ok\n${scope} ${path} native\n`);
+    const conflict = await setMode(env, scope, 'orca', { tty: true });
+    assert.equal(conflict.exitCode, 4);
+    assert.equal(conflict.text,
+      `conflict\n${scope} ${path} native\nThe file was not changed. To use orca mode, edit "mode" in ${path}\n`);
+  }
 });
 
 test('a usage error names the command and writes nothing', async (t) => {

@@ -342,6 +342,25 @@ test('update --all brings an outdated Coordinator to the shipped kit and leaves 
   assert.equal(botNamed((await run(env, ['bots', 'status', '--all'])).result, COORDINATOR).state, 'current');
 });
 
+test('update --all --template orca-coordinator updates only the Coordinator, whatever state the project bot is in', async (t) => {
+  const { env, projectBotHome, botHome } = await setupBeside(t);
+  assert.equal((await run(env, installCoordinator('--apply', '--template-dir', olderCoordinatorKit(env)))).exitCode, 0);
+  // Without the filter this edit stops the whole run.
+  writeFileSync(skillPath(projectBotHome), 'local edit\n');
+  const before = [snapshot(botHome), snapshot(projectBotHome)];
+  assert.equal((await run(env, ['bots', 'update', '--all', '--apply'])).exitCode, 4);
+  const filtered = ['bots', 'update', '--all', '--template', 'orca-coordinator'];
+  const preview = await run(env, [...filtered, '--dry-run']);
+  assert.deepEqual([preview.exitCode, preview.result.payload.bots.map((bot) => bot.name)], [0, [COORDINATOR]]);
+  assert.deepEqual([snapshot(botHome), snapshot(projectBotHome)], before);
+
+  const updated = await run(env, [...filtered, '--apply']);
+  assert.deepEqual([updated.exitCode, updated.result.status], [0, 'applied']);
+  assert.deepEqual(updated.result.payload.bots.map((bot) => [bot.name, bot.fromVersion]), [[COORDINATOR, '0.9.0']]);
+  assert.equal(botNamed((await run(env, ['bots', 'status', '--all'])).result, COORDINATOR).state, 'current');
+  assert.deepEqual(snapshot(projectBotHome), before[1]);
+});
+
 test('a local edit stops a Coordinator update, and the whole --all run, until --force', async (t) => {
   const { env, projectBotHome, botHome } = await setupBeside(t);
   await run(env, installCoordinator('--apply'));
