@@ -23,6 +23,14 @@ test('rejects leftover placeholders', () => {
   assert.throws(() => renderSoulTemplate('{{project.owner}}', values), throwsCode('VALIDATION_INVALID'));
 });
 
+test('without a project, bot.name still renders and a project placeholder is refused', () => {
+  const botOnly = { 'bot.name': 'coordinator' };
+  assert.equal(renderSoulTemplate('# {{bot.name}}\n', botOnly), '# coordinator\n');
+  for (const name of Object.keys(values).filter((key) => key.startsWith('project.'))) {
+    assert.throws(() => renderSoulTemplate(`x {{${name}}}`, botOnly), throwsCode('VALIDATION_INVALID', /needs a project/u), name);
+  }
+});
+
 test('rejects values that could break a line or inject markers', () => {
   for (const value of ['', ' x', 'a\nb', 'a\rb', 'a\tb', 'a\u2028b', 'a\u2029b', 'a<!--', 'a-->', '{{x', 'x}}', 7]) {
     assert.throws(() => assertPlaceholderValue(value, 'v'), throwsCode('VALIDATION_INVALID'), JSON.stringify(value));

@@ -32,7 +32,8 @@ export interface BotManifest {
   readonly installedAt: string;
   readonly updatedAt: string;
   readonly bot: { readonly name: string; readonly orcaBotId: string; readonly orcaBotName: string };
-  readonly project: BotProject;
+  /** Null for a bot that belongs to no project, such as the Coordinator. */
+  readonly project: BotProject | null;
   readonly managedFiles: Readonly<Record<string, ManagedFileRecord>>;
   readonly appliedMemorySeedIds: readonly string[];
 }
@@ -67,6 +68,13 @@ function checkManagedFile(path: string, record: unknown): void {
   check(parts[0] === 'skills' && parts.length > 2 && !parts.some((part) => part.startsWith('.')), path);
 }
 
+function checkProject(project: unknown): void {
+  assertExactKeys(project, ['id', 'name', 'root', 'defaultBranch', 'stack', 'docsPointers']);
+  validateProjectId(project.id);
+  for (const key of ['name', 'root', 'defaultBranch', 'stack']) text(project[key], `project.${key}`);
+  check(Array.isArray(project.docsPointers) && project.docsPointers.every((item) => typeof item === 'string'), 'project.docsPointers');
+}
+
 export function parseBotManifest(bytes: Uint8Array): BotManifest {
   let value: unknown;
   try { value = parseJsonDocument(bytes, MAX_MANIFEST_BYTES); } catch { check(false, 'document'); }
@@ -82,10 +90,7 @@ export function parseBotManifest(bytes: Uint8Array): BotManifest {
   const { bot, project, managedFiles, appliedMemorySeedIds } = value;
   assertExactKeys(bot, ['name', 'orcaBotId', 'orcaBotName']);
   for (const key of ['name', 'orcaBotId', 'orcaBotName']) text(bot[key], `bot.${key}`);
-  assertExactKeys(project, ['id', 'name', 'root', 'defaultBranch', 'stack', 'docsPointers']);
-  validateProjectId(project.id);
-  for (const key of ['name', 'root', 'defaultBranch', 'stack']) text(project[key], `project.${key}`);
-  check(Array.isArray(project.docsPointers) && project.docsPointers.every((item) => typeof item === 'string'), 'project.docsPointers');
+  if (project !== null) checkProject(project);
   check(isPlainObject(managedFiles), 'managedFiles');
   for (const [path, record] of Object.entries(managedFiles)) checkManagedFile(path, record);
   check(Array.isArray(appliedMemorySeedIds)

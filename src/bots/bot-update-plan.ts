@@ -43,7 +43,8 @@ function planSoul(current: Uint8Array | null, soul: NonNullable<TemplateContent[
 }
 
 /** `skills/<project>-*` belongs to the project, whatever the manifest says, unless the template ships that folder. */
-function isProjectSkill(path: string, projectId: string, templatePaths: Iterable<string>): boolean {
+function isProjectSkill(path: string, projectId: string | null, templatePaths: Iterable<string>): boolean {
+  if (projectId === null) return false;
   const folder = path.split('/')[1];
   return folder.startsWith(`${projectId}-`) && ![...templatePaths].some((shipped) => shipped.split('/')[1] === folder);
 }
@@ -92,7 +93,7 @@ export function planUpdate(request: UpdateRequest): BotChangePlan {
   }
   // Prune only what a previous install tracked; project skills are never listed there.
   for (const [path, record] of Object.entries(manifest.managedFiles)) {
-    if (record.mode !== 'replace' || content.files.has(path) || isProjectSkill(path, manifest.project.id, content.files.keys())) continue;
+    if (record.mode !== 'replace' || content.files.has(path) || isProjectSkill(path, manifest.project?.id ?? null, content.files.keys())) continue;
     if (readTarget(botHome, path) === null) continue;
     deletes.push(path);
     actions.push({ path, op: 'delete' });

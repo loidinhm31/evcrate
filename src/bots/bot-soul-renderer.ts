@@ -4,7 +4,9 @@ import { ControlPlaneError } from '../errors/control-plane-error.js';
 export const PLACEHOLDER_NAMES = Object.freeze([
   'bot.name', 'project.id', 'project.name', 'project.root', 'project.defaultBranch', 'project.stack'
 ] as const);
-export type PlaceholderValues = Readonly<Record<typeof PLACEHOLDER_NAMES[number], string>>;
+type PlaceholderName = typeof PLACEHOLDER_NAMES[number];
+/** The `project.*` values are absent for a bot that belongs to no project. */
+export type PlaceholderValues = Readonly<{ 'bot.name': string } & Partial<Record<PlaceholderName, string>>>;
 
 const PURPOSE_MAX_CHARS = 200;
 const UNSAFE_VALUE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]|<!--|-->|\{\{|\}\}/u;
@@ -23,7 +25,11 @@ export function assertPlaceholderValue(value: unknown, field: string, maxChars =
 
 export function renderSoulTemplate(text: string, values: PlaceholderValues): string {
   let rendered = text;
-  for (const name of PLACEHOLDER_NAMES) rendered = rendered.split(`{{${name}}}`).join(values[name]);
+  for (const name of PLACEHOLDER_NAMES) {
+    const value = values[name];
+    if (value !== undefined) rendered = rendered.split(`{{${name}}}`).join(value);
+    else if (rendered.includes(`{{${name}}}`)) invalid(`template needs a project for {{${name}}}`);
+  }
   if (rendered.includes('{{')) invalid('template holds an unknown placeholder');
   return rendered;
 }

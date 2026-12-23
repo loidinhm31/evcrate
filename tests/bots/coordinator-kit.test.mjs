@@ -1,0 +1,170 @@
+/** The real Coordinator kit as a bot template without a project. Plans run on temp bot homes only. */
+import assert from 'node:assert/strict';
+import { cpSync, existsSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { applyBotPlans } from '../../dist/bots/bot-apply-transaction.js';
+import { planInstall } from '../../dist/bots/bot-install-plan.js';
+import { botsStatus, listBots } from '../../dist/bots/bot-inventory.js';
+import { readBotManifest } from '../../dist/bots/bot-manifest.js';
+import { parseMemorySeed } from '../../dist/bots/bot-memory-seed.js';
+import { loadBotTemplate } from '../../dist/bots/bot-template-loader.js';
+import { planUpdate } from '../../dist/bots/bot-update-plan.js';
+import {
+  editText, fixedClock, makeBotHome, makeTempHome, readText, snapshot, snapshotProtected, throwsCode, writeText
+} from './bots-test-helpers.mjs';
+
+const kitRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bots', 'orca', 'coordinator');
+const SKILL = 'skills/evc-orca-coordinator';
+const DATE = '2026-12-14';
+const SEED_IDS = [
+  'merge-into-source-worktree', 'verify-and-advance', 'release-settled-workers', 'coordination-ability',
+  'project-bot-memory-line', 'command-by-path', 'resolve-project-bot'
+];
+const seeds = parseMemorySeed(readText(join(kitRoot, 'memory-seed.md')));
+const kitSoul = readText(join(kitRoot, 'SOUL.md'));
+const soulWithoutMarkers = kitSoul.replace(/^<!-- evcrate:managed:.*-->\n/gmu, '');
+
+function coordinatorHome(t) {
+  const env = makeTempHome(t);
+  cpSync(kitRoot, join(env.packageRoot, 'bots', 'orca', 'coordinator'), { recursive: true });
+  return { env, botHome: makeBotHome(env, 'coordinator') };
+}
+const install = (botHome, overrides = {}) => planInstall({
+  name: 'coordinator', botHome, template: loadBotTemplate(kitRoot), project: null, now: fixedClock, force: false, ...overrides
+});
+const update = (botHome, template, force = false) => planUpdate({ botHome, template, now: fixedClock, force });
+const apply = (env, plan) => applyBotPlans([plan], { stateRoot: env.stateRoot, now: fixedClock });
+const memoryLines = (botHome) => readText(join(botHome, 'MEMORY.md')).split('\n').filter((line) => line.startsWith('- '));
+
+/** A Coordinator set up by hand from the kit before it had markers and seed ids. */
+function handInstalled(t, memory) {
+  const { env, botHome } = coordinatorHome(t);
+  cpSync(join(kitRoot, SKILL), join(botHome, SKILL), { recursive: true });
+  writeText(join(botHome, 'SOUL.md'), soulWithoutMarkers);
+  writeText(join(botHome, 'MEMORY.md'), memory);
+  return { env, botHome };
+}
+
+test('the kit loads as orca-coordinator 1.0.0', () => {
+  const { definition, files } = loadBotTemplate(kitRoot);
+  assert.equal(definition.templateId, 'orca-coordinator');
+  assert.equal(definition.templateVersion, '1.0.0');
+  assert.deepEqual(definition.managed, [
+    { mode: 'replace', source: SKILL, target: SKILL },
+    { mode: 'managed-blocks', source: 'SOUL.md', target: 'SOUL.md', blocks: ['how-i-work', 'never'] },
+    { mode: 'seed-append', source: 'memory-seed.md', target: 'MEMORY.md' }
+  ]);
+  assert.ok(files.has(`${SKILL}/SKILL.md`));
+  assert.ok(!files.has('README.md'));
+  assert.deepEqual(seeds.map((seed) => seed.id), SEED_IDS);
+});
+
+test('project-bot discovery ignores status entries without a project', () => {
+  const text = readText(join(kitRoot, SKILL, 'references', 'project-bot-implementor.md'));
+  const rule = text.split('\n').find((line) => line.startsWith('- Drop entries of `payload.bots[]`'));
+  assert.match(rule, /`state` is `orphan`.* or whose `project` is `null`.*whatever their `state`/u);
+  assert.match(text, /a memory line without an entry/u);
+});
+
+test('a fresh install needs no project and applies cleanly', (t) => {
+  const { env, botHome } = coordinatorHome(t);
+  const before = snapshotProtected(botHome);
+  const plan = install(botHome);
+  assert.equal(plan.conflict, undefined);
+  assert.deepEqual(plan.drift, []);
+  apply(env, plan);
+
+  const manifest = readBotManifest(botHome);
+  assert.equal(manifest.schemaVersion, 1);
+  assert.equal(manifest.project, null);
+  assert.equal(manifest.templateId, 'orca-coordinator');
+  assert.deepEqual(manifest.appliedMemorySeedIds, SEED_IDS);
+  assert.equal(readText(join(botHome, 'SOUL.md')), kitSoul);
+  assert.deepEqual(snapshot(join(botHome, SKILL)), snapshot(join(kitRoot, SKILL)));
+  assert.deepEqual(memoryLines(botHome), seeds.map((seed) => `- ${DATE} ${seed.text}`));
+  assert.deepEqual(snapshotProtected(botHome), before);
+
+  const [listed] = listBots(env).payload.bots;
+  const [status] = botsStatus(env, {}).payload.bots;
+  assert.equal(listed.project, null);
+  assert.equal(status.project, null);
+  assert.deepEqual([status.state, status.drift], ['current', []]);
+});
+
+test('a second plan at the same version changes nothing', (t) => {
+  const { env, botHome } = coordinatorHome(t);
+  apply(env, install(botHome));
+  const plan = update(botHome, loadBotTemplate(kitRoot));
+  assert.deepEqual([plan.writes, plan.deletes, plan.manifestWrite], [[], [], null]);
+  assert.equal(install(botHome).conflict, 'ALREADY_INSTALLED');
+});
+
+test('an update from 1.0.0 to a changed kit keeps owner text and needs no project', (t) => {
+  const { env, botHome } = coordinatorHome(t);
+  apply(env, install(botHome));
+  editText(join(botHome, 'SOUL.md'), '# Coordinator\n', '# Coordinator\n\nOwner note.\n');
+  writeText(join(botHome, 'skills', 'null-notes', 'SKILL.md'), '# Owner skill\n');
+
+  const changed = join(env.root, 'changed-kit');
+  cpSync(kitRoot, changed, { recursive: true });
+  editText(join(changed, 'template.json'), '"1.0.0"', '"1.1.0"');
+  editText(join(changed, 'SOUL.md'), '## Never\n\n', '## Never\n\n- I never skip the ledger.\n');
+  editText(join(changed, 'memory-seed.md'), '- [seed:', '- [seed:added-later] A later fact.\n- [seed:');
+  editText(join(changed, SKILL, 'SKILL.md'), '\n# ', '\nChanged.\n\n# ');
+  rmSync(join(changed, SKILL, 'references', 'workflow-map.md'));
+  writeText(join(changed, SKILL, 'references', 'added.md'), '# Added\n');
+
+  const plan = update(botHome, loadBotTemplate(changed));
+  assert.equal(plan.conflict, undefined);
+  assert.deepEqual([plan.fromVersion, plan.toVersion], ['1.0.0', '1.1.0']);
+  assert.deepEqual(plan.deletes, [`${SKILL}/references/workflow-map.md`]);
+  apply(env, plan);
+
+  assert.deepEqual(snapshot(join(botHome, SKILL)), snapshot(join(changed, SKILL)));
+  assert.ok(existsSync(join(botHome, 'skills', 'null-notes', 'SKILL.md')));
+  const soul = readText(join(botHome, 'SOUL.md'));
+  assert.match(soul, /Owner note\./u);
+  assert.match(soul, /- I never skip the ledger\./u);
+  assert.deepEqual(memoryLines(botHome), [`- ${DATE} A later fact.`, ...seeds.map((seed) => `- ${DATE} ${seed.text}`)]);
+  const manifest = readBotManifest(botHome);
+  assert.deepEqual([manifest.templateVersion, manifest.project], ['1.1.0', null]);
+});
+
+test('a Coordinator installed by hand conflicts without force', (t) => {
+  const { botHome } = handInstalled(t, '# Memory\n\n- 2026-11-01 Owner fact.\n');
+  const before = snapshot(botHome);
+  const plan = install(botHome);
+  assert.equal(plan.conflict, 'DRIFT_DETECTED');
+  assert.ok(plan.drift.some((item) => item.path === 'SOUL.md'));
+  assert.ok(plan.drift.some((item) => item.path === `${SKILL}/SKILL.md`));
+  assert.deepEqual([plan.writes, plan.manifestWrite], [[], null]);
+  assert.deepEqual(snapshot(botHome), before);
+});
+
+test('force takes over a hand-made install without repeating its seed lines', (t) => {
+  const present = [...seeds.slice(0, 5).map((seed) => `- 2026-11-01 ${seed.text}`), '- 2026-10-01 project acme -> bot:worker'];
+  const { env, botHome } = handInstalled(t, `# Memory\n\n${present.join('\n')}\n`);
+  const plan = install(botHome, { force: true });
+  assert.equal(plan.conflict, undefined);
+  apply(env, plan);
+
+  assert.equal(readText(join(botHome, 'SOUL.md')), kitSoul);
+  assert.deepEqual(memoryLines(botHome), [...seeds.slice(5).map((seed) => `- ${DATE} ${seed.text}`), ...present]);
+  const manifest = readBotManifest(botHome);
+  assert.equal(manifest.project, null);
+  assert.deepEqual([...manifest.appliedMemorySeedIds].sort(), [...SEED_IDS].sort());
+});
+
+test('a template that names the project fails without one', (t) => {
+  const { env, botHome } = coordinatorHome(t);
+  const template = loadBotTemplate(env.templateRoot);
+  assert.throws(() => install(botHome, { template }), throwsCode('VALIDATION_INVALID', /needs a project for \{\{project\./u));
+
+  const changed = join(env.root, 'changed-kit');
+  cpSync(kitRoot, changed, { recursive: true });
+  editText(join(changed, 'SOUL.md'), '## Never\n\n', '## Never\n\n- I never leave {{project.name}}.\n');
+  apply(env, install(botHome));
+  assert.throws(() => update(botHome, loadBotTemplate(changed)), throwsCode('VALIDATION_INVALID', /project\.name/u));
+});
