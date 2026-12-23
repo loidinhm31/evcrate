@@ -2,7 +2,7 @@
 
 ## Context Links
 
-- [plan.md](./plan.md), phases 01–06
+- [plan.md](./plan.md), phases 01–06 and 09
 - Files listed under Related Code Files
 
 ## Overview
@@ -18,7 +18,7 @@ Priority P2, status Pending. One guide for interactive mode, and short edits whe
 ## Requirements
 
 - The guide covers opening, keys, each menu entry, when the menu does not open, exit codes, and what stays command-only.
-- State the behaviour changes: bare `evcrate` in a terminal opens the menu instead of failing with exit code 2; `--template orca-coordinator` is accepted; `bots update --all` includes an installed Coordinator; an older evcrate cannot read its manifest; the new command `evcrate orchestration set` turns on Orca mode without publishing.
+- State the behaviour changes: bare `evcrate` in a terminal opens the menu instead of failing with exit code 2; `--template orca-coordinator` is accepted; `bots update --all` includes an installed Coordinator; an older evcrate cannot read its manifest; the new command `evcrate orchestration set` turns on Orca mode without publishing; a command whose output pipe closes early exits with its own code instead of 1 with a stack trace. The last one goes in one line in the CLI lifecycle section of `docs/code-standards.md` and one in the changelog.
 - The guide has a "New machine" section: create the bot in Orca, install the Coordinator, publish to a harness, turn on Orca mode, set `workers.roles`, restart the bot.
 - Reword those passages to "single commands plus an interactive mode", without the term "one-shot", so the check below can require zero matches.
 

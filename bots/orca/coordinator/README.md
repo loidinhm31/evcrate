@@ -7,14 +7,15 @@ Two layers:
 - **EVCrate** supplies the roles, commands and rules. It runs natively in whatever harness loads it.
 - **This kit** makes one Orca bot the coordinator: it runs EVCrate lifecycles as steps, sends each listed role to an Orca worker on its route, checks the evidence and asks you at the gates.
 
-The kit is plain files. It has no scripts and grants no permissions.
+The kit is plain files. It has no scripts and grants no permissions. `evcrate bots` installs and updates it.
 
 ## Contents
 
 | File | What it is |
 |---|---|
-| `SOUL.md` | The bot's purpose, how it works, what it never does |
-| `memory-seed.md` | Lines to add to the bot's `MEMORY.md` |
+| `template.json` | Template ID, version and the managed targets |
+| `SOUL.md` | The bot's purpose, plus two managed blocks: `how-i-work` and `never` |
+| `memory-seed.md` | Lines added once to the bot's `MEMORY.md` |
 | `skills/evc-orca-coordinator/SKILL.md` | The coordination ability: 12 steps, rules, run ledger |
 | `skills/evc-orca-coordinator/references/workflow-map.md` | EVCrate lifecycles as role steps and gates, plus the command and fix route tables |
 | `skills/evc-orca-coordinator/references/task-spec-template.md` | Worker spec template with examples |
@@ -24,50 +25,77 @@ The kit is plain files. It has no scripts and grants no permissions.
 
 ## Prerequisites
 
-- Orca with experimental orchestration enabled, and a bot created for this role.
+- Orca with experimental orchestration enabled, and a bot **created in the Orca UI first** for this role, so that `<bot-home>/bot.json` exists.
+- **The bot is idle** whenever you run `--apply`: no running chat turn. Pause the bot in Orca when possible.
 - The CLI of every harness you route to, installed and signed in.
-- EVCrate installed and published to your home folder, in a version whose route selector reports `source`.
+- The EVCrate CLI. Install step 3 publishes it to your home folder.
 - Node.js on `PATH`.
 - Optional: project bots installed with `evcrate bots install` ([project-bot kit](../project-bot/README.md)).
 
+`<bot-home>` is `~/.orca/bots/<bot-name>`. `<state-home>` is `~/.local/state/evcrate` by default. The [project-bot kit](../project-bot/README.md#prerequisites) has the rules for both.
+
 ## Install or update
 
-Run from the kit folder. `<bot-home>` is the bot's folder, usually `~/.orca/bots/<bot-name>`, written without a trailing slash. Install only adds or replaces; it never removes memory.
-
-1. Back up the bot home. Do not go on without the backup.
+1. Install the kit. Preview, then apply with the same flags:
 
    ```bash
-   cp -a <bot-home> <bot-home>.bak-<yymmdd>
+   evcrate bots install --template orca-coordinator --name <bot-name> --dry-run
+   evcrate bots install --template orca-coordinator --name <bot-name> --apply
    ```
 
-2. Copy the SOUL. It replaces the existing one; the old one stays in the backup.
+   The Coordinator belongs to no project, so a project option such as `--project-id` is a usage error. `--bot-home`, `--template-dir`, `--force` and `--json` work as for a project bot.
+
+2. For a bot installed this way before, update it instead. Install returns `ALREADY_INSTALLED` for it.
 
    ```bash
-   cp SOUL.md <bot-home>/SOUL.md
+   evcrate bots update --name <bot-name> --dry-run
+   evcrate bots update --name <bot-name> --apply
    ```
 
-3. Replace the ability folder, and only that folder.
+   Update replaces the ability's files and the managed blocks of `SOUL.md`, and adds new memory lines. Your own `SOUL.md` text outside the blocks stays. `evcrate bots update --all` includes the Coordinator; local edits to managed content of any bot stop that whole run with `DRIFT_DETECTED`.
+
+3. Publish EVCrate to your home folder, unless this version is published already. Orca mode has no effect until one harness is published.
+
+   **Back up first:** `publish --apply` replaces whole settings files in your home folder, and your own changes in them are lost. These commands copy each one you have. Compare it with its copy afterwards. The backup guidance is in `docs/upgrade-backup-and-leftover-guidance.md` of the EVCrate repository.
 
    ```bash
-   mkdir -p <bot-home>/skills
-   rm -rf <bot-home>/skills/evc-orca-coordinator
-   cp -r skills/evc-orca-coordinator <bot-home>/skills/
-   ```
-
-4. Publish EVCrate with Orca routing on. An existing `~/.evcrate/orchestration.json` is kept as it is, mode included; a new one holds only `"mode": "orca"`. Either way, set `mode` and `workers.roles` as under [Routes](#routes), or every role runs natively.
-
-   **Back up first:** `publish --apply` can overwrite your own settings and hooks in `~/.claude/settings.json`, `~/.codex/config.toml`, `~/.codex/hooks.json` and `~/.gemini/config/hooks.json`. Compare each with its copy afterwards.
-
-   ```bash
-   for f in .claude/settings.json .codex/config.toml .codex/hooks.json .gemini/config/hooks.json; do
+   for f in .claude/settings.json .claude/.evcrate.json .claude/.evcrateignore \
+     .codex/config.toml .codex/hooks.json .codex/.evcrateignore \
+     .gemini/config/hooks.json .gemini/config/.evcrate.json .gemini/config/.evcrateignore \
+     .pi/.evcrate.json .pi/.evcrateignore .pi/agent/evcrate/.evcrateignore \
+     .omp/agent/.evcrate.json .omp/agent/.evcrateignore .omp/agent/evcrate/.evcrateignore \
+     .copilot/.evcrate.json .copilot/.evcrateignore .copilot/evcrate/.evcrateignore \
+     .evcrate-vscode/.evcrateignore .evcrate-vscode/evcrate/.evcrateignore; do
      if [ -f ~/"$f" ]; then cp -p ~/"$f" ~/"$f".before-publish; fi
    done
-   evcrate publish --apply --orchestration-mode orca
+   evcrate publish --apply
    ```
 
-5. Add the memory lines. For each bullet in `memory-seed.md`, check whether its text (without the date) is already in `<bot-home>/MEMORY.md`. Add only the missing ones, with today's date in place of `YYYY-MM-DD`.
-6. Leave the rest alone: do not delete or rewrite anything under `memory/` or any existing `MEMORY.md` line, and do not edit `AGENTS.md`, `CLAUDE.md` or `bot.json` (Orca writes them).
-7. Restart the bot.
+4. Turn on Orca mode. This publishes nothing.
+
+   ```bash
+   evcrate orchestration set --orchestration-mode orca
+   ```
+
+   It creates `~/.evcrate/orchestration.json` with only `"mode": "orca"`. An existing file is never changed: if it holds the other mode, the command returns `conflict` and names the file to edit. Then add `workers.roles` as under [Routes](#routes), or every role runs natively.
+
+5. Restart the bot.
+
+The commands leave everything under `memory/`, existing `MEMORY.md` lines, `AGENTS.md`, `CLAUDE.md` and `bot.json` alone. Do not edit the last three by hand: Orca writes them.
+
+### A bot set up by hand
+
+A `SOUL.md` you wrote, or a Coordinator copied in from an older kit, makes install stop with `DRIFT_DETECTED`. It lists the files and writes nothing. To replace them, add `--force`:
+
+```bash
+evcrate bots install --template orca-coordinator --name <bot-name> --force --dry-run
+evcrate bots install --template orca-coordinator --name <bot-name> --force --apply
+```
+
+- The files it replaces are first copied to `<state-home>/bot-backups/<bot-name>-<timestamp>[-N]/`. The command prints that path.
+- The whole `SOUL.md` is replaced. Bring your own lines back from the backup, outside the managed blocks.
+- Only missing memory lines are added.
+- Files the kit no longer has stay in the ability folder. Remove this one by hand if it is there: `<bot-home>/skills/evc-orca-coordinator/references/antigravity-cli-surface.md`.
 
 ## Verify
 
@@ -77,16 +105,19 @@ Run from the kit folder. `<bot-home>` is the bot's folder, usually `~/.orca/bots
    ls -L <bot-home>/.claude/skills/evc-orca-coordinator/references <bot-home>/.agents/skills/evc-orca-coordinator/references
    ```
 
-2. Before any bot chat turn, memory shows additions only, compared with the backup:
+2. The kit is reported as `current`:
 
    ```bash
-   diff <bot-home>.bak-<yymmdd>/MEMORY.md <bot-home>/MEMORY.md
-   diff -r <bot-home>.bak-<yymmdd>/memory <bot-home>/memory
+   evcrate bots status --name <bot-name>
    ```
 
-   Skip the second command if the bot had no `memory/` folder.
+3. Before any bot chat turn, memory shows additions only, compared with the backup of the run. Skip this if the backup has no `MEMORY.md`.
 
-3. Dry run in the bot chat: "For plan `<path>`, phase `<n>`: list the steps, the route each role resolves to and the worktree you would use. Start no workers and change nothing."
+   ```bash
+   diff <state-home>/bot-backups/<bot-name>-<timestamp>/MEMORY.md <bot-home>/MEMORY.md
+   ```
+
+4. Dry run in the bot chat: "For plan `<path>`, phase `<n>`: list the steps, the route each role resolves to and the worktree you would use. Start no workers and change nothing."
 
 ## Routes
 
@@ -118,7 +149,11 @@ A [project bot](../project-bot/README.md) implements code changes for one projec
 
 ## Updating the workflow map
 
-`references/workflow-map.md` cites the command section each lifecycle mirrors. After EVCrate commands change, compare those sections, edit the map, and repeat install steps 1 and 3.
+`references/workflow-map.md` cites the command section each lifecycle mirrors. After EVCrate commands change, compare those sections, edit the map in an EVCrate checkout and raise `templateVersion` in `template.json`. Then update the bot from that copy of the kit:
+
+```bash
+evcrate bots update --name <bot-name> --template-dir <checkout>/bots/orca/coordinator --apply
+```
 
 The routing test checks the two route tables against the command files and `evc-cmd-fix.md`. It reads repository files only: no model and no network.
 
@@ -128,6 +163,9 @@ node --test tests/bots/workflow-map-routing.test.mjs
 
 ## Uninstall
 
-1. Remove `<bot-home>/skills/evc-orca-coordinator/`.
-2. Restore the SOUL from the backup: `cp <bot-home>.bak-<yymmdd>/SOUL.md <bot-home>/SOUL.md`.
-3. Restart the bot. Memory lines added at install can stay.
+1. Stop or pause the bot.
+2. Remove `<bot-home>/skills/evc-orca-coordinator/`.
+3. In `SOUL.md`, delete both managed blocks with their markers and the purpose line. If the install replaced your own `SOUL.md`, take that text from its backup.
+4. Delete `<bot-home>/.evcrate/`.
+5. If `evcrate bots status --all` still lists the bot as `missing`, remove its entry from `<state-home>/orca-bots.json`.
+6. Restart the bot. Memory lines added at install can stay.

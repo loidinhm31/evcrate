@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "templateId": "orca-coordinator",
+  "templateVersion": "1.0.0",
+  "managed": [
+    { "mode": "replace", "source": "skills/evc-orca-coordinator", "target": "skills/evc-orca-coordinator" },
+    { "mode": "managed-blocks", "source": "SOUL.md", "target": "SOUL.md", "blocks": ["how-i-work", "never"] },
+    { "mode": "seed-append", "source": "memory-seed.md", "target": "MEMORY.md" }
+  ]
+}

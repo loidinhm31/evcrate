@@ -18,12 +18,13 @@ export type BotState = 'current' | 'outdated' | 'drifted' | 'identity-mismatch' 
 
 function identityFields(bot: DiscoveredBot) {
   const manifest = bot.manifest;
+  const project = manifest?.project ?? null;
   return {
     name: bot.name,
     orcaBotName: manifest?.bot.orcaBotName ?? null,
     orcaBotId: manifest?.bot.orcaBotId ?? null,
     botHome: bot.botHome,
-    project: manifest ? { id: manifest.project.id, name: manifest.project.name, root: manifest.project.root } : null,
+    project: project && { id: project.id, name: project.name, root: project.root },
     templateId: bot.templateId
   };
 }

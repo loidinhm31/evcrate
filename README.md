@@ -68,6 +68,7 @@ node dist/cli/evcrate.js version --json
 ### CLI reference
 
 ```text
+evcrate                       # in a terminal: interactive menu
 evcrate distribute build|check|publish|all|recover
 evcrate publish --dry-run|--apply
 evcrate version
@@ -78,15 +79,18 @@ evcrate changes preview|apply
 evcrate bots list [--template <id>] [--json]
 evcrate bots status (--name <bot> | --all) [--json]
 evcrate bots install --template orca-project-bot --name <bot> --project-id <id> --project-name <name> --project-root <path> [--bot-home <path>] [--branch <ref>] [--stack <text>] [--template-dir <path>] [--force] (--dry-run | --apply) [--json]
+evcrate bots install --template orca-coordinator --name <bot> [--bot-home <path>] [--template-dir <path>] [--force] (--dry-run | --apply) [--json]
 evcrate bots update (--name <bot> | --all) [--template <id>] [--template-dir <path>] [--force] (--dry-run | --apply) [--json]
+evcrate orchestration set --orchestration-mode orca|native [--scope home|project] [--project-root <path>] [--json]
 ```
 
-`bots` installs and updates Orca project bots from the `orca-project-bot` template in `bots/orca/project-bot/` ([kit README](bots/orca/project-bot/README.md)); run `--apply` only while the bot is idle. `status`/`update` take exactly one of `--name`/`--all`; `install`/`update` take exactly one of `--dry-run`/`--apply`.
+Bare `evcrate` in a terminal opens a menu for bots, publishing, recovery and Orca mode: see the [interactive CLI guide](docs/interactive-cli.md), which also covers setting up a new machine. Elsewhere it is a usage error (exit 2).
+
+`bots` installs and updates Orca bots from two templates: `orca-project-bot` ([kit README](bots/orca/project-bot/README.md)) and `orca-coordinator` ([kit README](bots/orca/coordinator/README.md)), which takes no project options. `update --all` includes the Coordinator, and local edits in any bot stop the whole run. Run `--apply` only while the bot is idle. `status`/`update` take exactly one of `--name`/`--all`; `install`/`update` take exactly one of `--dry-run`/`--apply`.
 
 ### Release test gate
 
 Before release, run `npm test`, `npm run release:check`, and `npm run distribute:check`. These repository gates do not replace live vendor qualification.
-
 
 ### Canonical test commands and policy
 
@@ -124,18 +128,18 @@ selector `scripts/orchestration-mode.cjs` configure the
 [Orca coordinator bot](bots/orca/coordinator/README.md), which dispatches a role
 to an Orca worker when `workers.roles` lists it. Workflows do not read this file.
 
-Seed a user default or a workspace override when publishing:
+Set a user default or a workspace override by command, or when publishing:
 
 ```bash
+evcrate orchestration set --orchestration-mode orca
 evcrate publish --apply --target omp --orchestration-mode orca
 evcrate publish --apply --target omp --scope project --project-root /path/to/project --orchestration-mode native
 ```
 
-The option accepts `native` or `orca`. After a successful harness publish, it
-creates `.evcrate/orchestration.json` in the chosen scope (HOME by default)
-only if absent. Plain publish and republish without the option do not touch
-the file, and the option never overwrites it. A failed seed reports an error
-and exits nonzero without rolling back the successful harness publish.
+Both create `.evcrate/orchestration.json` in the chosen scope (HOME by default)
+only if absent, and never change an existing file. `orchestration set` publishes
+nothing and returns `conflict` (exit 4) when the file holds the other mode. With
+`publish`, a failed seed exits nonzero without rolling back the harness publish.
 
 The workspace file takes precedence over the HOME file. If both are absent, the
 mode is `native`. Invalid or unreadable config stops the bot's dispatch. For Orca
@@ -143,7 +147,7 @@ dispatch, run the bot in Orca with the desired worker harness installed and
 enabled. No separate qualification report or hash is needed. See
 [coordinator bot routing](docs/system-architecture.md#coordinator-bot-routing).
 
-For persistent per-project implementor bots installed with `evcrate bots install`, see the [project-bot kit](bots/orca/project-bot/README.md) and [Orca bot architecture](docs/orca-bot-architecture.md) (3-pattern routing, Step 2 worktree handoff, and template lifecycle).
+For per-project implementor bots, see the [project-bot kit](bots/orca/project-bot/README.md) and [Orca bot architecture](docs/orca-bot-architecture.md) (3-pattern routing, Step 2 worktree handoff, and template lifecycle).
 
 ### First-time Orca worker setup
 
@@ -245,7 +249,7 @@ Author canonical target instructions only in `.evcrate/source/.claude/AGENTS.md`
 
 Untracked user files are never deleted and are reported during publication. Any unmanaged collision at a migrated destination halts publication atomically (`PUBLICATION_FAILED`).
 
-`publish --apply` replaces, not merges, `.claude/settings.json`, `.codex/config.toml`, `.codex/hooks.json`, `.gemini/config/hooks.json`, and the `.evcrateignore` files. User keys and third-party hooks in them are lost. Back them up first and restore them after apply. See [Pre-Upgrade Backup & Leftover Guidance](./docs/upgrade-backup-and-leftover-guidance.md).
+`publish --apply` replaces, not merges, `.claude/settings.json`, `.codex/config.toml`, `.codex/hooks.json`, the Antigravity hooks (`.gemini/config/hooks.json` in HOME, `.antigravity/hooks.json` and `.agents/hooks.json` in a project), and the `.evcrate.json` and `.evcrateignore` files of the harnesses. Only `.codex/.evcrate.json` in HOME is kept. User keys and third-party hooks in them are lost. Back them up first and restore them after apply. Every path is in the [Pre-Upgrade Backup & Leftover Guidance](./docs/upgrade-backup-and-leftover-guidance.md#whole-file-config-replacement-no-merge).
 
 ## VS Code Local native support
 
@@ -280,6 +284,7 @@ The companion contributes an `EVCrate` Activity Bar icon and `Model Bindings` si
 ## Documentation map
 
 - [Agent guidance](./AGENTS.md) — shared agent workflows and subagent completion contract.
+- [Interactive CLI](./docs/interactive-cli.md) — menu guide and new machine setup.
 - [System architecture](./docs/system-architecture.md) — distribution, wire, context, and publication contracts.
 - [Orca bot architecture](./docs/orca-bot-architecture.md) — hub-and-spoke project-bot routing and `evcrate bots` lifecycle.
 - [Project overview and PDR](./docs/project-overview-pdr.md) — requirements, acceptance criteria, and release gates.

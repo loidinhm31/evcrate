@@ -17,12 +17,14 @@ export interface InstallRequest {
   readonly name: string;
   readonly botHome: string;
   readonly template: LoadedBotTemplate;
-  readonly project: ProjectInputs;
+  /** Null for a template whose bot belongs to no project. */
+  readonly project: ProjectInputs | null;
   readonly now: () => number;
   readonly force: boolean;
 }
 
-export function placeholderValues(name: string, project: BotProject): PlaceholderValues {
+export function placeholderValues(name: string, project: BotProject | null): PlaceholderValues {
+  if (project === null) return { 'bot.name': name };
   return {
     'bot.name': name, 'project.id': project.id, 'project.name': project.name, 'project.root': project.root,
     'project.defaultBranch': project.defaultBranch, 'project.stack': project.stack
@@ -42,7 +44,7 @@ export function planInstall(request: InstallRequest): BotChangePlan {
   if (readBotManifest(botHome) !== null) return stop('ALREADY_INSTALLED', []);
 
   const identity = readOrcaBotIdentity(botHome);
-  const project = resolveProject(request.project);
+  const project = request.project === null ? null : resolveProject(request.project);
   const content = renderTemplateContent(template, placeholderValues(name, project));
   const writes: BotWrite[] = [];
   const actions: BotAction[] = [];

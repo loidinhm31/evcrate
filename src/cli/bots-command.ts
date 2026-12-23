@@ -2,7 +2,7 @@
 import { resolve } from 'node:path';
 import { readOrcaBotIdentity } from '../bots/bot-inputs.js';
 import { botsStatus, installBot, listBots, updateBots, type BotOperationContext } from '../bots/bot-operations.js';
-import { loadRegisteredTemplate } from '../bots/bot-template-registry.js';
+import { loadRegisteredTemplate, templateNeedsProject } from '../bots/bot-template-registry.js';
 import type { InvocationContext } from '../context/invocation-context.js';
 import type { JsonValue } from '../protocol/json.js';
 import type { CliInvocation } from './arguments.js';
@@ -32,10 +32,12 @@ function runAction(action: BotsAction, invocation: CliInvocation, context: Invoc
     case 'status': return botsStatus(operation, { name: options.name });
     case 'install': return installBot(operation, {
       // Presence is enforced by the parser. The raw root and bot home keep the library's absolute-path checks.
-      templateId: options.template!, name: options.name!, projectId: context.projectId!,
-      projectName: options.projectName!, projectRoot: options.projectRoot!, botHome: options.botHome,
-      branch: options.branch, stack: options.stack, templateDir, force: options.force,
-      apply: options.apply === true
+      templateId: options.template!, name: options.name!,
+      project: templateNeedsProject(options.template!) ? {
+        projectId: context.projectId!, projectName: options.projectName!, projectRoot: options.projectRoot!,
+        branch: options.branch, stack: options.stack
+      } : null,
+      botHome: options.botHome, templateDir, force: options.force, apply: options.apply === true
     });
     case 'update': return updateBots(operation, {
       name: options.name, all: options.all, templateId: options.template, templateDir,

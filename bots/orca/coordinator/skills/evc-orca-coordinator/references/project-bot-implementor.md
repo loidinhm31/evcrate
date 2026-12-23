@@ -17,13 +17,13 @@ orca bot list --environment local --json
 
 All of these must hold:
 
-- Drop entries of `payload.bots[]` whose `state` is `orphan` (copied bot homes). Exactly one other has `project.root` naming the same real path as `<repo>`; its `project.id` names the project. Its `state` is `current`.
+- Drop entries of `payload.bots[]` whose `state` is `orphan` (copied bot homes) or whose `project` is `null` (bots without a project, such as you, the Coordinator), whatever their `state`: your own `outdated` or `drifted` never blocks project work. Exactly one other has `project.root` naming the same real path as `<repo>`; its `project.id` names the project. Its `state` is `current`.
 - Your `MEMORY.md` has `project <project-id> -> bot:<orcaBotName>` with that entry's `orcaBotName`.
 - `result.bots[].name` of `bot list` holds that name.
 
 `<botHome>` is the entry's `botHome`. Its `SOUL.md` tag `evcrate-project:<project-id>` is a cross-check for a reader, not the lookup.
 
-No entry and no memory line: the project has no bot, so use the normal route. Anything else that fails (two entries, `drifted`, `outdated`, `identity-mismatch`, `missing`, a name that differs, a failing `evcrate` command): ask the owner. Never guess a bot.
+No entry and no memory line: the project has no bot, so use the normal route. Anything else that fails (two entries, a memory line without an entry, `drifted`, `outdated`, `identity-mismatch`, `missing`, a name that differs, a failing `evcrate` command): ask the owner. Never guess a bot.
 
 `<bot-harness>` is that entry's `result.bots[].agent` of `bot list` (`agy` → `antigravity`). It picks the actor and command paths in [harness-invocation](harness-invocation.md#resolving-target-paths). Record it in the ledger.
 

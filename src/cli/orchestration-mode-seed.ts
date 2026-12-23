@@ -6,7 +6,17 @@ import { shouldSync, syncDirectory } from '../filesystem/atomic.js';
 import { assertNoSymlinkAncestors, assertRealDirectory, assertRegularFile } from '../filesystem/paths.js';
 import type { CliOptions } from './arguments.js';
 
-function seed(root: string, mode: NonNullable<CliOptions['orchestrationMode']>): 'created' | 'preserved' {
+export type OrchestrationMode = NonNullable<CliOptions['orchestrationMode']>;
+
+/** The folder whose `.evcrate/orchestration.json` the chosen scope uses. */
+export function orchestrationModeRoot(options: CliOptions, context: InvocationContext): string {
+  return options.scope === 'project' ? resolvePublicationProjectContext(context).canonicalRoot : context.homeRoot;
+}
+
+export const orchestrationModePath = (root: string): string => join(root, '.evcrate', 'orchestration.json');
+
+/** Creates the mode file. An existing file is never changed. */
+export function seedOrchestrationMode(root: string, mode: OrchestrationMode): 'created' | 'preserved' {
   const directory = join(root, '.evcrate');
   assertNoSymlinkAncestors(directory);
   assertRealDirectory(root);
@@ -15,7 +25,7 @@ function seed(root: string, mode: NonNullable<CliOptions['orchestrationMode']>):
   }
   assertRealDirectory(directory);
 
-  const destination = join(directory, 'orchestration.json');
+  const destination = orchestrationModePath(root);
   const existing = lstatSync(destination, { throwIfNoEntry: false });
   if (existing) {
     if (!existing.isFile()) throw new ControlPlaneError('PATH_UNSAFE');
@@ -47,9 +57,7 @@ export function seedPublishedOrchestrationMode(options: CliOptions, context: Inv
   const label = options.scope === 'project' ? '<project-root>' : '~';
   const location = `${label}/.evcrate/orchestration.json`;
   try {
-    const root = options.scope === 'project'
-      ? resolvePublicationProjectContext(context).canonicalRoot : context.homeRoot;
-    const outcome = seed(root, mode);
+    const outcome = seedOrchestrationMode(orchestrationModeRoot(options, context), mode);
     process.stderr.write(outcome === 'created'
       ? `[orchestration] Created ${location} with mode ${mode}.\n`
       : `[orchestration] Preserved existing ${location}; requested mode was not applied.\n`);

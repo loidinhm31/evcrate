@@ -50,6 +50,29 @@ test('install needs its five identity options and exactly one mode', () => {
   }
 });
 
+test('a Coordinator install needs only a template and a name, and takes no project option', () => {
+  const coordinator = ['bots', 'install', '--template', 'orca-coordinator', '--name', 'boss'];
+  accepts([
+    [...coordinator, '--dry-run'],
+    [...coordinator, '--apply', '--force', '--bot-home', '/h/boss', '--template-dir', 'kit', ...globals]
+  ]);
+  rejects([
+    coordinator, [...withoutOption(coordinator, '--name'), '--apply'],
+    ['bots', 'install', '--name', 'boss', '--apply'], [...coordinator, '--apply', '--all']
+  ]);
+  for (const option of ['--project-id', '--project-name', '--project-root', '--branch', '--stack']) {
+    rejects([[...coordinator, '--apply', option, 'value'], [...coordinator, '--dry-run', `${option}=value`]]);
+  }
+  // The template value decides, wherever it stands and however it is written.
+  accepts([['bots', 'install', '--apply', '--name', 'boss', '--template=orca-coordinator']]);
+});
+
+test('an unknown template keeps the project options', () => {
+  const unknown = install.map((item) => (item === 'orca-project-bot' ? 'nope' : item));
+  accepts([[...unknown, '--apply', '--branch', 'dev', '--stack', 'node']]);
+  rejects([['bots', 'install', '--template', 'nope', '--name', 'worker', '--apply']]);
+});
+
 test('update needs one selector and one mode', () => {
   accepts([
     ['bots', 'update', '--name', 'worker', '--dry-run'],

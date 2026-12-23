@@ -87,7 +87,7 @@ function createTransactionDescriptor(
 }
 export function publicationStateRoot(homeRoot: string): string { return join(resolve(homeRoot), PUBLICATION_STATE_DIRECTORY); }
 function fail(code: 'PUBLICATION_FAILED' | 'ROLLBACK_FAILED' | 'RECOVERY_FAILED' | 'CAS_CONFLICT' | 'PATH_UNSAFE' = 'PUBLICATION_FAILED', detail?: string): never { throw new ControlPlaneError(code, detail); }
-function markerPath(stateRoot: string): string { return join(stateRoot, 'release-marker.json'); }
+export function markerPath(stateRoot: string): string { return join(stateRoot, 'release-marker.json'); }
 function checkAbort(signal?: AbortSignal): void { if (signal?.aborted) fail(); }
 function sameSnapshot(left: PublicationNodeSnapshot, right: PublicationNodeSnapshot): boolean {
   const keys = ['present', 'kind', 'device', 'inode', 'size', 'hash'];
@@ -283,7 +283,7 @@ function markerManagedOwnership(
   if (marker?.schema_version === 2 || marker?.schema_version === 3) return value as PriorManagedOwnership;
   return Object.freeze({});
 }
-function homePriorOwnership(marker: Record<string, unknown> | null): PriorManagedOwnership {
+export function homePriorOwnership(marker: Record<string, unknown> | null): PriorManagedOwnership {
   if (marker?.schema_version === 2 || marker?.schema_version === 3) return markerManagedOwnership(marker, 'harness');
   if (marker?.transaction_type === 'target-publication') {
     if (marker.status !== 'complete' && marker.status !== 'recovered') fail('RECOVERY_FAILED');
@@ -293,7 +293,7 @@ function homePriorOwnership(marker: Record<string, unknown> | null): PriorManage
   }
   return Object.freeze({});
 }
-function projectPriorOwnership(marker: Record<string, unknown> | null): PriorManagedOwnership {
+export function projectPriorOwnership(marker: Record<string, unknown> | null): PriorManagedOwnership {
   if (marker?.schema_version === 2 || marker?.schema_version === 3) return markerManagedOwnership(marker, 'harness');
   if (marker === null || marker.managed_paths === undefined) return Object.freeze({});
   const selected = publicationStateTargets(marker.selected_targets);
@@ -719,10 +719,10 @@ function scopedDryRunPhase(plan: PublicationPhasePlan): DryRunPhaseRecord {
     bindingOrder: plan.bindingOrder, changes: plan.changes
   });
 }
-function projectStateRoot(context: InvocationContext, identity: string): string {
+export function projectStateRoot(context: InvocationContext, identity: string): string {
   return join(resolve(context.stateRoot), 'project-publication', identity);
 }
-function assertProjectMarkerBinding(
+export function assertProjectMarkerBinding(
   marker: Record<string, unknown> | null, projectRoot: string, stateRoot: string, identity: string
 ): void {
   if (marker === null) return;

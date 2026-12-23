@@ -53,10 +53,16 @@ export function makeBotHome(env, name, { id = `id-${name}`, orcaName = name, sou
   return botHome;
 }
 
+const PROJECT_KEYS = ['projectId', 'projectName', 'projectRoot', 'branch', 'stack'];
+
+/** Overrides are flat: the project fields go into `project`. Pass `project: null` for a bot without one. */
 export function installOptions(env, name, overrides = {}) {
+  const entries = Object.entries(overrides);
+  const project = Object.fromEntries(entries.filter(([key]) => PROJECT_KEYS.includes(key)));
+  const rest = Object.fromEntries(entries.filter(([key]) => !PROJECT_KEYS.includes(key)));
   return {
-    templateId: 'orca-project-bot', name, projectId: 'acme', projectName: 'Acme', projectRoot: env.projectRoot,
-    apply: true, ...overrides
+    templateId: 'orca-project-bot', name, apply: true,
+    project: { projectId: 'acme', projectName: 'Acme', projectRoot: env.projectRoot, ...project }, ...rest
   };
 }
 

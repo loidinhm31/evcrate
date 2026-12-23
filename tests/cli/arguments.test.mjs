@@ -93,6 +93,30 @@ test('orchestration mode is an explicit publish-apply option with exact values',
   }
 });
 
+test('orchestration set takes a mode and a scope and no publish or bots option', () => {
+  const set = ['orchestration', 'set', '--orchestration-mode', 'orca'];
+  const { command, options } = parseArguments(set);
+  assert.deepEqual(command, { kind: 'orchestration', action: 'set' });
+  assert.deepEqual([options.orchestrationMode, options.scope], ['orca', 'home']);
+  const scoped = parseArguments([
+    'orchestration', 'set', '--orchestration-mode=native', '--scope', 'project', '--project-root', '/tmp/project',
+    '--home', '/tmp/home', '--state-home', '/tmp/state', '--json', '--debug'
+  ]).options;
+  assert.deepEqual([scoped.orchestrationMode, scoped.scope, scoped.projectRoot], ['native', 'project', '/tmp/project']);
+
+  assert.equal(codeOf(() => parseArguments(['orchestration', 'set', '--orchestration-mode', 'auto'])), 'VALIDATION_INVALID');
+  for (const argv of [['orchestration'], ['orchestration', 'set'], ['orchestration', 'get', '--orchestration-mode', 'orca'],
+    [...set, 'extra'], [...set, '--orchestration-mode', 'orca']]) {
+    assert.equal(codeOf(() => parseArguments(argv)), 'USAGE_INVALID', argv.join(' '));
+  }
+  for (const extra of [['--dry-run'], ['--apply'], ['--target', 'omp'], ['--source', '/tmp/source'], ['--project-id', 'acme'],
+    ['--request-file', 'request.json'], ['--install-vscode-companion'], ['--no-install-vscode-companion'],
+    ['--vscode-editor', '/usr/bin/code'], ['--vscode-profile', 'work'], ['--name', 'worker'], ['--all'], ['--force'],
+    ['--template', 'orca-coordinator']]) {
+    assert.equal(codeOf(() => parseArguments([...set, ...extra])), 'USAGE_INVALID', extra[0]);
+  }
+});
+
 
 test('retired commands and options fail ordinary usage parsing', () => {
   for (const argv of [['health'], ['advisor', 'settings', 'get'], ['advisor', 'settings', 'preview'],

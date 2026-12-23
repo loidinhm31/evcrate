@@ -107,7 +107,7 @@ boundary.
 
 - Keep the package CommonJS-compatible and compile strict NodeNext TypeScript from
   `src/` to `dist/` with declarations.
-- Expose only `evcrate`, the one-shot control-plane CLI.
+- Expose only `evcrate`, the control-plane CLI: single commands plus an interactive mode.
 - Keep public exports side-effect free. Importing `src/index.ts` must not start a
   process, open a listener, mutate HOME, or run a distribution action.
 - Treat `package.json` scripts as command authority:
@@ -139,7 +139,9 @@ TypeScript builds enforce deterministic incremental caching with compiler-owned 
   - **No directory sweeping**: Never sweeps `outDir` or unlinks unrecorded files.
   - **Failed cleanup ledger preservation**: If stale output cleanup encounters errors, `buildTypeScript` halts with exit status 1 without calling `writeReceipt`, preserving the prior receipt on disk for subsequent runs.
   - **Atomic persistence**: On successful cleanup, `writeReceipt` records `{ version: 1, config, outDir, declarationDir, timestamp, outputs }` using a `.tmp.<timestamp>` file and atomic `fs.renameSync`.
-### One-shot CLI lifecycle
+### CLI lifecycle
+
+A single command runs once and exits:
 
 ```text
 parse arguments/request file
@@ -155,10 +157,17 @@ exit
 
 The CLI supports version, `resources list|get`, `imports preview|apply`,
 `scopes list|get|assign|remove|enable|disable`, `changes preview|apply`,
+`bots list|status|install|update`, `orchestration set`,
 and distribution `build|check|publish|all|recover`.
 A request file is one complete bounded versioned envelope and is mutually exclusive
 with positional command construction. JSON and non-TTY output derive from the same
 validated result.
+
+A command whose output pipe closes early exits with its own code, without a stack trace.
+
+Bare `evcrate` in a terminal opens the [interactive menu](./interactive-cli.md). The menu
+starts every operation through the same `main()` entry as a typed command, so add behavior
+to the command, not to the menu. Without a terminal, bare `evcrate` stays a usage error.
 
 Do not add a daemon, listener, generic/unbounded retry loop, background worker,
 arbitrary launcher, or direct migrator dispatch. Compatibility paths must be
