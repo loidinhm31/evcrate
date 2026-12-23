@@ -17,6 +17,16 @@ const onInterrupt = (): void => handleSignal(130);
 const onTerminate = (): void => handleSignal(143);
 process.once('SIGINT', onInterrupt);
 process.once('SIGTERM', onTerminate);
+
+/** A reader that has seen enough, such as `head`, does not make the command fail. */
+function ignoreClosedPipe(error: NodeJS.ErrnoException): void {
+  if (error.code !== 'EPIPE') throw error;
+}
+for (const stream of [process.stdout, process.stderr]) {
+  // The menu handles a lost terminal itself. The listener stays: every later write reports the closed pipe again.
+  if (!stream.isTTY) stream.on('error', ignoreClosedPipe);
+}
+
 const runtime: CliRuntime = {
   abortSignal: cancellation.signal,
   // Read when asked, so the menu can tell SIGINT from SIGTERM while it is open.
