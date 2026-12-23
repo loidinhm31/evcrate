@@ -56,10 +56,16 @@ The kit is plain files. It has no scripts and grants no permissions. `evcrate bo
 
 3. Publish EVCrate to your home folder, unless this version is published already. Orca mode has no effect until one harness is published.
 
-   **Back up first:** `publish --apply` can overwrite your own settings and hooks in `~/.claude/settings.json`, `~/.codex/config.toml`, `~/.codex/hooks.json` and `~/.gemini/config/hooks.json`. Compare each with its copy afterwards.
+   **Back up first:** `publish --apply` replaces whole settings files in your home folder, and your own changes in them are lost. These commands copy each one you have. Compare it with its copy afterwards. See the [backup guidance](../../../docs/upgrade-backup-and-leftover-guidance.md#whole-file-config-replacement-no-merge).
 
    ```bash
-   for f in .claude/settings.json .codex/config.toml .codex/hooks.json .gemini/config/hooks.json; do
+   for f in .claude/settings.json .claude/.evcrate.json .claude/.evcrateignore \
+     .codex/config.toml .codex/hooks.json .codex/.evcrateignore \
+     .gemini/config/hooks.json .gemini/config/.evcrate.json .gemini/config/.evcrateignore \
+     .pi/.evcrate.json .pi/.evcrateignore .pi/agent/evcrate/.evcrateignore \
+     .omp/agent/.evcrate.json .omp/agent/.evcrateignore .omp/agent/evcrate/.evcrateignore \
+     .copilot/.evcrate.json .copilot/.evcrateignore .copilot/evcrate/.evcrateignore \
+     .evcrate-vscode/.evcrateignore .evcrate-vscode/evcrate/.evcrateignore; do
      if [ -f ~/"$f" ]; then cp -p ~/"$f" ~/"$f".before-publish; fi
    done
    evcrate publish --apply

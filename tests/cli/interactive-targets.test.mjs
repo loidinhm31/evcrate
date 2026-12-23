@@ -203,13 +203,56 @@ test('settings files are matched by the paths of the chosen scope, for every har
   assert.deepEqual(summarizePublish(payload, [])[0].replacedSettings, []);
 });
 
-test('the home table holds every path that the upgrade guidance lists as replaced', () => {
+test('the upgrade guidance lists exactly the paths of the table, for every harness and scope', () => {
   const guidance = readText(join(packageRoot, 'docs', 'upgrade-backup-and-leftover-guidance.md'));
-  const listed = [...guidance.matchAll(/^\|(.*)\| Replaced \|$/gmu)]
-    .flatMap(([, cell]) => [...cell.matchAll(/`([^`]+)`/gu)].map((match) => match[1]));
-  assert.ok(listed.length >= 7, `the guidance table was read: ${listed}`);
-  const known = PERSISTED_TARGETS.flatMap((target) => REPLACED_SETTINGS[target].home);
-  assert.deepEqual(listed.filter((path) => !known.includes(path)), []);
+  const paths = (cell) => [...cell.matchAll(/`([^`]+)`/gu)].map((match) => match[1]);
+  const listed = Object.fromEntries([...guidance.matchAll(/^\| `(\w+)` \|([^|]+)\|([^|]+)\|$/gmu)].map(
+    ([, target, home, project]) => [target, {
+      home: paths(home), project: paths(project.trim() === 'Same paths' ? home : project)
+    }]
+  ));
+  assert.deepEqual(listed, REPLACED_SETTINGS);
+});
+
+/** The changes of a real dry run of every harness. */
+async function dryRunChanges({ runtime, env }, scope) {
+  const printed = [];
+  const output = { isTTY: false, write: (value) => printed.push(value) };
+  const options = scope === 'home' ? [] : [`--project-root=${env.projectRoot}`];
+  const exitCode = await main(['publish', '--dry-run', '--scope', scope, ...options, '--json'], { ...runtime, output });
+  assert.equal(exitCode, 0, printed.join(''));
+  return JSON.parse(printed.join('')).payload.phases[0].changes;
+}
+
+for (const scope of ['home', 'project']) {
+  test(`the ${scope} table holds exactly the settings files that a publish of this build replaces`, async (t) => {
+    const context = setup(t);
+    const root = scope === 'home' ? context.env.homeRoot : context.env.projectRoot;
+    // The hooks of the VS Code plugin are a part of the bundle, not settings of the user.
+    const isSettings = ({ path }) => /(^|\/)(settings\.json|config\.toml|hooks\.json|\.evcrate\.json|\.evcrateignore)$/u.test(path)
+      && !path.startsWith('.evcrate-vscode/com.github.copilot/');
+    const fresh = (await dryRunChanges(context, scope)).filter(isSettings);
+    for (const { path } of fresh) writeText(join(root, path), '{"mine":"kept"}');
+    const edited = (await dryRunChanges(context, scope)).filter(isSettings);
+    // The action does not tell a merge from a replacement. The result does: in a replaced file the user's content makes
+    // no difference. A conflict counts: the harness stops only for a file that it has not published itself before.
+    const replaced = (target) => edited.filter((item) => item.target === target
+      && ['update', 'conflict'].includes(item.action)
+      && fresh.some((other) => other.path === item.path && other.intendedHash === item.intendedHash));
+    for (const target of PERSISTED_TARGETS) {
+      assert.deepEqual(replaced(target).map((item) => item.path).sort(), [...REPLACED_SETTINGS[target][scope]].sort(), target);
+    }
+    const merged = edited.filter((item) => !replaced(item.target).includes(item) && item.action !== 'preserve');
+    assert.deepEqual(merged.map((item) => item.path).sort(), ['.copilot/settings.json', '.pi/agent/settings.json']);
+  });
+}
+
+test('the backup commands of the Coordinator kit copy every settings file that a home publish replaces', () => {
+  const kit = readText(join(packageRoot, 'bots', 'orca', 'coordinator', 'README.md'));
+  const [, files] = /^ *for f in ([^;]+); do$/mu.exec(kit);
+  assert.deepEqual(
+    files.split(/[\s\\]+/u).sort(), PERSISTED_TARGETS.flatMap((target) => REPLACED_SETTINGS[target].home).sort()
+  );
 });
 
 test('the preview names settings, at most ten deletions and the files evcrate leaves', () => {
@@ -409,9 +452,12 @@ test('the questions about VS Code still come after a publish of that harness', a
 test('two chosen harnesses are really published to a temp home, and a second look shows them up to date', async (t) => {
   const context = setup(t);
   const { homeRoot } = context.env;
-  const settings = ['.claude/settings.json', '.codex/config.toml'].map((path) => join(homeRoot, path));
+  const replaced = ['.claude/.evcrate.json', '.claude/settings.json', '.codex/config.toml'];
+  const settings = replaced.map((path) => join(homeRoot, path));
   writeText(settings[0], '{"mine":"secret-token"}');
-  writeText(settings[1], 'mine = "secret-token"\n');
+  writeText(settings[1], '{"mine":"secret-token"}');
+  writeText(settings[2], 'mine = "secret-token"\n');
+  const kept = writeText(join(homeRoot, '.codex', '.evcrate.json'), '{"mine":"secret-token"}');
   writeText(join(homeRoot, '.omp', 'mine.md'), 'mine\n');
   writeText(join(homeRoot, '.pi', 'mine.md'), 'mine\n');
   const others = () => ['.omp', '.pi'].map((folder) => snapshot(join(homeRoot, folder)));
@@ -429,7 +475,7 @@ test('two chosen harnesses are really published to a temp home, and a second loo
     assert.match(row(seen[0], target), new RegExp(`^[> ] \\[[ -]\\] ${target}: not installed, `, 'u'));
   }
   const [question, shown] = [seen[1].join('\n'), /replaces your settings file (\S+)/gu];
-  assert.deepEqual([...question.matchAll(shown)].map((match) => match[1]), ['.claude/settings.json', '.codex/config.toml']);
+  assert.deepEqual([...question.matchAll(shown)].map((match) => match[1]).sort(), replaced);
   assertInOrder(question, ['  replaces your settings file .codex/config.toml', 'Publish 2 harness(es)?']);
   assert.deepEqual(applied(commands), ['publish --apply --scope home --target claude --target codex']);
   for (const target of ['claude', 'codex']) {
@@ -442,7 +488,28 @@ test('two chosen harnesses are really published to a temp home, and a second loo
     assert.equal(existsSync(join(homeRoot, folder)), false, folder);
   }
   for (const path of settings) assert.doesNotMatch(readText(path), /secret-token/u);
+  assert.equal(readText(kept), '{"mine":"secret-token"}', 'the home publish keeps the .evcrate.json of Codex');
   assert.doesNotMatch(text, /secret-token/u);
+});
+
+test('a real project publish of codex names and replaces an .evcrate.json that was there before', async (t) => {
+  const context = setup(t);
+  const settings = writeText(join(context.env.projectRoot, '.codex', '.evcrate.json'), '{"mine":"secret-token"}');
+  const seen = [];
+  const atQuestion = (screen) => {
+    look(seen)(screen);
+    assert.match(readText(settings), /secret-token/u, 'nothing is replaced before the answer');
+  };
+  const { exitCode, commands } = await runMenu(context.runtime, [
+    ...PUBLISH_PROJECT, DOWN, SPACE, ENTER, atQuestion, ...YES, ...QUIT
+  ]);
+  assert.equal(exitCode, 0);
+  assertInOrder(seen[0].join('\n'), ['  replaces your settings file .codex/.evcrate.json', 'Publish 1 harness(es)?']);
+  assert.deepEqual(applied(commands), [
+    `publish --apply --scope project --project-root=${context.env.projectRoot} --target codex`
+  ]);
+  const source = readText(join(packageRoot, '.evcrate', 'source', '.claude', '.evcrate.json'));
+  assert.deepEqual(JSON.parse(readText(settings)), JSON.parse(source));
 });
 
 // --- the area and recovery ---

@@ -15,16 +15,22 @@ This document specifies the operational guidance and architectural invariants fo
 ### Whole-File Config Replacement (No Merge)
 `publish --apply` replaces these projected user-config files instead of merging them. User keys and third-party hooks in them are lost on apply:
 
-| HOME path | Behavior |
-|---|---|
-| `.claude/settings.json` | Replaced |
-| `.codex/config.toml`, `.codex/hooks.json` | Replaced |
-| `.gemini/config/hooks.json` | Replaced |
-| `.claude/.evcrateignore`, `.gemini/config/.evcrateignore`, `.omp/agent/evcrate/.evcrateignore` | Replaced |
+| Target | Replaced in HOME | Replaced in a project |
+|---|---|---|
+| `claude` | `.claude/settings.json`, `.claude/.evcrate.json`, `.claude/.evcrateignore` | Same paths |
+| `codex` | `.codex/config.toml`, `.codex/hooks.json`, `.codex/.evcrateignore` | `.codex/config.toml`, `.codex/hooks.json`, `.codex/.evcrate.json`, `.codex/.evcrateignore` |
+| `antigravity` | `.gemini/config/hooks.json`, `.gemini/config/.evcrate.json`, `.gemini/config/.evcrateignore` | `.antigravity/hooks.json`, `.agents/hooks.json`, `.antigravity/.evcrate.json`, `.antigravity/.evcrateignore` |
+| `pi` | `.pi/.evcrate.json`, `.pi/.evcrateignore`, `.pi/agent/evcrate/.evcrateignore` | Same paths |
+| `omp` | `.omp/agent/.evcrate.json`, `.omp/agent/.evcrateignore`, `.omp/agent/evcrate/.evcrateignore` | `.omp/.evcrate.json`, `.omp/.evcrateignore`, `.omp/evcrate/.evcrateignore` |
+| `copilot` | `.copilot/.evcrate.json`, `.copilot/.evcrateignore`, `.copilot/evcrate/.evcrateignore` | Same paths |
+| `vscode` | `.evcrate-vscode/.evcrateignore`, `.evcrate-vscode/evcrate/.evcrateignore` | Same paths |
 
-Exceptions: Copilot `settings.json` and Pi `agent/settings.json` merge only declared `managed_keys`. `.codex/.evcrate.json` is preserved (`preserve_paths`).
+Exceptions:
+- Copilot `settings.json` and Pi `agent/settings.json` merge only declared `managed_keys`.
+- `.codex/.evcrate.json` is preserved in HOME (`preserve_paths`), but replaced in a project.
+- VS Code gets no `.evcrate.json` from a publish, so one you made in `.evcrate-vscode/` stays as it is.
 
-Back up these files before apply. After apply, restore user keys and hooks into the new files and re-apply local `.evcrateignore` edits. The next publish overwrites restored content again.
+Back up these files before apply. After apply, restore user keys and hooks into the new files and re-apply local `.evcrate.json` and `.evcrateignore` edits. The next publish overwrites restored content again.
 
 ---
 

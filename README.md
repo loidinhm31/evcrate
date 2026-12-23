@@ -249,7 +249,7 @@ Author canonical target instructions only in `.evcrate/source/.claude/AGENTS.md`
 
 Untracked user files are never deleted and are reported during publication. Any unmanaged collision at a migrated destination halts publication atomically (`PUBLICATION_FAILED`).
 
-`publish --apply` replaces, not merges, `.claude/settings.json`, `.codex/config.toml`, `.codex/hooks.json`, `.gemini/config/hooks.json`, and the `.evcrateignore` files. User keys and third-party hooks in them are lost. Back them up first and restore them after apply. See [Pre-Upgrade Backup & Leftover Guidance](./docs/upgrade-backup-and-leftover-guidance.md).
+`publish --apply` replaces, not merges, `.claude/settings.json`, `.codex/config.toml`, `.codex/hooks.json`, the Antigravity hooks (`.gemini/config/hooks.json` in HOME, `.antigravity/hooks.json` and `.agents/hooks.json` in a project), and the `.evcrate.json` and `.evcrateignore` files of the harnesses. Only `.codex/.evcrate.json` in HOME is kept. User keys and third-party hooks in them are lost. Back them up first and restore them after apply. Every path is in the [Pre-Upgrade Backup & Leftover Guidance](./docs/upgrade-backup-and-leftover-guidance.md#whole-file-config-replacement-no-merge).
 
 ## VS Code Local native support
 

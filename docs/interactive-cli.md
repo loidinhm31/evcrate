@@ -153,11 +153,14 @@ More about each kind: [Coordinator kit](../bots/orca/coordinator/README.md), [pr
 | Claude Code | `.claude/settings.json` | The same |
 | Codex | `.codex/config.toml`, `.codex/hooks.json` | The same |
 | Antigravity | `.gemini/config/hooks.json` | `.antigravity/hooks.json`, `.agents/hooks.json` |
+| Every harness except VS Code | The `.evcrate.json` in its folder, but not for Codex | The same, and for Codex too |
 | Every harness | The `.evcrateignore` files in its folder | The same |
 
-An `.evcrate.json` in a harness folder is replaced too, except `~/.codex/.evcrate.json`. The summary in step 3 names the files in the table, but not `.evcrate.json`.
+In the home folder, the folder of OMP is `.omp/agent` and that of Antigravity is `.gemini/config`.
 
-Copy the ones you changed, and compare them afterwards. See the [backup guidance](./upgrade-backup-and-leftover-guidance.md).
+The summary in step 3 names each of these files that the publish would replace.
+
+Copy the ones you changed, and compare them afterwards. The [backup guidance](./upgrade-backup-and-leftover-guidance.md#whole-file-config-replacement-no-merge) lists every path.
 
 1. Choose `Home`, or `This project` for the folder you started `evcrate` in.
 2. Tick the harnesses. Each row shows whether the harness is installed and how many files would be added, updated or deleted. Installed harnesses with changes are ticked already. A harness that cannot be published is not available, and the files in the way are listed.

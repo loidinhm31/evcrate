@@ -521,8 +521,8 @@ snapshot/digest feeds a single harness transaction in scalar `--scope home|proje
      without `.evcrate/bin`). Codex owns `.agents/skills` and `.codex/AGENTS.md`; Antigravity maps to
      `.gemini/config`, never its vendor parent. Native leaf ownership preserves unrelated siblings.
      Projected config files without `shared_json` (Claude `settings.json`, Codex `config.toml`/`hooks.json`,
-     Gemini `hooks.json`, `.evcrateignore`) are whole-file updates: user keys and third-party hooks are not
-     merged. Copilot and Pi merge only declared `managed_keys`. See [upgrade guidance](./upgrade-backup-and-leftover-guidance.md).
+     Antigravity `hooks.json`, `.evcrate.json`, `.evcrateignore`) are whole-file updates: user keys and third-party
+     hooks are not merged. HOME preserves `.codex/.evcrate.json`. Copilot and Pi merge only declared `managed_keys`. See [upgrade guidance](./upgrade-backup-and-leftover-guidance.md).
    - Project output binds only under the approved canonical `--project-root`,
      in deterministic declared order. Installed wrappers resolve resources from
      their installation location, not project cwd. Runtime cwd is task context.
