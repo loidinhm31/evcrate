@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync,
+  writeFileSync
+} from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { runLocalBuild } from '../../dist/index.js';
+import { collectRelativeFiles, makeTempDir, packageRoot } from './parity-verification-helpers.mjs';
+
+const cli = join(packageRoot, 'dist', 'cli', 'evcrate.js');
+const preload = join(dirname(fileURLToPath(import.meta.url)), 'publication-kill-preload.cjs');
+
+/** Child processes that may run at the same time. */
+export const CHILD_LIMIT = 4;
+
+// The skill that differs between the two packages, relative to a skills folder.
+export const UPDATED = 'research/SKILL.md';
+export const CREATED = 'research/kill-added/new.md';
+export const DELETED = 'research/kill-removed.md';
+const SKILLS_ROOT = {
+  claude: '.claude/skills', vscode: '.evcrate-vscode/skills', omp: '.omp/skills', pi: '.pi/agent/skills'
+};
+export const PI_SETTINGS = '.pi/agent/settings.json';
+
+export function skillPath(target, path) { return `${SKILLS_ROOT[target]}/${path}`; }
+
+function runNode(args, options) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (text) => { stdout += text; });
+    child.stderr.setEncoding('utf8').on('data', (text) => { stderr += text; });
+    child.on('error', reject);
+    child.on('close', (code, signal) => resolve({ code, signal, stdout, stderr }));
+  });
+}
+
+/** Runs `task` for every item, at most CHILD_LIMIT at once, and waits for all of them. */
+async function forEachLimited(items, task) {
+  const queue = [...items];
+  await Promise.all(Array.from({ length: CHILD_LIMIT }, async () => {
+    while (queue.length > 0) await task(queue.shift());
+  }));
+}
+
+/**
+ * Builds one package that can publish `target`. Runs in a child process of `buildPackages`.
+ * v1 and v2 differ by one updated file, one file in a new folder and one deleted file.
+ */
+export async function buildPackage(root, target, version) {
+  for (const item of ['.evcrate/targets', '.evcrate/registry.json', '.evcrate/source/.claude', 'dist', 'package.json']) {
+    cpSync(join(packageRoot, item), join(root, item), { recursive: true });
+  }
+  const skills = join(root, '.evcrate', 'source', '.claude', 'skills');
+  // A few skills keep every publish short. The Pi catalog names more skills, so Pi keeps them all.
+  if (target !== 'pi') {
+    const kept = new Set(['common', 'debugging', 'planning', 'research', 'test']);
+    for (const name of readdirSync(skills)) {
+      if (!kept.has(name)) rmSync(join(skills, name), { recursive: true });
+    }
+  }
+  appendFileSync(join(skills, UPDATED), `\nKill fixture ${version}\n`);
+  const [only, content] = version === 'v1' ? [DELETED, 'only in v1\n'] : [CREATED, 'only in v2\n'];
+  mkdirSync(dirname(join(skills, only)), { recursive: true });
+  writeFileSync(join(skills, only), content);
+
+  const { manifestPath } = await runLocalBuild(root, [target]);
+  // Publishing reads the manifest of all targets and requires the policy of each one, but checks
+  // only outputs that exist. Building one target and adding the other policies is enough.
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const complete = JSON.parse(readFileSync(join(packageRoot, '.evcrate', 'build-manifest.json'), 'utf8'));
+  writeFileSync(
+    join(root, '.evcrate', 'build-manifest.json'),
+    JSON.stringify({ ...manifest, home_policy: complete.home_policy })
+  );
+}
+
+/** Returns `{ root, <target>: { v1, v2 } }`; the caller removes `root`. */
+export async function buildPackages(targets) {
+  const root = makeTempDir('evcrate-kill-packages-');
+  const packages = { root };
+  const builds = targets.flatMap((target) => ['v1', 'v2'].map((version) => ({ target, version })));
+  for (const { target, version } of builds) {
+    packages[target] = { ...packages[target], [version]: join(root, `${target}-${version}`) };
+  }
+  await forEachLimited(builds, async ({ target, version }) => {
+    const call = `await buildPackage(${JSON.stringify(packages[target][version])}, '${target}', '${version}');`;
+    const script = `import { buildPackage } from ${JSON.stringify(import.meta.url)};\n${call}`;
+    const result = await runNode(['--input-type=module', '--eval', script], { cwd: root });
+    assert.equal(result.code, 0, `build of ${target} ${version} failed: ${result.stderr}`);
+  });
+  return packages;
+}
+
+/**
+ * One isolated destination: its own home, project and state folder, and files of the person in it.
+ * `files` maps paths in the destination to more content of the person.
+ */
+export function createCase(parent, target, { scope = 'project', files = {} } = {}) {
+  const root = mkdtempSync(join(parent, 'case-'));
+  const item = {
+    root, target, scope, home: join(root, 'home'), project: join(root, 'project'), state: join(root, 'state')
+  };
+  for (const path of [item.home, item.project, item.state]) mkdirSync(path);
+  item.destination = scope === 'home' ? item.home : item.project;
+  item.person = {
+    'notes.md': 'notes of the person\n',
+    [skillPath(target, 'my-skill/SKILL.md')]: 'skill of the person\n',
+    [skillPath(target, 'research/my-notes.md')]: 'person file next to published files\n'
+  };
+  for (const [path, content] of Object.entries({ ...item.person, ...files })) {
+    mkdirSync(dirname(join(item.destination, path)), { recursive: true });
+    writeFileSync(join(item.destination, path), content);
+  }
+  return item;
+}
+
+/**
+ * Runs the real CLI. `killAt` stops it before that step; `action` runs a function body before step
+ * `actionAt` or right after step `actionAfter`. Returns the exit, the parsed output and the list of steps.
+ */
+async function runCli(item, packageDir, command, { killAt, actionAt, actionAfter, action } = {}) {
+  const log = join(item.root, 'steps.jsonl');
+  rmSync(log, { force: true });
+  const args = [
+    '--require', preload, cli, ...command, '--target', item.target, '--home', item.home, '--scope', item.scope,
+    ...(item.scope === 'project' ? ['--project-root', item.project] : []), '--json'
+  ];
+  const result = await runNode(args, {
+    cwd: packageDir,
+    env: {
+      PATH: process.env.PATH, HOME: item.home, TMPDIR: item.root,
+      EVCRATE_STATE_HOME: item.state, EVCRATE_DISABLE_FSYNC: '1', EVCRATE_TEST_STEP_LOG: log,
+      ...(killAt === undefined ? {} : { EVCRATE_TEST_KILL_AT: String(killAt) }),
+      ...(actionAt === undefined ? {} : { EVCRATE_TEST_ACTION_AT: String(actionAt) }),
+      ...(actionAfter === undefined ? {} : { EVCRATE_TEST_ACTION_AFTER: String(actionAfter) }),
+      ...(action === undefined ? {} : { EVCRATE_TEST_ACTION: action })
+    }
+  });
+  const steps = existsSync(log)
+    ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [];
+  const output = result.signal === null ? JSON.parse(result.stdout) : null;
+  return { ...result, output, errorCode: output?.error?.code ?? null, steps };
+}
+
+export function publish(item, packageDir, options) {
+  return runCli(item, packageDir, ['publish', '--apply'], options);
+}
+export function recover(item, packageDir, options) {
+  return runCli(item, packageDir, ['recover'], options);
+}
+
+export function assertSucceeded(result, what) {
+  assert.equal(result.code, 0, `${what}: exit ${result.code} ${result.errorCode ?? result.stderr}`);
+}
+export function assertKilled(result) {
+  assert.equal(result.signal, 'SIGKILL', `expected a kill, got exit ${result.code} ${result.errorCode ?? ''}`);
+}
+
+/** Every file below the destination with its hash and executable bit. Folders are not listed. */
+export function readTree(item) {
+  return Object.fromEntries(collectRelativeFiles(item.destination)
+    .filter((path) => !path.startsWith('.evcrate/publication/'))
+    .map((path) => {
+      const file = join(item.destination, path);
+      const hash = createHash('sha256').update(readFileSync(file)).digest('hex');
+      return [path, `${hash}${lstatSync(file).mode & 0o100 ? ' x' : ''}`];
+    }));
+}
+
+export function assertPersonFiles(item) {
+  for (const [path, content] of Object.entries(item.person)) {
+    assert.equal(readFileSync(join(item.destination, path), 'utf8'), content, `${path} changed`);
+  }
+}
+
+function stateFolders(item) {
+  if (item.scope === 'home') return [join(item.home, '.evcrate', 'publication')];
+  const parent = join(item.state, 'evcrate', 'project-publication');
+  return existsSync(parent) ? readdirSync(parent).map((name) => join(parent, name)) : [];
+}
+
+/**
+ * No journal, lock or project workspace with files is left. A kill before the first journal leaves
+ * an empty workspace folder behind, which is allowed.
+ */
+export function assertNoLeftovers(item) {
+  for (const folder of stateFolders(item)) {
+    for (const name of ['publication-journal.json', 'publish.lock']) {
+      assert.equal(existsSync(join(folder, name)), false, `${name} left behind`);
+    }
+  }
+  for (const name of readdirSync(item.destination).filter((entry) => entry.startsWith('.evcrate-publish-'))) {
+    assert.deepEqual(collectRelativeFiles(join(item.destination, name)), [], `${name} still holds files`);
+  }
+}
+
+/** A step without the parts that differ between two runs, for comparing and naming steps. */
+export function describeStep(item, { op, paths }) {
+  const names = paths.map((path) => path.replaceAll(`${item.root}/`, '')
+    .replace(/\b[a-f0-9]{64}\b/gu, '<project>').replace(/\b[a-f0-9]{32}\b/gu, '<release>')
+    .replace(/\.[0-9]+\.[a-f0-9]{16}\.tmp$/u, '.tmp'));
+  return `${op} ${names.join(' -> ')}`;
+}
+
+function onlyStep(steps, what, matches) {
+  const found = steps.filter(matches);
+  assert.equal(found.length, 1, `${what}: expected one step, found ${found.length}`);
+  return found[0].step;
+}
+/** The step that moves the published `path` into the backups. */
+export function backupStep(item, steps, path) {
+  const file = join(item.destination, path);
+  return onlyStep(steps, `backup of ${path}`, ({ op, paths }) => op === 'rename' && paths[0] === file);
+}
+/** The step that puts the staged file at `path`. */
+export function placeStep(item, steps, path) {
+  const file = join(item.destination, path);
+  return onlyStep(steps, `placing ${path}`, ({ op, paths }) => op === 'rename' && paths[1] === file);
+}
+/** The step that completes the staged file for `path`. */
+export function stageStep(item, steps, path) {
+  const [staged] = steps[placeStep(item, steps, path) - 1].paths;
+  return onlyStep(steps, `staging ${path}`, ({ op, paths }) => op === 'rename' && paths[1] === staged);
+}
+/** The step that writes the journal as committed: the last journal write. */
+export function commitStep(steps) {
+  const writes = steps.filter(({ op, paths }) => op === 'rename' && paths[1]?.endsWith('/publication-journal.json'));
+  assert.equal(writes.length, 3, 'a publish writes its journal three times');
+  return writes[2].step;
+}
+/** The first step that puts a finished record into `progress/`; its temporary file exists before it. */
+export function firstRecordStep(steps) {
+  const record = steps.find(({ op, paths }) => op === 'rename' && /\/progress\/[0-9]+\.json$/u.test(paths[1] ?? ''));
+  assert.ok(record, 'a publish records its files');
+  return record.step;
+}

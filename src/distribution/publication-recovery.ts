@@ -475,6 +475,8 @@ function readProgress(journal: PublicationJournal): PublicationJournal {
   const operations = journal.operations.map((operation) => ({ ...operation }));
   const seen = new Set<number>();
   for (const name of readdirSync(progressRoot)) {
+    // A publish killed while it wrote a record leaves the temporary file of writeAtomicFile.
+    if (/^\.[0-9]+\.json\.[0-9]+\.[a-f0-9]{16}\.tmp$/u.test(name)) continue;
     const match = /^([0-9]+)\.json$/u.exec(name);
     if (!match) fail('RECOVERY_FAILED');
     const index = Number(match[1]);
