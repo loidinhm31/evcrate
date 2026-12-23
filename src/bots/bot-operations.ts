@@ -7,7 +7,7 @@ import { assertBotHome, resolveBotHome, type ProjectInputs } from './bot-inputs.
 import { planInstall } from './bot-install-plan.js';
 import { errorReason, type BotRoots } from './bot-inventory.js';
 import { discoverBots, resolveBotByName, type DiscoveredBot } from './bot-registry.js';
-import { loadRegisteredTemplate } from './bot-template-registry.js';
+import { loadRegisteredTemplate, templateNeedsProject } from './bot-template-registry.js';
 import { planUpdate } from './bot-update-plan.js';
 
 export { botsStatus, listBots, type BotRoots } from './bot-inventory.js';
@@ -19,9 +19,11 @@ export interface BotOperationContext extends BotRoots {
   readonly hooks?: ApplyHooks;
 }
 
-export interface InstallOptions extends ProjectInputs {
+export interface InstallOptions {
   readonly templateId: string;
   readonly name: string;
+  /** Null exactly for a template that serves no project. */
+  readonly project: ProjectInputs | null;
   readonly botHome?: string;
   readonly templateDir?: string;
   readonly force?: boolean;
@@ -66,9 +68,14 @@ export function installBot(context: BotOperationContext, options: InstallOptions
     const template = loadRegisteredTemplate({
       templateId: options.templateId, packageRoot: context.packageRoot, templateDir: options.templateDir
     });
+    const needsProject = templateNeedsProject(options.templateId);
+    if (needsProject !== (options.project !== null)) {
+      throw new ControlPlaneError('VALIDATION_INVALID',
+        `template "${options.templateId}" ${needsProject ? 'needs a project' : 'takes no project'}`);
+    }
     const botHome = resolveBotHome({ name: options.name, homeRoot: context.homeRoot, botHome: options.botHome });
     const plan = planInstall({
-      name: options.name, botHome, template, project: options, now: context.now, force: options.force ?? false
+      name: options.name, botHome, template, project: options.project, now: context.now, force: options.force ?? false
     });
     return finish(context, [plan], options.apply);
   });

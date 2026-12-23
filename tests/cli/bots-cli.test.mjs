@@ -124,12 +124,12 @@ test('a changed bot.json id is an identity mismatch', async (t) => {
   assert.equal(status.result.payload.bots[0].state, 'identity-mismatch');
 });
 
-test('unbundled templates, bad bot.json and missing options use the error envelope', async (t) => {
+test('unknown templates, bad bot.json and missing options use the error envelope', async (t) => {
   const { env, botHome } = setup(t);
   for (const argv of [
-    installArgs(env, 'worker', '--apply', { template: 'orca-coordinator' }),
-    ['bots', 'update', '--all', '--template', 'orca-coordinator', '--apply'],
-    ['bots', 'list', '--template', 'orca-coordinator']
+    installArgs(env, 'worker', '--apply', { template: 'nope' }),
+    ['bots', 'update', '--all', '--template', 'nope', '--apply'],
+    ['bots', 'list', '--template', 'nope']
   ]) {
     const unsupported = await run(env, argv);
     assert.equal(unsupported.exitCode, 3, argv.join(' '));
@@ -152,6 +152,32 @@ test('unbundled templates, bad bot.json and missing options use the error envelo
   const missing = await run(env, args);
   assert.equal(missing.exitCode, 3);
   assert.equal(missing.result.error.code, 'VALIDATION_INVALID');
+});
+
+test('a Coordinator install takes no project and reports project null', async (t) => {
+  const { env, botHome } = setup(t);
+  const args = ['bots', 'install', '--template', 'orca-coordinator', '--name', 'worker'];
+  const before = snapshot(botHome);
+  for (const [option, value] of [
+    ['--project-id', 'acme'], ['--project-name', 'Acme'], ['--project-root', env.projectRoot], ['--branch', 'main'], ['--stack', 'node']
+  ]) {
+    const refused = await run(env, [...args, '--apply', option, value]);
+    assert.equal(refused.exitCode, 2, option);
+    assert.equal(refused.result.error.code, 'USAGE_INVALID');
+  }
+  assert.deepEqual(snapshot(botHome), before);
+
+  const applied = await run(env, [...args, '--apply'], { tty: true });
+  assert.equal(applied.exitCode, 0);
+  assert.match(applied.text, /^applied\nworker \(Worker Bot\) orca-coordinator none->\d+\.\d+\.\d+ [1-9]\d* change\(s\)\n/u);
+  for (const [argv, state] of [
+    [['bots', 'list', '--template', 'orca-coordinator'], 'ok'], [['bots', 'status', '--name', 'worker'], 'current']
+  ]) {
+    const [bot] = (await run(env, argv)).result.payload.bots;
+    assert.deepEqual([bot.name, bot.state, bot.project], ['worker', state, null]);
+    assert.equal((await run(env, argv, { tty: true })).text, `ok\nworker (Worker Bot) ${state} -\n`);
+  }
+  assert.deepEqual((await run(env, ['bots', 'list', '--template', 'orca-project-bot'])).result.payload.bots, []);
 });
 
 test('a relative --project-root is refused', async (t) => {

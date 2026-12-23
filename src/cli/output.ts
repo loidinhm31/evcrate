@@ -24,7 +24,22 @@ export interface CliBotsResult {
   readonly payload: JsonValue;
 }
 
-export type CliResult = ResourceResult | CliErrorResult | CliBotsResult;
+export interface CliOrchestrationResult {
+  readonly protocol: 'evcrate-cli';
+  readonly protocolVersion: 1;
+  readonly requestId: string;
+  readonly command: 'orchestration set';
+  readonly status: 'ok' | 'applied' | 'conflict';
+  readonly payload: {
+    readonly scope: 'home' | 'project';
+    readonly path: string;
+    /** The mode the file holds after the command. */
+    readonly mode: 'native' | 'orca';
+    readonly requestedMode: 'native' | 'orca';
+  };
+}
+
+export type CliResult = ResourceResult | CliErrorResult | CliBotsResult | CliOrchestrationResult;
 
 export interface RenderOptions {
   readonly json?: boolean;
@@ -94,6 +109,14 @@ function botsText(result: CliBotsResult): string {
   return lines.map(printable).join('\n');
 }
 
+function orchestrationText({ status, payload }: CliOrchestrationResult): string {
+  const lines = [status, `${payload.scope} ${payload.path} ${payload.mode}`];
+  if (status === 'conflict') {
+    lines.push(`The file was not changed. To use ${payload.requestedMode} mode, edit "mode" in ${payload.path}`);
+  }
+  return lines.map(printable).join('\n');
+}
+
 function statusText(result: Record<string, unknown>, debug = false): string {
   if (result.status === 'error') {
     const error = result.error as Record<string, unknown> | undefined;
@@ -104,6 +127,7 @@ function statusText(result: Record<string, unknown>, debug = false): string {
       : '';
     return error ? `error ${String(error.code)}: ${String(error.message)}${detail}` : 'error';
   }
+  if (result.command === 'orchestration set') return orchestrationText(result as unknown as CliOrchestrationResult);
   if (result.protocol === 'evcrate-cli') return botsText(result as unknown as CliBotsResult);
   if (result.status === 'recovered') return 'recovered';
   if (result.status === 'published' || result.status === 'activated') {

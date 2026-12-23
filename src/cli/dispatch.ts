@@ -30,6 +30,7 @@ import type { ResourceHandler } from '../imports/handler.js';
 import type { CliRuntime } from './types.js';
 import { seedPublishedOrchestrationMode } from './orchestration-mode-seed.js';
 import { runBotsCommand } from './bots-command.js';
+import { runOrchestrationCommand } from './orchestration-command.js';
 import { coordinateVscodeSettingsRegistration } from './vscode-settings-registration.js';
 import { coordinateVscodeCompanionInstallation } from './vscode-companion-installation.js';
 
@@ -437,6 +438,10 @@ export async function dispatchInvocation(
       }
       case 'bots': {
         const result = runBotsCommand(invocation.command.action, invocation, context, runtime, requestId);
+        return { result, exitCode: exitCodeForResult(result) };
+      }
+      case 'orchestration': {
+        const result = runOrchestrationCommand(invocation.options, context, requestId);
         return { result, exitCode: exitCodeForResult(result) };
       }
     }

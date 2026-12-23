@@ -40,7 +40,8 @@ test('package metadata includes the CLI, declarations, and required runtime asse
   for (const expected of [
     'dist/cli/evcrate.js', 'dist/index.js', 'dist/index.d.ts',
     '.evcrate/source/.claude', '.evcrate/targets/manifest.json',
-    'bots/orca/project-bot/template.json', 'bots/orca/project-bot/skills/evc-project-implementor/SKILL.md'
+    'bots/orca/project-bot/template.json', 'bots/orca/project-bot/skills/evc-project-implementor/SKILL.md',
+    'bots/orca/coordinator/template.json', 'bots/orca/coordinator/skills/evc-orca-coordinator/SKILL.md'
   ]) assert.ok(files.includes(expected) || files.some((file) => file.startsWith(expected)), expected);
   assert.equal(files.some((f) => f.startsWith('distribution/') || f.startsWith('distribute.py')), false);
   assert.equal(files.some((f) => f.startsWith('plans/')), false, 'Packaged artifact must not contain plans/');
@@ -69,7 +70,9 @@ test('installed tarball runs version and resolves distinct target contexts', { t
   mkdirSync(installRoot); mkdirSync(home); mkdirSync(state);
   const tarball = packPackage(root);
   installPackage(tarball, installRoot);
-  assert.ok(existsSync(join(installRoot, 'node_modules', 'evcrate', 'bots', 'orca', 'project-bot', 'template.json')));
+  for (const kit of ['project-bot', 'coordinator']) {
+    assert.ok(existsSync(join(installRoot, 'node_modules', 'evcrate', 'bots', 'orca', kit, 'template.json')), kit);
+  }
 
   const cliPath = join(installRoot, 'node_modules', '.bin', 'evcrate');
   const isWindows = process.platform === 'win32';

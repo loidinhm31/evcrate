@@ -6,6 +6,7 @@ import { validateCompanionCliOptions } from '../adapters/vscode/companion-cli-co
 import { ContractValidationError } from '../adapters/vscode/companion-package-contracts.js';
 import type { ControlPlaneErrorCode } from '../errors/control-plane-error.js';
 import { BOTS_ACTIONS, BOTS_VALUE_OPTIONS, validateBotsOptions, type BotsAction } from './bots-arguments.js';
+import { validateOrchestrationOptions } from './orchestration-command.js';
 
 export const MAX_CLI_TIMEOUT_MS = 900_000;
 
@@ -19,6 +20,7 @@ export type CliCommand =
   | { readonly kind: 'scopes'; readonly action: 'list' | 'get' | 'assign' | 'remove' | 'enable' | 'disable' }
   | { readonly kind: 'changes'; readonly action: 'preview' | 'apply' }
   | { readonly kind: 'bots'; readonly action: BotsAction }
+  | { readonly kind: 'orchestration'; readonly action: 'set' }
   | { readonly kind: 'request-file' };
 
 export interface CliOptions {
@@ -140,6 +142,9 @@ function commandFromPositionals(
     && ['preview', 'apply'].includes(positionals[1])) {
     return { kind: 'changes', action: positionals[1] as 'preview' | 'apply' };
   }
+  if (positionals.length === 2 && !dryRun && !apply && positionals[0] === 'orchestration' && positionals[1] === 'set') {
+    return { kind: 'orchestration', action: 'set' };
+  }
   if (positionals.length === 2 && positionals[0] === 'bots') {
     const action = BOTS_ACTIONS.find((item) => item === positionals[1]);
     const writes = action === 'install' || action === 'update';
@@ -225,14 +230,16 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
     }
   }
   const command = commandFromPositionals(positionals, values.requestfile !== undefined, dryRun, apply);
-  validateBotsOptions(command.kind === 'bots' ? command.action : null, seen);
+  validateBotsOptions(command.kind === 'bots' ? command.action : null, seen, values.template);
+  if (command.kind === 'orchestration') validateOrchestrationOptions(seen);
   const scope = values.scope === undefined ? 'home' : validatePublicationScope(values.scope);
-  const acceptsScope = command.kind === 'publish' || command.kind === 'recover'
+  const acceptsScope = command.kind === 'publish' || command.kind === 'recover' || command.kind === 'orchestration'
     || (command.kind === 'distribute' && ['publish', 'all', 'recover'].includes(command.action));
   if (values.scope !== undefined && !acceptsScope) fail('USAGE_INVALID');
   const orchestrationMode = values.orchestrationmode;
   if (orchestrationMode !== undefined) {
-    if (command.kind !== 'publish' || command.action !== 'apply') fail('USAGE_INVALID');
+    const acceptsMode = command.kind === 'orchestration' || (command.kind === 'publish' && command.action === 'apply');
+    if (!acceptsMode) fail('USAGE_INVALID');
     if (orchestrationMode !== 'native' && orchestrationMode !== 'orca') fail('VALIDATION_INVALID');
   }
   if (registerVscodeSettings !== undefined) {

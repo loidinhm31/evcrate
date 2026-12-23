@@ -26,6 +26,7 @@ function commandLabel(invocation: CliInvocation | undefined): string {
     case 'scopes': return `scopes ${invocation.command.action}`;
     case 'changes': return `changes ${invocation.command.action}`;
     case 'bots': return `bots ${invocation.command.action}`;
+    case 'orchestration': return `orchestration ${invocation.command.action}`;
   }
 }
 

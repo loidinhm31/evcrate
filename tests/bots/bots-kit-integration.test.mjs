@@ -1,4 +1,4 @@
-/** End to end through the CLI against the real `bots/orca/project-bot` kit. Temp dirs only. */
+/** End to end through the CLI against the real kits under `bots/orca`. Temp dirs only. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -248,6 +248,156 @@ test('a .bak copy is listed as orphan and left alone by update --all', async (t)
   assert.deepEqual(updated.result.payload.bots.map((bot) => bot.botHome), [botHome]);
   assert.deepEqual(snapshot(copy), before);
   assert.ok(listFiles(copy).length > 0);
+});
+
+const coordinatorKit = join(packageRoot, 'bots', 'orca', 'coordinator');
+const COORDINATOR = 'boss';
+const COORDINATOR_SKILL = 'skills/evc-orca-coordinator';
+const installCoordinator = (...rest) => ['bots', 'install', '--template', 'orca-coordinator', '--name', COORDINATOR, ...rest];
+const kitSoul = () => readText(join(coordinatorKit, 'SOUL.md'));
+const memoryLines = (botHome) => readText(join(botHome, 'MEMORY.md')).split('\n').filter((line) => line.startsWith('- '));
+const botNamed = (result, name) => result.payload.bots.find((bot) => bot.name === name);
+
+/** A home with an installed project bot and an Orca-made folder for the Coordinator. */
+async function setupBeside(t) {
+  const { env, botHome: projectBotHome } = setup(t);
+  assert.equal((await run(env, install(env, '--apply'))).exitCode, 0);
+  return { env, projectBotHome, botHome: makeBotHome(env, COORDINATOR, { orcaName: 'The Boss' }) };
+}
+
+/** The shipped kit as an earlier version: older skill text, block and seed list, one file the kit no longer has. */
+function olderCoordinatorKit(env) {
+  const copy = join(env.root, 'older-coordinator-kit');
+  cpSync(coordinatorKit, copy, { recursive: true });
+  const version = JSON.parse(readText(join(copy, 'template.json'))).templateVersion;
+  editText(join(copy, 'template.json'), `"${version}"`, '"0.9.0"');
+  editText(join(copy, 'SOUL.md'), '- I never approve an owner gate myself.\n', '');
+  writeFileSync(join(copy, COORDINATOR_SKILL, 'SKILL.md'), '# Older ability\n');
+  writeText(join(copy, COORDINATOR_SKILL, 'references', 'retired.md'), '# Retired\n');
+  const seeds = readText(join(copy, 'memory-seed.md')).trimEnd().split('\n');
+  writeText(join(copy, 'memory-seed.md'), `${seeds.slice(0, -1).join('\n')}\n`);
+  return copy;
+}
+
+test('the Coordinator installs beside a project bot, once, and a repeated update changes nothing', async (t) => {
+  const { env, projectBotHome, botHome } = await setupBeside(t);
+  const projectBotBefore = snapshot(projectBotHome);
+  const protectedBefore = snapshotProtected(botHome);
+  const before = snapshot(botHome);
+  const preview = await run(env, installCoordinator('--dry-run'));
+  assert.deepEqual([preview.exitCode, preview.result.status], [0, 'preview']);
+  assert.deepEqual(snapshot(botHome), before);
+
+  const applied = await run(env, installCoordinator('--apply'));
+  assert.deepEqual([applied.exitCode, applied.result.status], [0, 'applied']);
+  assert.equal(readText(join(botHome, 'SOUL.md')), kitSoul());
+  assert.deepEqual(snapshot(join(botHome, COORDINATOR_SKILL)), snapshot(join(coordinatorKit, COORDINATOR_SKILL)));
+  assert.equal(manifestOf(botHome).project, null);
+  assert.deepEqual(snapshotProtected(botHome), protectedBefore);
+
+  const listed = (await run(env, ['bots', 'list'])).result;
+  const status = (await run(env, ['bots', 'status', '--all'])).result;
+  assert.deepEqual([botNamed(listed, COORDINATOR).project, botNamed(listed, BOT).project.id], [null, 'acme']);
+  assert.deepEqual([botNamed(status, COORDINATOR).project, botNamed(status, COORDINATOR).state], [null, 'current']);
+
+  const installed = snapshot(botHome);
+  const again = await run(env, installCoordinator('--apply'));
+  assert.deepEqual([again.exitCode, again.result.payload.code], [4, 'ALREADY_INSTALLED']);
+  const update = await run(env, ['bots', 'update', '--all', '--apply']);
+  assert.equal(update.exitCode, 0);
+  assert.equal(update.result.payload.bots.length, 2);
+  for (const bot of update.result.payload.bots) {
+    assert.ok(bot.actions.every((action) => action.op === 'unchanged'), bot.name);
+    assert.equal(bot.backup, null);
+  }
+  assert.deepEqual(snapshot(botHome), installed);
+  assert.deepEqual(snapshot(projectBotHome), projectBotBefore);
+});
+
+test('update --all brings an outdated Coordinator to the shipped kit and leaves the project bot alone', async (t) => {
+  const { env, projectBotHome, botHome } = await setupBeside(t);
+  assert.equal((await run(env, installCoordinator('--apply', '--template-dir', olderCoordinatorKit(env)))).exitCode, 0);
+  editText(join(botHome, 'SOUL.md'), '# Coordinator\n', '# Coordinator\n\nOwner note.\n');
+  writeText(join(botHome, 'skills', 'owner-notes', 'SKILL.md'), '# Owner skill\n');
+  const projectBotBefore = snapshot(projectBotHome);
+  const seedsBefore = memoryLines(botHome);
+
+  const outdated = botNamed((await run(env, ['bots', 'status', '--all'])).result, COORDINATOR);
+  const kit = JSON.parse(readText(join(coordinatorKit, 'template.json')));
+  assert.deepEqual(
+    [outdated.state, outdated.installedVersion, outdated.availableVersion, outdated.project],
+    ['outdated', '0.9.0', kit.templateVersion, null]
+  );
+
+  const updated = await run(env, ['bots', 'update', '--all', '--apply']);
+  assert.deepEqual([updated.exitCode, updated.result.status], [0, 'applied']);
+  const bot = botNamed(updated.result, COORDINATOR);
+  assert.deepEqual([bot.fromVersion, bot.toVersion], ['0.9.0', kit.templateVersion]);
+  assert.deepEqual(snapshot(join(botHome, COORDINATOR_SKILL)), snapshot(join(coordinatorKit, COORDINATOR_SKILL)));
+  assert.equal(readText(join(botHome, 'SOUL.md')), kitSoul().replace('# Coordinator\n', '# Coordinator\n\nOwner note.\n'));
+  assert.equal(readText(join(botHome, 'skills', 'owner-notes', 'SKILL.md')), '# Owner skill\n');
+  assert.equal(memoryLines(botHome).length, seedsBefore.length + 1);
+  for (const line of seedsBefore) assert.ok(memoryLines(botHome).includes(line), line);
+  assert.deepEqual(snapshot(projectBotHome), projectBotBefore);
+  assert.equal(botNamed((await run(env, ['bots', 'status', '--all'])).result, COORDINATOR).state, 'current');
+});
+
+test('a local edit stops a Coordinator update, and the whole --all run, until --force', async (t) => {
+  const { env, projectBotHome, botHome } = await setupBeside(t);
+  await run(env, installCoordinator('--apply'));
+  const skill = join(botHome, COORDINATOR_SKILL, 'SKILL.md');
+  writeFileSync(skill, 'local edit\n');
+  const before = [snapshot(botHome), snapshot(projectBotHome)];
+  const blocked = await run(env, ['bots', 'update', '--all', '--apply']);
+  assert.deepEqual([blocked.exitCode, blocked.result.payload.code], [4, 'DRIFT_DETECTED']);
+  assert.deepEqual(blocked.result.payload.drift, [{ bot: COORDINATOR, path: `${COORDINATOR_SKILL}/SKILL.md`, kind: 'modified' }]);
+  assert.deepEqual([snapshot(botHome), snapshot(projectBotHome)], before);
+
+  const forced = await run(env, ['bots', 'update', '--name', COORDINATOR, '--apply', '--force']);
+  assert.equal(forced.exitCode, 0);
+  assert.equal(readText(skill), readText(join(coordinatorKit, COORDINATOR_SKILL, 'SKILL.md')));
+  assert.equal(readText(join(forced.result.payload.bots[0].backup, COORDINATOR_SKILL, 'SKILL.md')), 'local edit\n');
+});
+
+test('a Coordinator installed by hand is adopted only with --force, keeping its SOUL.md in the backup and its memory', async (t) => {
+  const { env, projectBotHome, botHome } = await setupBeside(t);
+  // Before the markers and seed ids: own text in SOUL.md, some seed lines with an older date, one file the kit dropped.
+  const handSoul = `${kitSoul().replace(/^<!-- evcrate:managed:.*-->\n/gmu, '')}\n## Owner rules\n\n- Ask before Fridays.\n`;
+  const seedTexts = readText(join(coordinatorKit, 'memory-seed.md')).split('\n')
+    .map((line) => /^- \[seed:[^\]]+\] (.+)$/u.exec(line)?.[1]).filter(Boolean);
+  const present = [...seedTexts.slice(0, 3).map((text) => `- 2026-11-01 ${text}`), '- 2026-10-01 project acme -> bot:Projector A'];
+  cpSync(join(coordinatorKit, COORDINATOR_SKILL), join(botHome, COORDINATOR_SKILL), { recursive: true });
+  writeFileSync(join(botHome, COORDINATOR_SKILL, 'SKILL.md'), '# Hand-copied ability\n');
+  const leftover = writeText(join(botHome, COORDINATOR_SKILL, 'references', 'antigravity-cli-surface.md'), '# Old\n');
+  writeText(join(botHome, 'SOUL.md'), handSoul);
+  writeText(join(botHome, 'MEMORY.md'), `# Memory\n\n${present.join('\n')}\n`);
+  const before = snapshot(botHome);
+  const notesBefore = readText(join(botHome, 'memory', 'pitfalls-and-gotchas.md'));
+  const projectBotBefore = snapshot(projectBotHome);
+
+  const blocked = await run(env, installCoordinator('--apply'));
+  assert.deepEqual([blocked.exitCode, blocked.result.payload.code], [4, 'DRIFT_DETECTED']);
+  assert.deepEqual(
+    blocked.result.payload.drift.map((item) => item.path).sort(),
+    ['SOUL.md', ...listFiles(join(coordinatorKit, COORDINATOR_SKILL)).map((path) => `${COORDINATOR_SKILL}/${path}`)].sort()
+  );
+  assert.deepEqual(snapshot(botHome), before);
+
+  const adopted = await run(env, installCoordinator('--apply', '--force'));
+  assert.deepEqual([adopted.exitCode, adopted.result.status], [0, 'applied']);
+  const { backup } = adopted.result.payload.bots[0];
+  assert.equal(readText(join(botHome, 'SOUL.md')), kitSoul());
+  assert.equal(readText(join(backup, 'SOUL.md')), handSoul);
+  assert.equal(readText(join(backup, COORDINATOR_SKILL, 'SKILL.md')), '# Hand-copied ability\n');
+  assert.equal(readText(join(backup, 'MEMORY.md')), before['MEMORY.md']);
+  const lines = memoryLines(botHome);
+  assert.deepEqual(lines.slice(-present.length), present);
+  assert.equal(lines.length, seedTexts.length + 1);
+  for (const text of seedTexts) assert.equal(lines.filter((line) => line.endsWith(` ${text}`)).length, 1, text);
+  assert.equal(readText(leftover), '# Old\n', 'files the kit does not have are left for the owner');
+  assert.equal(readText(join(botHome, 'memory', 'pitfalls-and-gotchas.md')), notesBefore);
+  assert.deepEqual(snapshot(projectBotHome), projectBotBefore);
+  assert.equal(botNamed((await run(env, ['bots', 'status', '--all'])).result, COORDINATOR).state, 'current');
 });
 
 test('the built CLI lists bots in a fresh process', (t) => {

@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { loadBotTemplate } from '../../dist/bots/bot-template-loader.js';
-import { loadRegisteredTemplate } from '../../dist/bots/bot-template-registry.js';
+import { loadRegisteredTemplate, templateNeedsProject } from '../../dist/bots/bot-template-registry.js';
 import { copyFixtureTemplate, editText, makeTempHome, readText, throwsCode, writeText } from './bots-test-helpers.mjs';
 
 const SKILL = 'skills/evc-project-implementor';
@@ -89,15 +89,22 @@ test('rejects a missing source', (t) => {
   assert.throws(() => loadBotTemplate(root), throwsCode('VALIDATION_INVALID'));
 });
 
-test('registry: unbundled and unknown ids, and template-dir id mismatch', (t) => {
+test('registry: unknown ids, and template-dir id mismatch', (t) => {
   const { env, root } = kit(t);
   const load = (templateId, templateDir) => loadRegisteredTemplate({ templateId, packageRoot: env.packageRoot, templateDir });
-  assert.throws(() => load('orca-coordinator'), throwsCode('CAPABILITY_UNSUPPORTED', /not bundled/u));
+  assert.throws(() => load('nope'), throwsCode('CAPABILITY_UNSUPPORTED', /unknown bot template/u));
   assert.throws(() => load('nope', root), throwsCode('CAPABILITY_UNSUPPORTED'));
   assert.throws(() => load('__proto__'), throwsCode('CAPABILITY_UNSUPPORTED'));
   assert.equal(load('orca-project-bot', root).definition.templateId, 'orca-project-bot');
   editText(join(root, 'template.json'), '"orca-project-bot"', '"other-bot"');
   assert.throws(() => load('orca-project-bot', root), throwsCode('VALIDATION_INVALID'));
+});
+
+test('registry: the Coordinator is bundled and is the only template without a project', () => {
+  const template = loadRegisteredTemplate({ templateId: 'orca-coordinator', packageRoot: join(import.meta.dirname, '..', '..') });
+  assert.equal(template.definition.templateId, 'orca-coordinator');
+  assert.equal(templateNeedsProject('orca-coordinator'), false);
+  for (const id of ['orca-project-bot', 'nope', '__proto__', 'constructor']) assert.equal(templateNeedsProject(id), true, id);
 });
 
 test('the shipped project-bot kit loads and renders under the loader rules', async () => {

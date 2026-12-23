@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { botsStatus, installBot, listBots, updateBots } from '../../dist/bots/bot-operations.js';
@@ -8,6 +8,8 @@ import {
   SKILL_DIR, bumpTemplate, editText, installOptions, installedBot, makeBotHome, makeTempHome, readText, snapshot,
   snapshotProtected, throwsCode, writeText
 } from './bots-test-helpers.mjs';
+
+const coordinatorKit = join(import.meta.dirname, '..', '..', 'bots', 'orca', 'coordinator');
 
 test('install preview writes nothing', (t) => {
   const env = makeTempHome(t);
@@ -19,6 +21,18 @@ test('install preview writes nothing', (t) => {
   assert.ok(!('backup' in result.payload.bots[0]));
   assert.deepEqual(snapshot(botHome), before);
   assert.ok(!existsSync(env.stateRoot));
+});
+
+test('install refuses a missing and an unexpected project, after the template id', (t) => {
+  const env = makeTempHome(t);
+  const botHome = makeBotHome(env, 'worker');
+  const before = snapshot(botHome);
+  const install = (overrides) => () => installBot(env, installOptions(env, 'worker', overrides));
+  assert.throws(install({ project: null }), throwsCode('VALIDATION_INVALID', /"orca-project-bot" needs a project/u));
+  assert.throws(install({ templateId: 'nope', project: null }), throwsCode('CAPABILITY_UNSUPPORTED'));
+  cpSync(coordinatorKit, join(env.packageRoot, 'bots', 'orca', 'coordinator'), { recursive: true });
+  assert.throws(install({ templateId: 'orca-coordinator' }), throwsCode('VALIDATION_INVALID', /"orca-coordinator" takes no project/u));
+  assert.deepEqual(snapshot(botHome), before);
 });
 
 test('install writes files, manifest and registry; list and status carry identity (A4)', async (t) => {
@@ -47,7 +61,6 @@ test('status reports outdated, drifted, missing and orphan', async (t) => {
   assert.deepEqual(state(), ['outdated']);
   writeText(join(botHome, SKILL_DIR, 'SKILL.md'), 'edited\n');
   assert.deepEqual(state(), ['drifted']);
-  const { cpSync } = await import('node:fs');
   cpSync(botHome, `${botHome}.old`, { recursive: true });
   assert.deepEqual(state().sort(), ['drifted', 'orphan']);
   rmSync(`${botHome}.old`, { recursive: true });
