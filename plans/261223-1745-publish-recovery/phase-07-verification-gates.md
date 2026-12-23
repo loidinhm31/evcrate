@@ -31,7 +31,7 @@ Priority P1, status Pending. Run every gate and a hands-on check on the final co
 1. Run the gates in the task below.
 2. With temporary home, project and state folders, repeat the tester's check: at least 20 publishes killed at different times, half into an empty project and half over an older publish. Then the same for home. Every one must recover, and the next publish must work.
 3. Make one stuck project with the base commit's evcrate, then recover it with the new one.
-4. Through the menu: recover one killed publish, and publish directly over another.
+4. Menu and command separately. Menu: recover one killed publish with Recover; for another choose Publish, which does a dry run first, fails and leads to `Recover now?`, and publish after it. Command: `evcrate publish --apply` directly over a killed publish, once with the same build and once with the older one.
 5. Check that the real home and the main checkout did not change.
 
 ```evcrate-tasks
@@ -42,7 +42,7 @@ Priority P1, status Pending. Run every gate and a hands-on check on the final co
     "blocked_by": ["recover-publish-docs"],
     "allowed_files": [],
     "constraints": ["Never publish to the real home", "Do not weaken or skip a test to pass"],
-    "acceptance": ["Every gate exits 0 on the final commit", "All timed kills recover, in project and home", "A project left stuck by the base commit recovers with the new build", "Each row of the kill-point tables has recorded evidence"],
+    "acceptance": ["Every gate exits 0 on the final commit", "All timed kills recover, in project and home", "A project left stuck by the base commit recovers with the new build", "The menu leads from a failed Publish to Recover now?, and publish --apply recovers by itself", "Each row of the kill-point tables has recorded evidence"],
     "verification": ["npm run build", "npm test", "npm run release:check", "npm run distribute:check", "git status --porcelain"]
   }
 ]
