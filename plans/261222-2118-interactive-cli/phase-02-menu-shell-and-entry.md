@@ -98,4 +98,5 @@ Priority P2, status Pending. `evcrate` alone opens the menu. Bot status is the f
 
 ## Next Steps
 
-- [Phase 03](./phase-03-coordinator-kit-and-library.md) prepares the Coordinator template that the bots area offers in phase 5.
+- [Phase 09](./phase-09-closed-output-pipe.md) comes next: an output pipe that closes early.
+- [Phase 03](./phase-03-coordinator-kit-and-library.md) follows it and prepares the Coordinator template that the bots area offers in phase 5.

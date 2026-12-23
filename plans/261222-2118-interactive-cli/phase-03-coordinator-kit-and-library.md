@@ -49,7 +49,7 @@ Priority P2, status Pending. Turn the hand-installed Coordinator kit into a temp
   {
     "id": "coordinator-template-kit",
     "title": "Make the Coordinator kit a loadable template",
-    "blocked_by": ["menu-entry-wiring"],
+    "blocked_by": ["closed-output-pipe"],
     "allowed_files": ["bots/orca/coordinator/template.json", "bots/orca/coordinator/SOUL.md", "bots/orca/coordinator/memory-seed.md", "bots/orca/coordinator/skills/evc-orca-coordinator/references/project-bot-implementor.md", "tests/bots/coordinator-kit.test.mjs"],
     "constraints": ["Only markers are added to SOUL.md; its wording stays", "Seed text stays the same; only the date placeholder is replaced by a seed id", "The template stays unsupported in the CLI until phase 4"],
     "acceptance": ["loadBotTemplate loads the kit as orca-coordinator 1.0.0", "Discovery text ignores status entries without a project", "The workflow-map routing test still passes"],

@@ -3,7 +3,7 @@ title: "Interactive mode for the evcrate CLI"
 description: "Running evcrate alone in a terminal opens a menu that lists bots and harnesses, previews changes and applies them through the existing commands. Also makes the Coordinator bot installable and updatable with evcrate."
 status: pending
 priority: P2
-effort: 45m
+effort: 48m
 branch: feat/interactive-cli-plan
 tags: [feature, cli, interactive, bots, publish]
 created: 2026-12-22
@@ -14,15 +14,16 @@ created: 2026-12-22
 Goal: the owner no longer has to remember commands. `evcrate` + Enter opens a menu; bots and harnesses are listed and selected, not typed. It is still the evcrate CLI: this is its **interactive mode**. Every existing command keeps working for scripts. The plan also covers installing the Coordinator bot on a new machine and updating it later, as commands and in the menu.
 
 <!-- evcrate-progress:start -->
-Tasks: 0/21 completed; remaining: 21.
+Tasks: 0/22 completed; remaining: 22.
 <!-- evcrate-progress:end -->
 
-## Phases (serial, 1 → 8)
+## Phases (serial: 1, 2, 9, then 3 → 8)
 
 | # | Phase | Status | Effort | Link |
 |---|---|---|---|---|
 | 1 | Terminal and prompt kit | Pending | 6m | [phase-01](./phase-01-terminal-and-prompt-kit.md) |
 | 2 | Menu shell, entry point, bot status | Pending | 6m | [phase-02](./phase-02-menu-shell-and-entry.md) |
+| 9 | Output pipe that closes early (runs here, before phase 3) | Pending | 3m | [phase-09](./phase-09-closed-output-pipe.md) |
 | 3 | Coordinator kit and library support | Pending | 5m | [phase-03](./phase-03-coordinator-kit-and-library.md) |
 | 4 | Coordinator commands, Orca mode command | Pending | 6m | [phase-04](./phase-04-coordinator-commands.md) |
 | 5 | Bot update, overwrite and install | Pending | 7m | [phase-05](./phase-05-bot-update-and-install.md) |
@@ -30,7 +31,7 @@ Tasks: 0/21 completed; remaining: 21.
 | 7 | Docs | Pending | 4m | [phase-07](./phase-07-docs.md) |
 | 8 | Full verification gates | Pending | 3m | [phase-08](./phase-08-verification-gates.md) |
 
-Effort is agent working time; test-suite runs, review and owner gates come on top. One writer; phases share files, so never run them in parallel.
+Effort is agent working time; test-suite runs, review and owner gates come on top. One writer; phases share files, so never run them in parallel. Phase 9 was added on 2026-12-23; numbers 1 to 8 stay because reports refer to them.
 
 ## Owner decisions (2026-12-22)
 
@@ -51,6 +52,7 @@ Effort is agent working time; test-suite runs, review and owner gates come on to
 - **B2 Windows, macOS, until the Windows work is done:** the menu opens and Bots works; Publish, Recover and Orca mode are shown disabled. The commands do not change.
 - **B3 Project publish inside an evcrate checkout:** disabled in the menu only. Home publish and the command do not change. Home publish there uses that checkout's build, and the menu says so.
 - **B5 Existing Orca mode file:** never changed, even when it holds the other mode. evcrate says which file to edit.
+- **Closed output pipe (scope added 2026-12-23).** When the reader of evcrate's output closes the pipe early, evcrate stops writing quietly, without a stack trace, and exits with the command's own code (not 141, and not 1 as today). Its own small phase, right after phase 2 and before phase 3, with its own test and review: [phase 9](./phase-09-closed-output-pipe.md).
 
 ## Design decisions
 
@@ -64,6 +66,7 @@ Effort is agent working time; test-suite runs, review and owner gates come on to
 2. `bots install|update|list --template orca-coordinator` works (was `CAPABILITY_UNSUPPORTED`, exit 3). Install needs only `--template` and `--name`; project options, `--branch` and `--stack` are usage errors (exit 2) for it.
 3. `bots` output has `project: null` for an installed Coordinator, and its manifest stores `project: null`; an older evcrate reports that manifest as invalid. `--all` includes the Coordinator.
 4. New command `orchestration set` (P1), which reuses the flag `--orchestration-mode` and today's exit codes. `publish --orchestration-mode` is unchanged.
+5. A command whose output pipe closes early exits with its own code and prints no stack trace (was exit 1 with `Error: write EPIPE`). Other write errors still fail.
 
 ## Related plans, acceptance, non-goals
 
