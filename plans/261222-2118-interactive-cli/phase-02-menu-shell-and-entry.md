@@ -8,7 +8,7 @@
 
 ## Overview
 
-Priority P2, status Pending. `evcrate` alone opens the menu. Bot status is the first working entry, which proves the whole path end to end.
+Priority P2, status Done (2026-12-23). `evcrate` alone opens the menu. Bot status is the first working entry, which proves the whole path end to end.
 
 ## Key Insights
 
@@ -79,9 +79,9 @@ Priority P2, status Pending. `evcrate` alone opens the menu. Bot status is the f
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:menu-gate-and-command-bridge --> Add the terminal gate and the bridge to existing commands
-- [ ] <!-- evcrate-task:menu-shell-and-bot-status --> Add the main menu and bot status
-- [ ] <!-- evcrate-task:menu-entry-wiring --> Open the menu from bare evcrate
+- [x] <!-- evcrate-task:menu-gate-and-command-bridge --> Add the terminal gate and the bridge to existing commands
+- [x] <!-- evcrate-task:menu-shell-and-bot-status --> Add the main menu and bot status
+- [x] <!-- evcrate-task:menu-entry-wiring --> Open the menu from bare evcrate
 
 ## Success Criteria
 

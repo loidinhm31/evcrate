@@ -9,7 +9,7 @@
 
 ## Overview
 
-Priority P2, status Pending. The owner's main example: show all bots, select, Enter, updated. Also overwrite a bot that has local edits after an extra confirmation, and install a project bot or the Coordinator into a bot home that Orca has created.
+Priority P2, status Done (2026-12-23). The owner's main example: show all bots, select, Enter, updated. Also overwrite a bot that has local edits after an extra confirmation, and install a project bot or the Coordinator into a bot home that Orca has created.
 
 ## Key Insights
 
@@ -113,10 +113,10 @@ Install:
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:bots-update-flow --> Select and update bots from the menu
-- [ ] <!-- evcrate-task:bots-overwrite-edits --> Offer to overwrite a bot that has local edits
-- [ ] <!-- evcrate-task:bots-install-flow --> Install a project bot from the menu
-- [ ] <!-- evcrate-task:coordinator-install-flow --> Install the Coordinator from the menu
+- [x] <!-- evcrate-task:bots-update-flow --> Select and update bots from the menu
+- [x] <!-- evcrate-task:bots-overwrite-edits --> Offer to overwrite a bot that has local edits
+- [x] <!-- evcrate-task:bots-install-flow --> Install a project bot from the menu
+- [x] <!-- evcrate-task:coordinator-install-flow --> Install the Coordinator from the menu
 
 ## Success Criteria
 

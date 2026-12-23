@@ -8,7 +8,7 @@
 
 ## Overview
 
-Priority P2, status Pending. `evcrate bots install --template orca-coordinator --name <bot>` installs the Coordinator, and `bots update` keeps it current. A small command turns on Orca mode without publishing (P1). The menu in phases 5 and 6 calls these commands.
+Priority P2, status Done (2026-12-23). `evcrate bots install --template orca-coordinator --name <bot>` installs the Coordinator, and `bots update` keeps it current. A small command turns on Orca mode without publishing (P1). The menu in phases 5 and 6 calls these commands.
 
 ## Key Insights
 
@@ -99,9 +99,9 @@ Orca mode command (P1):
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:coordinator-bots-commands --> Accept the Coordinator template in evcrate bots
-- [ ] <!-- evcrate-task:coordinator-kit-integration --> Prove Coordinator install, update and adoption with the shipped kit
-- [ ] <!-- evcrate-task:orca-mode-command --> Set Orca mode without publishing
+- [x] <!-- evcrate-task:coordinator-bots-commands --> Accept the Coordinator template in evcrate bots
+- [x] <!-- evcrate-task:coordinator-kit-integration --> Prove Coordinator install, update and adoption with the shipped kit
+- [x] <!-- evcrate-task:orca-mode-command --> Set Orca mode without publishing
 
 ## Success Criteria
 

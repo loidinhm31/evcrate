@@ -1,0 +1,32 @@
+{
+  "task_id": "installed-harness-reader",
+  "fingerprint": "b5bcc9dc9e1f99729c4666b93b58f224e9c3e2b1074bf71d0cedb0303fe98ccc",
+  "implementation": {
+    "terminal": true,
+    "report": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md"
+  },
+  "verification": {
+    "compile": {
+      "status": "passed",
+      "command": "npm run build",
+      "exit_code": 0,
+      "report": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md"
+    },
+    "tests": {
+      "status": "passed",
+      "command": "npm test",
+      "exit_code": 0,
+      "report": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md"
+    },
+    "smoke": {
+      "status": "passed",
+      "command": "npm exec --offline -- evcrate",
+      "exit_code": 0,
+      "report": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md"
+    }
+  },
+  "review": {
+    "status": "passed",
+    "report": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md"
+  }
+}

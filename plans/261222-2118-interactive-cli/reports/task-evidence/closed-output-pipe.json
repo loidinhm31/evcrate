@@ -1,0 +1,32 @@
+{
+  "task_id": "closed-output-pipe",
+  "fingerprint": "17537d0a1167dc88c5ba0714a2085936999afb846d6e4615a3a265e70cd5cabb",
+  "implementation": {
+    "terminal": true,
+    "report": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md"
+  },
+  "verification": {
+    "compile": {
+      "status": "passed",
+      "command": "npm run build",
+      "exit_code": 0,
+      "report": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md"
+    },
+    "tests": {
+      "status": "passed",
+      "command": "npm test",
+      "exit_code": 0,
+      "report": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md"
+    },
+    "smoke": {
+      "status": "passed",
+      "command": "npm exec --offline -- evcrate",
+      "exit_code": 0,
+      "report": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md"
+    }
+  },
+  "review": {
+    "status": "passed",
+    "report": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md"
+  }
+}

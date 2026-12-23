@@ -8,7 +8,7 @@
 
 ## Overview
 
-Priority P2, status Pending. Small reusable prompts on Node built-ins: pick one, pick many, type a line, confirm. No evcrate knowledge in this phase.
+Priority P2, status Done (2026-12-23). Small reusable prompts on Node built-ins: pick one, pick many, type a line, confirm. No evcrate knowledge in this phase.
 
 ## Key Insights
 
@@ -81,9 +81,9 @@ Priority P2, status Pending. Small reusable prompts on Node built-ins: pick one,
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:menu-terminal-and-text --> Add the menu terminal and safe terminal text
-- [ ] <!-- evcrate-task:menu-list-prompts --> Add select-one and select-many prompts
-- [ ] <!-- evcrate-task:menu-line-prompts --> Add text and confirm prompts
+- [x] <!-- evcrate-task:menu-terminal-and-text --> Add the menu terminal and safe terminal text
+- [x] <!-- evcrate-task:menu-list-prompts --> Add select-one and select-many prompts
+- [x] <!-- evcrate-task:menu-line-prompts --> Add text and confirm prompts
 
 ## Success Criteria
 

@@ -174,6 +174,7 @@ Good to know:
 - `This project` is not available inside an evcrate checkout.
 - For VS Code, the publish may then ask to register the plugin and to install the companion extension. Both default to no.
 - If an earlier publish was interrupted, the menu offers to recover it first.
+- An error before the last question, such as a failed dry run of your selection, shows the error, publishes nothing and returns to the `Targets` menu. A `RECOVERY_FAILED` error opens Recover instead.
 
 ### Recover
 
@@ -248,4 +249,4 @@ See the [CLI reference](../README.md#cli-reference).
 
 ## Platforms
 
-On Linux every entry works. On Windows and macOS, `Publish`, `Recover` and `Orca mode` are not available in the menu, while `Bots` is. Windows support for these entries is follow-up work. The commands behave there as they did before.
+On Linux every entry works. On Windows and macOS, `Publish`, `Recover` and `Orca mode` are not available in the menu, while `Bots` is. Windows support for these entries is follow-up work. The commands behave there as they did before. After a Coordinator install there, the menu's next steps show only `Restart the bot in Orca`, and say that Publish and Orca mode are Linux-only in this menu.

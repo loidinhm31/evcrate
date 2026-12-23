@@ -1,0 +1,32 @@
+{
+  "task_id": "menu-entry-wiring",
+  "fingerprint": "dc36cdca14b22e5aeb5f336fd1725b3e6e4866e28e005bf4877afe17fb148922",
+  "implementation": {
+    "terminal": true,
+    "report": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md"
+  },
+  "verification": {
+    "compile": {
+      "status": "passed",
+      "command": "npm run build",
+      "exit_code": 0,
+      "report": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md"
+    },
+    "tests": {
+      "status": "passed",
+      "command": "npm test",
+      "exit_code": 0,
+      "report": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md"
+    },
+    "smoke": {
+      "status": "passed",
+      "command": "npm exec --offline -- evcrate",
+      "exit_code": 0,
+      "report": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md"
+    }
+  },
+  "review": {
+    "status": "passed",
+    "report": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md"
+  }
+}

@@ -6,7 +6,7 @@
 
 ## Overview
 
-Priority P2, status Pending. Run every repository gate and a hands-on check on the final tree. No file changes; a failure reopens the task that owns the file.
+Priority P2, status Done (2026-12-23). Run every repository gate and a hands-on check on the final tree. No file changes; a failure reopens the task that owns the file.
 
 ## Key Insights
 
@@ -47,7 +47,7 @@ Priority P2, status Pending. Run every repository gate and a hands-on check on t
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:interactive-full-gates --> Run all gates and the hands-on check
+- [x] <!-- evcrate-task:interactive-full-gates --> Run all gates and the hands-on check
 
 ## Success Criteria
 

@@ -8,7 +8,7 @@
 
 ## Overview
 
-Priority P2, status Pending. Turn the hand-installed Coordinator kit into a template that the existing bot engine can install and update, and let that engine handle a bot that belongs to no project. The CLI still refuses the template until phase 4.
+Priority P2, status Done (2026-12-23). Turn the hand-installed Coordinator kit into a template that the existing bot engine can install and update, and let that engine handle a bot that belongs to no project. The CLI still refuses the template until phase 4.
 
 ## Key Insights
 
@@ -69,8 +69,8 @@ Priority P2, status Pending. Turn the hand-installed Coordinator kit into a temp
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:coordinator-template-kit --> Make the Coordinator kit a loadable template
-- [ ] <!-- evcrate-task:bots-without-project --> Support bots that belong to no project
+- [x] <!-- evcrate-task:coordinator-template-kit --> Make the Coordinator kit a loadable template
+- [x] <!-- evcrate-task:bots-without-project --> Support bots that belong to no project
 
 ## Success Criteria
 

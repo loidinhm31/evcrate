@@ -8,7 +8,7 @@
 
 ## Overview
 
-Priority P2, status Pending. Runs right after phase 2 and before phase 3; it has the number 9 only because reports already refer to phases 1 to 8. When the program that reads evcrate's output closes the pipe early, as `head` or a caller that timed out does, evcrate stops writing quietly and exits with the command's own code.
+Priority P2, status Done (2026-12-23). Runs right after phase 2 and before phase 3; it has the number 9 only because reports already refer to phases 1 to 8. When the program that reads evcrate's output closes the pipe early, as `head` or a caller that timed out does, evcrate stops writing quietly and exits with the command's own code.
 
 ## Key Insights
 
@@ -69,7 +69,7 @@ Measured on Linux on 2026-12-23 at commit `79665d28`, today's build against a tr
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:closed-output-pipe --> Keep the exit code when the output pipe closes early
+- [x] <!-- evcrate-task:closed-output-pipe --> Keep the exit code when the output pipe closes early
 
 ## Success Criteria
 

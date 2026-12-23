@@ -1,7 +1,7 @@
 ---
 title: "Interactive mode for the evcrate CLI"
 description: "Running evcrate alone in a terminal opens a menu that lists bots and harnesses, previews changes and applies them through the existing commands. Also makes the Coordinator bot installable and updatable with evcrate."
-status: pending
+status: completed
 priority: P2
 effort: 48m
 branch: feat/interactive-cli-plan
@@ -14,22 +14,43 @@ created: 2026-12-22
 Goal: the owner no longer has to remember commands. `evcrate` + Enter opens a menu; bots and harnesses are listed and selected, not typed. It is still the evcrate CLI: this is its **interactive mode**. Every existing command keeps working for scripts. The plan also covers installing the Coordinator bot on a new machine and updating it later, as commands and in the menu.
 
 <!-- evcrate-progress:start -->
-Tasks: 0/22 completed; remaining: 22.
+- bots-install-flow: completed
+- bots-overwrite-edits: completed
+- bots-update-flow: completed
+- bots-without-project: completed
+- closed-output-pipe: completed
+- coordinator-bots-commands: completed
+- coordinator-install-flow: completed
+- coordinator-kit-integration: completed
+- coordinator-template-kit: completed
+- installed-harness-reader: completed
+- interactive-full-gates: completed
+- interactive-mode-docs: completed
+- menu-entry-wiring: completed
+- menu-gate-and-command-bridge: completed
+- menu-line-prompts: completed
+- menu-list-prompts: completed
+- menu-shell-and-bot-status: completed
+- menu-terminal-and-text: completed
+- orca-mode-command: completed
+- orca-mode-menu: completed
+- publish-selected-harnesses: completed
+- targets-area-and-recovery: completed
 <!-- evcrate-progress:end -->
 
 ## Phases (serial: 1, 2, 9, then 3 → 8)
 
 | # | Phase | Status | Effort | Link |
 |---|---|---|---|---|
-| 1 | Terminal and prompt kit | Pending | 6m | [phase-01](./phase-01-terminal-and-prompt-kit.md) |
-| 2 | Menu shell, entry point, bot status | Pending | 6m | [phase-02](./phase-02-menu-shell-and-entry.md) |
-| 9 | Output pipe that closes early (runs here, before phase 3) | Pending | 3m | [phase-09](./phase-09-closed-output-pipe.md) |
-| 3 | Coordinator kit and library support | Pending | 5m | [phase-03](./phase-03-coordinator-kit-and-library.md) |
-| 4 | Coordinator commands, Orca mode command | Pending | 6m | [phase-04](./phase-04-coordinator-commands.md) |
-| 5 | Bot update, overwrite and install | Pending | 7m | [phase-05](./phase-05-bot-update-and-install.md) |
-| 6 | Publish to selected harnesses, recovery, Orca mode | Pending | 8m | [phase-06](./phase-06-publish-and-recovery.md) |
-| 7 | Docs | Pending | 4m | [phase-07](./phase-07-docs.md) |
-| 8 | Full verification gates | Pending | 3m | [phase-08](./phase-08-verification-gates.md) |
+| 1 | Terminal and prompt kit | Done (2026-12-23) | 6m | [phase-01](./phase-01-terminal-and-prompt-kit.md) |
+| 2 | Menu shell, entry point, bot status | Done (2026-12-23) | 6m | [phase-02](./phase-02-menu-shell-and-entry.md) |
+| 9 | Output pipe that closes early (runs here, before phase 3) | Done (2026-12-23) | 3m | [phase-09](./phase-09-closed-output-pipe.md) |
+| 3 | Coordinator kit and library support | Done (2026-12-23) | 5m | [phase-03](./phase-03-coordinator-kit-and-library.md) |
+| 4 | Coordinator commands, Orca mode command | Done (2026-12-23) | 6m | [phase-04](./phase-04-coordinator-commands.md) |
+| 5 | Bot update, overwrite and install | Done (2026-12-23) | 7m | [phase-05](./phase-05-bot-update-and-install.md) |
+| 6 | Publish to selected harnesses, recovery, Orca mode | Done (2026-12-23) | 8m | [phase-06](./phase-06-publish-and-recovery.md) |
+| 7 | Docs | Done (2026-12-23) | 4m | [phase-07](./phase-07-docs.md) |
+| 8 | Full verification gates | Done (2026-12-23) | 3m | [phase-08](./phase-08-verification-gates.md) |
 
 Effort is agent working time; test-suite runs, review and owner gates come on top. One writer; phases share files, so never run them in parallel. Phase 9 was added on 2026-12-23; numbers 1 to 8 stay because reports refer to them.
 

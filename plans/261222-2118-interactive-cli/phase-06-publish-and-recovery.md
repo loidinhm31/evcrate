@@ -8,7 +8,7 @@
 
 ## Overview
 
-Priority P2, status Pending. Publish skills, agents and commands to chosen harnesses, with the changes shown first. Recovery is offered when an earlier publish was interrupted. Orca mode can be turned on without publishing (P1).
+Priority P2, status Done (2026-12-23). Publish skills, agents and commands to chosen harnesses, with the changes shown first. Recovery is offered when an earlier publish was interrupted. Orca mode can be turned on without publishing (P1).
 
 ## Key Insights
 
@@ -127,10 +127,10 @@ Priority P2, status Pending. Publish skills, agents and commands to chosen harne
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:installed-harness-reader --> Read which harnesses evcrate has installed
-- [ ] <!-- evcrate-task:publish-selected-harnesses --> Preview and publish to selected harnesses
-- [ ] <!-- evcrate-task:targets-area-and-recovery --> Add the targets area with recovery
-- [ ] <!-- evcrate-task:orca-mode-menu --> Offer Orca mode with and without publishing
+- [x] <!-- evcrate-task:installed-harness-reader --> Read which harnesses evcrate has installed
+- [x] <!-- evcrate-task:publish-selected-harnesses --> Preview and publish to selected harnesses
+- [x] <!-- evcrate-task:targets-area-and-recovery --> Add the targets area with recovery
+- [x] <!-- evcrate-task:orca-mode-menu --> Offer Orca mode with and without publishing
 
 ## Success Criteria
 

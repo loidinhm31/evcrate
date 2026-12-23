@@ -1,0 +1,1884 @@
+{
+  "version": 1,
+  "project_root": "/home/loidinh/WS/evcrate",
+  "plan": "plans/261222-2118-interactive-cli/plan.md",
+  "source_fingerprint": "248b4fcacdffb8fb540509eb1d8d520f785444f5e812bdbc34068befb1132ce9",
+  "tasks": [
+    {
+      "id": "menu-terminal-and-text",
+      "title": "Add the menu terminal and safe terminal text",
+      "blocked_by": [],
+      "allowed_files": [
+        "src/cli/interactive/menu-terminal.ts",
+        "src/cli/interactive/terminal-text.ts",
+        "tests/cli/interactive-test-helpers.mjs",
+        "tests/cli/interactive-prompts.test.mjs"
+      ],
+      "constraints": [
+        "Node built-ins only",
+        "Each file under 200 lines",
+        "Importing a module must not touch stdin or start listeners"
+      ],
+      "acceptance": [
+        "Raw mode, cursor and autowrap are restored after success, error, abort and end of input",
+        "No keypress listener remains after a prompt ends, and stdin is paused",
+        "A child process that shows one prompt and returns exits by itself within 2 seconds, without process.exit",
+        "Control and bidirectional characters never reach the terminal from displayed values"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-prompts.test.mjs"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-01-terminal-and-prompt-kit.md",
+      "spec_fingerprint": "4f70c0426d867a231efa8bd7d5a778d2e2ea867931741bd344049fc449d49956",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/menu-terminal-and-text.json",
+        "sha256": "726df04e5790baf3c5b6de9d5831f6833bb167bf073c4fcde0981151c11927fe",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.620Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:53.773Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:00.205Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:00.318Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:00.440Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "menu-list-prompts",
+      "title": "Add select-one and select-many prompts",
+      "blocked_by": [
+        "menu-terminal-and-text"
+      ],
+      "allowed_files": [
+        "src/cli/interactive/list-prompts.ts",
+        "tests/cli/interactive-prompts.test.mjs"
+      ],
+      "constraints": [
+        "Disabled rows can never be returned",
+        "Keep the file under 200 lines"
+      ],
+      "acceptance": [
+        "Arrow keys, Space, a, Enter, Esc, Ctrl-D and Ctrl-C behave as listed under Requirements",
+        "A 50-row list works on a 10-row terminal",
+        "Enter with nothing selected shows a hint and stays open"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-prompts.test.mjs"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-01-terminal-and-prompt-kit.md",
+      "spec_fingerprint": "e754e13c6742b734ce12b34ab3e2793f4c3db04b589ffd5df662d925dd539c1e",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/menu-list-prompts.json",
+        "sha256": "9497a03df46707254968cb484176f80abfe634e178bd64ba9b374de171d24f62",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:54.583Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:00.554Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:00.669Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:00.782Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "menu-line-prompts",
+      "title": "Add text and confirm prompts",
+      "blocked_by": [
+        "menu-list-prompts"
+      ],
+      "allowed_files": [
+        "src/cli/interactive/line-prompts.ts",
+        "tests/cli/interactive-prompts.test.mjs"
+      ],
+      "constraints": [
+        "Confirm defaults to No",
+        "Keep the file under 200 lines"
+      ],
+      "acceptance": [
+        "Enter on confirm returns No",
+        "A rejected value shows the validator message and keeps the prompt open",
+        "Backspace and pasted text work",
+        "A 200-character path in a 40-column terminal shows the cursor end while typing and returns complete",
+        "Ctrl-D goes back on an empty line and does nothing on a filled one"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-prompts.test.mjs"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-01-terminal-and-prompt-kit.md",
+      "spec_fingerprint": "9b79ab8e9c0ee7e5ac3586536d00166faae3348d28d1a25484a259fd39166329",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/menu-line-prompts.json",
+        "sha256": "fc718611efd7c39c68ba10c2ef2fc01ad79cbca4ac034b3e76e533c24fc76044",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:54.812Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:00.902Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:01.014Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:01.129Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "menu-gate-and-command-bridge",
+      "title": "Add the terminal gate and the bridge to existing commands",
+      "blocked_by": [
+        "menu-line-prompts"
+      ],
+      "allowed_files": [
+        "src/cli/interactive/menu-gate.ts",
+        "src/cli/interactive/command-bridge.ts",
+        "tests/cli/interactive-menu.test.mjs"
+      ],
+      "constraints": [
+        "Call main() and do not duplicate parsing or dispatch",
+        "Do not change src/cli/main.ts or src/cli/dispatch.ts"
+      ],
+      "acceptance": [
+        "The gate is closed when any stream is not a terminal, in CI, or with TERM=dumb in any case or with spaces",
+        "query returns parsed JSON and the exit code for success, conflict and error results",
+        "The injected runtime reaches main: a test home is used, never the real one",
+        "Printed commands with spaces, quotes and leading dashes parse back to the same values"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-menu.test.mjs"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-02-menu-shell-and-entry.md",
+      "spec_fingerprint": "1b31eb8576834bc2d8e924d55614ac24182b76802e34028e2f47e8edc618ecc6",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/menu-gate-and-command-bridge.json",
+        "sha256": "2148a5ca27c42986e64d54e1db8934f71cebbf784231d5273300f895ba8b58b1",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:55.265Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:01.249Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:01.365Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:01.492Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "menu-shell-and-bot-status",
+      "title": "Add the main menu and bot status",
+      "blocked_by": [
+        "menu-gate-and-command-bridge"
+      ],
+      "allowed_files": [
+        "src/cli/interactive/main-menu.ts",
+        "src/cli/interactive/bots-area.ts",
+        "tests/cli/interactive-menu.test.mjs",
+        "tests/cli/interactive-test-helpers.mjs"
+      ],
+      "constraints": [
+        "Show only areas and actions that work",
+        "Each file under 200 lines"
+      ],
+      "acceptance": [
+        "Bot status shows every bot returned by evcrate bots status --all",
+        "The menu returns after an action and Esc goes one level up",
+        "Quit returns 0 and Ctrl-C returns 130"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-menu.test.mjs"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-02-menu-shell-and-entry.md",
+      "spec_fingerprint": "752b0c032f38b59062cd31292775763361b3b631b60e5c2e50630354e7a2c8b4",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/menu-shell-and-bot-status.json",
+        "sha256": "c6726f85872e4c12f2a99e8b7b25ea238810654a238334a6fc4d908d421172f1",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:55.787Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:01.613Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:01.730Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:01.849Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "menu-entry-wiring",
+      "title": "Open the menu from bare evcrate",
+      "blocked_by": [
+        "menu-shell-and-bot-status"
+      ],
+      "allowed_files": [
+        "src/cli/evcrate.ts",
+        "tests/cli/interactive-entry.test.mjs"
+      ],
+      "constraints": [
+        "Only an empty argument list may open the menu",
+        "Tests use temporary home and state directories"
+      ],
+      "acceptance": [
+        "Bare evcrate in a pseudo-terminal opens the menu",
+        "Bare evcrate without a terminal, main([]) and incomplete commands still exit 2 with the same error",
+        "After Quit and Ctrl-C the process ends by itself within 5 seconds and the terminal is usable",
+        "No process.exit call is added"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-entry.test.mjs",
+        "npm run test:cli"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-02-menu-shell-and-entry.md",
+      "spec_fingerprint": "dc36cdca14b22e5aeb5f336fd1725b3e6e4866e28e005bf4877afe17fb148922",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/menu-entry-wiring.json",
+        "sha256": "88b862b647d753292fbf48523d562a4186ac8f83ea5c931827fcfd560dca7de3",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:56.655Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:01.976Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:02.102Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:02.226Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "closed-output-pipe",
+      "title": "Keep the exit code when the output pipe closes early",
+      "blocked_by": [
+        "menu-entry-wiring"
+      ],
+      "allowed_files": [
+        "src/cli/evcrate.ts",
+        "tests/cli/closed-output-pipe.test.mjs"
+      ],
+      "constraints": [
+        "Ignore only EPIPE, and only on a stdout or stderr that is not a terminal",
+        "Add the listeners with on and never remove them",
+        "No process.exit and no change to process.exitCode in the listener",
+        "main() and every other module stay unchanged",
+        "No output or exit code changes while the reader is open"
+      ],
+      "acceptance": [
+        "With the reader of stdout gone, version exits 0 and publish without options exits 2, with nothing on stderr",
+        "With stderr or both streams closed, publish --debug exits 2",
+        "A write to the closed pipe after run() has ended does not change the exit code",
+        "A full disk still exits 1 and names ENOSPC on stderr",
+        "The menu still exits 130 when its terminal is gone"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/closed-output-pipe.test.mjs",
+        "node --test tests/cli/interactive-entry.test.mjs",
+        "npm run test:cli",
+        "git diff --check"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-09-closed-output-pipe.md",
+      "spec_fingerprint": "17537d0a1167dc88c5ba0714a2085936999afb846d6e4615a3a265e70cd5cabb",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/closed-output-pipe.json",
+        "sha256": "e167359c3f314fcf28ea7121e96a436e40dcefce6af43603112d5f0ca708e988",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:41:02.366Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:02.493Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:02.617Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "coordinator-template-kit",
+      "title": "Make the Coordinator kit a loadable template",
+      "blocked_by": [
+        "closed-output-pipe"
+      ],
+      "allowed_files": [
+        "bots/orca/coordinator/template.json",
+        "bots/orca/coordinator/SOUL.md",
+        "bots/orca/coordinator/memory-seed.md",
+        "bots/orca/coordinator/skills/evc-orca-coordinator/references/project-bot-implementor.md",
+        "tests/bots/coordinator-kit.test.mjs"
+      ],
+      "constraints": [
+        "Only markers are added to SOUL.md; its wording stays",
+        "Seed text stays the same; only the date placeholder is replaced by a seed id",
+        "The template stays unsupported in the CLI until phase 4"
+      ],
+      "acceptance": [
+        "loadBotTemplate loads the kit as orca-coordinator 1.0.0",
+        "Discovery text ignores status entries without a project",
+        "The workflow-map routing test still passes"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/bots/coordinator-kit.test.mjs",
+        "node --test tests/bots/workflow-map-routing.test.mjs"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-03-coordinator-kit-and-library.md",
+      "spec_fingerprint": "8cd1b02fa43d7c1a22db297b76ace2f39d467fef0c336fccf33a2ce2a3698c3b",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/coordinator-template-kit.json",
+        "sha256": "242b4e9d62dab8b47e0e1c57a2e1c1872b81cd9000fbf7adb1815bb7d21b9a04",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:57.272Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:02.744Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:02.883Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:03.015Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "bots-without-project",
+      "title": "Support bots that belong to no project",
+      "blocked_by": [
+        "coordinator-template-kit"
+      ],
+      "allowed_files": [
+        "src/bots/bot-manifest.ts",
+        "src/bots/bot-soul-renderer.ts",
+        "src/bots/bot-install-plan.ts",
+        "src/bots/bot-update-plan.ts",
+        "src/bots/bot-inventory.ts",
+        "tests/bots/coordinator-kit.test.mjs",
+        "tests/bots/bot-manifest.test.mjs",
+        "tests/bots/bot-soul-renderer.test.mjs"
+      ],
+      "constraints": [
+        "Manifest schemaVersion stays 1",
+        "Project-bot manifests stay byte-identical",
+        "Each file stays under 200 lines"
+      ],
+      "acceptance": [
+        "A manifest with project null round-trips, and a partial project record is still rejected",
+        "Install and update plans for the Coordinator kit need no project",
+        "A project placeholder without a project fails with VALIDATION_INVALID",
+        "A Coordinator installed by hand conflicts without force; with force its seed lines are not duplicated"
+      ],
+      "verification": [
+        "npm run build",
+        "npm run test:bots"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-03-coordinator-kit-and-library.md",
+      "spec_fingerprint": "f3c989bd10bc4729b8b7c760a6fbf69a75391067771824f4d62ee4b4973f7ce0",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/bots-without-project.json",
+        "sha256": "2efb2fd1b4d6d25700bbc69841caa8bc903214c0e2206244877895d46e320314",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:58.060Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:03.141Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:03.271Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:03.401Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "coordinator-bots-commands",
+      "title": "Accept the Coordinator template in evcrate bots",
+      "blocked_by": [
+        "bots-without-project"
+      ],
+      "allowed_files": [
+        "src/bots/bot-template-registry.ts",
+        "src/bots/bot-operations.ts",
+        "src/cli/bots-arguments.ts",
+        "src/cli/arguments.ts",
+        "src/cli/bots-command.ts",
+        "tests/bots/bot-template-loader.test.mjs",
+        "tests/bots/bot-operations.test.mjs",
+        "tests/bots/bots-test-helpers.mjs",
+        "tests/bots/bot-change-plan.test.mjs",
+        "tests/cli/bots-arguments.test.mjs",
+        "tests/cli/bots-cli.test.mjs"
+      ],
+      "constraints": [
+        "Project-bot commands, output and exit codes stay the same",
+        "No new option and no new exit code",
+        "Change test helpers only for the new InstallOptions shape; do not weaken an assertion"
+      ],
+      "acceptance": [
+        "Install with only template and name works for the Coordinator",
+        "Each project option given for the Coordinator exits 2",
+        "An unknown template id still exits 3 with CAPABILITY_UNSUPPORTED",
+        "Install, update, list and status report project null for the Coordinator where they report a project"
+      ],
+      "verification": [
+        "npm run build",
+        "npm run test:bots",
+        "npm run test:cli"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-04-coordinator-commands.md",
+      "spec_fingerprint": "e98999ea579b3127f8c3b55f84e9e70dde7b5e7e0d08c6ca229be89cee4cc12f",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/coordinator-bots-commands.json",
+        "sha256": "e28beddc1a608b066a5f56ac1e0bf3b2706b7bcfa1ca12da3798cb487850924c",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:58.733Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:03.531Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:03.668Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:03.796Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "coordinator-kit-integration",
+      "title": "Prove Coordinator install, update and adoption with the shipped kit",
+      "blocked_by": [
+        "coordinator-bots-commands"
+      ],
+      "allowed_files": [
+        "tests/bots/bots-kit-integration.test.mjs",
+        "tests/bots/bots-test-helpers.mjs",
+        "tests/cli/package-smoke.test.mjs",
+        "bots/orca/coordinator/README.md"
+      ],
+      "constraints": [
+        "Tests use temporary homes only",
+        "The README keeps the publish backup warning and the routes section"
+      ],
+      "acceptance": [
+        "Install, update and a repeated update of the shipped kit pass in a temporary home beside a project bot",
+        "A hand-made install stops with DRIFT_DETECTED without force",
+        "Adopting it with force replaces the whole SOUL.md, keeps the old one in the backup and keeps every existing memory line",
+        "The packed package contains the Coordinator template.json",
+        "The README describes the commands and the steps left to do by hand"
+      ],
+      "verification": [
+        "npm run build",
+        "npm run test:bots",
+        "npm run test:cli",
+        "git diff --check"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-04-coordinator-commands.md",
+      "spec_fingerprint": "9db40c44b0f33ffd7e7647d91a326c560fa0b09b22a291fcf4ec29186e829321",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/coordinator-kit-integration.json",
+        "sha256": "21a3e85688b72c16c539ffa8cac25019eeb60ddaeb8f6ecfcc9947c1ac6af08c",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:58.850Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:04.363Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:04.564Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:04.698Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "orca-mode-command",
+      "title": "Set Orca mode without publishing",
+      "blocked_by": [
+        "coordinator-kit-integration"
+      ],
+      "allowed_files": [
+        "src/cli/orchestration-command.ts",
+        "src/cli/orchestration-mode-seed.ts",
+        "src/cli/arguments.ts",
+        "src/cli/dispatch.ts",
+        "src/cli/main.ts",
+        "src/cli/output.ts",
+        "tests/cli/orchestration-command.test.mjs",
+        "tests/cli/arguments.test.mjs",
+        "bots/orca/coordinator/README.md"
+      ],
+      "constraints": [
+        "Implement exactly the command, results and exit codes under Requirements; no other interface change",
+        "publish --orchestration-mode keeps its behaviour, notices and exit codes",
+        "Never change an existing orchestration.json",
+        "No new flag and no new exit code"
+      ],
+      "acceptance": [
+        "In a temporary home with one published harness, the command creates the mode file and changes no other file",
+        "It works when the publication handler would fail, which shows that nothing is published",
+        "Every row of the result table is tested, for home and project scope",
+        "The existing publish seeding tests pass unchanged"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/orchestration-command.test.mjs",
+        "npm run test:cli",
+        "npm run test:bots",
+        "git diff --check"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-04-coordinator-commands.md",
+      "spec_fingerprint": "3615b83529f895b0a6328337a9c5935d3067288a6d7751c806fe63582fbc6c5b",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/orca-mode-command.json",
+        "sha256": "51f68330f3dfb9c0595486f37c6fa8263622820efb8b31ac4279dbe0712da0eb",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:58.960Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:04.849Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:04.987Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:05.122Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "bots-update-flow",
+      "title": "Select and update bots from the menu",
+      "blocked_by": [
+        "orca-mode-command"
+      ],
+      "allowed_files": [
+        "src/cli/interactive/bot-rows.ts",
+        "src/cli/interactive/bots-update-flow.ts",
+        "src/cli/interactive/bots-area.ts",
+        "tests/cli/interactive-bots.test.mjs"
+      ],
+      "constraints": [
+        "Run bots update --name once per bot, never --all",
+        "Duplicate names follow the resolveBotByName rule",
+        "Until bots-overwrite-edits lands, drifted rows are disabled",
+        "Tests use temporary homes only"
+      ],
+      "acceptance": [
+        "Every bot, the Coordinator included, is listed with state and versions, and outdated bots are preselected",
+        "Nothing is written before the confirmation, which defaults to No",
+        "When one of three selected bots conflicts, the other two are updated and the summary names all three",
+        "An abort during the second of three updates leaves the third as not run and returns 130 or 143",
+        "A backup copy of a bot home does not disable the live bot"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-bots.test.mjs",
+        "npm run test:bots"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-05-bot-update-and-install.md",
+      "spec_fingerprint": "8b2bd3093876f7dae547bbafc102e1a17867665c02fbac1dd2c917dc02ded790",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/bots-update-flow.json",
+        "sha256": "1de8c350cb14b26389597c33c34b27a881eec58d83a71fb740e325167e22599e",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:59.070Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:05.263Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:05.401Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:05.553Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "bots-overwrite-edits",
+      "title": "Offer to overwrite a bot that has local edits",
+      "blocked_by": [
+        "bots-update-flow"
+      ],
+      "allowed_files": [
+        "src/cli/interactive/bot-rows.ts",
+        "src/cli/interactive/bots-update-flow.ts",
+        "tests/cli/interactive-bots.test.mjs"
+      ],
+      "constraints": [
+        "Use --force with --apply only for a drifted bot confirmed in its own extra confirmation",
+        "Use --force with --dry-run only after a dry run without it returned DRIFT_DETECTED and no markers-corrupted",
+        "Never pass --force for identity-mismatch, missing, orphan, unreadable or markers-corrupted bots",
+        "The extra confirmation defaults to No"
+      ],
+      "acceptance": [
+        "Drifted bots are selectable, not preselected, and show their changed files",
+        "The extra confirmation lists every file to be created, overwritten or deleted",
+        "A bot whose identity changed after the list was shown is dropped, and no command with --force runs for it",
+        "Without the extra Yes the bot home stays unchanged and other bots still update",
+        "With it the files are overwritten and the summary names the backup folder",
+        "The printed apply command contains --force only for the confirmed bot"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-bots.test.mjs"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-05-bot-update-and-install.md",
+      "spec_fingerprint": "ec8cfb770c10109c9bc2816a3aad08e2a15f7d89ad7b3fd2d96dfa198aae056e",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/bots-overwrite-edits.json",
+        "sha256": "6fe11eb64b1c7494560531c805e810c383da72f5651c9868032842ef524e91a0",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:59.186Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:05.693Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:05.840Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:05.980Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "bots-install-flow",
+      "title": "Install a project bot from the menu",
+      "blocked_by": [
+        "bots-overwrite-edits"
+      ],
+      "allowed_files": [
+        "src/bots/bot-candidates.ts",
+        "src/cli/interactive/project-form.ts",
+        "src/cli/interactive/bots-install-flow.ts",
+        "src/cli/interactive/bots-area.ts",
+        "tests/bots/bot-candidates.test.mjs",
+        "tests/cli/interactive-bots.test.mjs"
+      ],
+      "constraints": [
+        "The listing is read-only and does not follow symlinks",
+        "Validate with resolveProjectRoot and resolveProject; add no second rule set",
+        "Never pass --force for a project-bot install"
+      ],
+      "acceptance": [
+        "Only Orca bot homes without an evcrate manifest are offered",
+        "A folder with a trailing slash is accepted, and one with a symlinked parent is refused in the form, not after it",
+        "A linked worktree passes the folder step, and a branch is asked for when it cannot be read",
+        "An invalid project id shows the allowed characters and asks again",
+        "A customised SOUL.md gives a conflict and leaves the bot home unchanged"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/bots/bot-candidates.test.mjs",
+        "node --test tests/cli/interactive-bots.test.mjs",
+        "npm run test:bots"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-05-bot-update-and-install.md",
+      "spec_fingerprint": "f78481bdf0d74042877910ea15af051148105a7606659a8cbf351978bded4273",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/bots-install-flow.json",
+        "sha256": "5d0c407ae6334e03fb3f2e4aa2ab646bd1cb949f8a81b83daa47983e8852758e",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:59.298Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:06.133Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:06.283Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:06.433Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "coordinator-install-flow",
+      "title": "Install the Coordinator from the menu",
+      "blocked_by": [
+        "bots-install-flow"
+      ],
+      "allowed_files": [
+        "src/cli/interactive/bots-install-flow.ts",
+        "src/cli/interactive/bots-area.ts",
+        "tests/cli/interactive-bots.test.mjs"
+      ],
+      "constraints": [
+        "Ask for no project details",
+        "Offer overwriting only when the Coordinator ability folder already exists and the dry run returned DRIFT_DETECTED",
+        "Each file under 200 lines"
+      ],
+      "acceptance": [
+        "On a new home with an Orca-made bot folder, the Coordinator is installed by selecting and confirming only",
+        "A Coordinator installed by hand is adopted only after the extra Yes, with a backup and its memory lines kept",
+        "That confirmation says the whole SOUL.md is replaced and defaults to No",
+        "ALREADY_INSTALLED never leads to an overwrite offer",
+        "The remaining setup steps are shown after the install",
+        "The installed Coordinator then appears in Update"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-bots.test.mjs",
+        "npm run test:bots"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-05-bot-update-and-install.md",
+      "spec_fingerprint": "d44f429ff067ffce5ddd5d7b5d853f36664630aa98843687106beb7ecaf4bad6",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/coordinator-install-flow.json",
+        "sha256": "f7f48178796c12c85fe79c5e822446695a89b3c90f72f48e99f0b5f50738f6f5",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:59.423Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:06.591Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:06.741Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:06.892Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "installed-harness-reader",
+      "title": "Read which harnesses evcrate has installed",
+      "blocked_by": [
+        "coordinator-install-flow"
+      ],
+      "allowed_files": [
+        "src/distribution/publication.ts",
+        "src/distribution/publication-installed-targets.ts",
+        "src/distribution/index.ts",
+        "tests/distribution/publication-installed-targets.test.mjs"
+      ],
+      "constraints": [
+        "Read-only: no lock, recovery or migration",
+        "In publication.ts add only the export keyword to existing functions",
+        "Do not derive ownership from the dry-run payload",
+        "The names exported by the package entry point stay the same"
+      ],
+      "acceptance": [
+        "No marker returns an empty list",
+        "Markers of versions 1, 2 and 3 return the harnesses that own files, for home and project scope",
+        "A bad marker, a marker of the wrong scope or a project marker for another folder fails closed with the existing error",
+        "A retired harness in an old marker is not returned",
+        "A test compares the exported names of publication.ts on the package entry point with the list before this change"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/distribution/publication-installed-targets.test.mjs",
+        "npm run test:publication"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-06-publish-and-recovery.md",
+      "spec_fingerprint": "b5bcc9dc9e1f99729c4666b93b58f224e9c3e2b1074bf71d0cedb0303fe98ccc",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/installed-harness-reader.json",
+        "sha256": "d6867aa0b686cfa056465f253ddabdfd7355f23ace0433f5c48cae098e5fee42",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:59.541Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:07.045Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:07.214Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:07.386Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "publish-selected-harnesses",
+      "title": "Preview and publish to selected harnesses",
+      "blocked_by": [
+        "installed-harness-reader"
+      ],
+      "allowed_files": [
+        "src/cli/interactive/replaced-settings.ts",
+        "src/cli/interactive/publish-summary.ts",
+        "src/cli/interactive/publish-flow.ts",
+        "tests/cli/interactive-targets.test.mjs"
+      ],
+      "constraints": [
+        "Publish everything for a harness as today; no per-skill selection",
+        "Apply exactly the scope, folder and harnesses that were previewed",
+        "Tests never publish to the real home or this repository",
+        "Each file under 200 lines"
+      ],
+      "acceptance": [
+        "All harnesses in PERSISTED_TARGETS are listed with their pending changes",
+        "A harness that was never published is not preselected, even when its settings file exists",
+        "When one harness fails its dry run, it is disabled with its error code and the others can still be published",
+        "Replaced settings files are named for home and project scope before the confirmation, which defaults to No",
+        "The home table contains at least every path that the upgrade guidance lists as replaced",
+        "A marker error is shown with its code and publishes nothing",
+        "Old files evcrate will not remove are listed",
+        "A conflict in the preview shows its paths and no apply command runs",
+        "Project scope is refused in an evcrate checkout, and otherwise the printed command holds the project folder"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-targets.test.mjs"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-06-publish-and-recovery.md",
+      "spec_fingerprint": "843fc4b52c27286a682e75ccc703fad88a8a77cf65dc8b95b86a3d00bf955662",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/publish-selected-harnesses.json",
+        "sha256": "fbd2073967ba93deb5ab5cbe1565a498f8a0a2e28c1e2901dd95193df0dc25ba",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:59.655Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:07.543Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:07.704Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:07.864Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "targets-area-and-recovery",
+      "title": "Add the targets area with recovery",
+      "blocked_by": [
+        "publish-selected-harnesses"
+      ],
+      "allowed_files": [
+        "src/cli/interactive/recover-flow.ts",
+        "src/cli/interactive/targets-area.ts",
+        "src/cli/interactive/main-menu.ts",
+        "tests/cli/interactive-targets.test.mjs"
+      ],
+      "constraints": [
+        "Never start recovery without its own confirmation",
+        "Each file under 200 lines"
+      ],
+      "acceptance": [
+        "Targets appears in the main menu with Publish and Recover",
+        "With runtime.platform set to win32 or darwin the entries are disabled with the reason, and Bots still works",
+        "An interrupted publish leads to the Recover entry instead of a bare error",
+        "Publishing one harness to a temporary home leaves the other harness folders untouched, and a second preview shows it installed and up to date"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-targets.test.mjs",
+        "npm run test:cli",
+        "npm run test:publication"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-06-publish-and-recovery.md",
+      "spec_fingerprint": "aeec6fd31369be453c45b4adcd64c0111819065e0e2253a151d079b49d496b6f",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/targets-area-and-recovery.json",
+        "sha256": "23287d262050b18741044daedd811a99d8ff183fea3373919785d54303a03c18",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:59.764Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:08.045Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:08.240Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:08.397Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "orca-mode-menu",
+      "title": "Offer Orca mode with and without publishing",
+      "blocked_by": [
+        "targets-area-and-recovery"
+      ],
+      "allowed_files": [
+        "src/cli/interactive/orca-mode-flow.ts",
+        "src/cli/interactive/publish-flow.ts",
+        "src/cli/interactive/targets-area.ts",
+        "tests/cli/interactive-targets.test.mjs"
+      ],
+      "constraints": [
+        "Never pass --orchestration-mode to a dry run",
+        "Each file under 200 lines"
+      ],
+      "acceptance": [
+        "The publish question appears only in home scope with a Coordinator installed and no mode file in the runtime's home, and defaults to No",
+        "On Yes only the apply command holds --orchestration-mode orca, for exactly the selected harnesses",
+        "The Orca mode entry creates the mode file and no publish command runs",
+        "The entry is disabled with a reason when no harness is installed or the file exists"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/cli/interactive-targets.test.mjs",
+        "npm run test:cli"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-06-publish-and-recovery.md",
+      "spec_fingerprint": "63039ce8933b5bd96fc4cd9b3692d011e6bfe4bec41c07af62abab3ec1dd27b0",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/orca-mode-menu.json",
+        "sha256": "39535357a27d2cb0ab3190482e6842b7743c28c01ff127a5c0a6db17ba67bcf6",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:59.877Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:08.560Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:08.731Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:08.896Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "interactive-mode-docs",
+      "title": "Document interactive mode",
+      "blocked_by": [
+        "orca-mode-menu"
+      ],
+      "allowed_files": [
+        "docs/interactive-cli.md",
+        "README.md",
+        "docs/project-overview-pdr.md",
+        "docs/code-standards.md",
+        "docs/system-architecture.md",
+        "docs/codebase-summary.md",
+        "docs/orca-bot-architecture.md",
+        "docs/project-changelog.md",
+        "docs/project-roadmap.md"
+      ],
+      "constraints": [
+        "README.md stays under 300 lines",
+        "docs/system-architecture.md and docs/project-changelog.md stay under 800 lines",
+        "Describe only implemented behaviour"
+      ],
+      "acceptance": [
+        "The guide covers every menu entry, key and exit code",
+        "No document in the list still says the CLI is only one-shot or the Coordinator template is unsupported",
+        "The changelog names every behaviour change under Requirements",
+        "The New machine section matches the implemented flow",
+        "Every new link resolves"
+      ],
+      "verification": [
+        "wc -l README.md docs/system-architecture.md docs/project-changelog.md",
+        "! grep -n -i 'one-shot' README.md docs/project-overview-pdr.md docs/code-standards.md docs/system-architecture.md docs/codebase-summary.md",
+        "! grep -n -i -E 'not bundled|not an .evcrate bots. template' docs/orca-bot-architecture.md docs/codebase-summary.md",
+        "git diff --check"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-07-docs.md",
+      "spec_fingerprint": "8ac31cf4a3abc73a9ae538b452b4358e893850f5999ea6169363fe61c723467f",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/interactive-mode-docs.json",
+        "sha256": "d96149b69f9176e305a09bcc35f3f80871cba407f655813b560107b592600e76",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:40:59.988Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:09.067Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:09.257Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:09.422Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "interactive-full-gates",
+      "title": "Run all gates and the hands-on check",
+      "blocked_by": [
+        "interactive-mode-docs"
+      ],
+      "allowed_files": [],
+      "constraints": [
+        "Never run --apply against the real home",
+        "Do not weaken or skip a test to pass"
+      ],
+      "acceptance": [
+        "Every gate exits 0 on the final commit",
+        "The hands-on check passes in temporary home and state directories",
+        "The package still has no production dependencies"
+      ],
+      "verification": [
+        "npm run build",
+        "npm test",
+        "npm run release:check",
+        "npm run distribute:check",
+        "git status --porcelain"
+      ],
+      "source_phase": "plans/261222-2118-interactive-cli/phase-08-verification-gates.md",
+      "spec_fingerprint": "d424760ef8ac82807ff50f4bf82eaf78d2784433a340033e70302fe09ad9ef2f",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261222-2118-interactive-cli/reports/task-evidence/interactive-full-gates.json",
+        "sha256": "687aa0139a97a5ec4b5b346aac88cafbddcf09cc75a0150ec5fcfef3962ac772",
+        "reports": [
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/evc-code-reviewer-261223-interactive-cli-whole-branch-2.md",
+            "sha256": "393e05fb6d64521bba05a2cc119bd67d4f218bef395f7d7fbbe1b563cbcea50e"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/implementation-261223-interactive-cli.md",
+            "sha256": "2cb1d62ba8e6e875ad1341fcef0f2c1064af285111f162c9ed580490231ce117"
+          },
+          {
+            "path": "plans/261222-2118-interactive-cli/reports/tester-261223-interactive-cli-whole-fix.md",
+            "sha256": "041bffb1dcf9ec78d61a43c90ef43b58b1910c01bf69fa478546b8784a1cd677"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T10:38:55.653Z",
+          "event": "stale",
+          "owner": null,
+          "reason": "Source contract or dependency revision changed"
+        },
+        {
+          "at": "2026-12-23T10:41:00.096Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Plan text changed after delivery; recorded again with final evidence"
+        },
+        {
+          "at": "2026-12-23T10:41:09.594Z",
+          "event": "claimed",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:09.753Z",
+          "event": "in_progress",
+          "owner": "coordinator",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T10:41:09.915Z",
+          "event": "completed",
+          "owner": "coordinator",
+          "reason": null
+        }
+      ]
+    }
+  ]
+}

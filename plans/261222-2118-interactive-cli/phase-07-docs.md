@@ -7,7 +7,7 @@
 
 ## Overview
 
-Priority P2, status Pending. One guide for interactive mode, and short edits where current docs say the CLI is one-shot only or that the Coordinator is installed by hand.
+Priority P2, status Done (2026-12-23). One guide for interactive mode, and short edits where current docs say the CLI is one-shot only or that the Coordinator is installed by hand.
 
 ## Key Insights
 
@@ -55,7 +55,7 @@ Priority P2, status Pending. One guide for interactive mode, and short edits whe
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:interactive-mode-docs --> Document interactive mode
+- [x] <!-- evcrate-task:interactive-mode-docs --> Document interactive mode
 
 ## Success Criteria
 
