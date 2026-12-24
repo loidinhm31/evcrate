@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { makeTempDir } from './parity-verification-helpers.mjs';
 import {
   CHILD_LIMIT, CREATED, DELETED, PI_SETTINGS, UPDATED, assertKilled, assertNoLeftovers, assertPersonFiles,
-  assertSucceeded, backupStep, buildPackages, commitStep, createCase, describeStep, firstRecordStep, placeStep,
-  publish, readTree, recover, skillPath, stageStep
+  assertSucceeded, backupStep, buildPackages, changePoints, commitStep, createCase, describeStep, firstRecordStep,
+  placeStep, progressFolderStep, publish, readTree, recover, skillPath, stageStep, workspaceFolders
 } from './publication-kill-helpers.mjs';
 
 let packages;
@@ -64,24 +64,18 @@ async function assertRecovers(item, packageDir, { before, after, finished }) {
   assertNoLeftovers(item);
 }
 
-/** The steps right after the first change of the updated, created and deleted file. */
-function changePoints({ item, steps }) {
-  return {
-    'update moved away': backupStep(item, steps, skillPath(item.target, UPDATED)) + 1,
-    'update replaced': placeStep(item, steps, skillPath(item.target, UPDATED)) + 1,
-    'create placed': placeStep(item, steps, skillPath(item.target, CREATED)) + 1,
-    'delete moved away': backupStep(item, steps, skillPath(item.target, DELETED)) + 1
-  };
-}
-
 test('a project upgrade killed at any step can be recovered', { concurrency: CHILD_LIMIT }, async (t) => {
   const reference = upgrades.claude;
   const committed = commitStep(reference.steps);
+  const onlyStage = progressFolderStep(reference.steps);
   t.diagnostic(`steps of the project upgrade: ${reference.steps.length}`);
   await Promise.all(reference.steps.map((entry) => t.test(
     `killed before step ${entry.step}: ${describeStep(reference.item, entry)}`,
     async () => {
       const item = await killedUpgrade('claude', entry.step);
+      if (entry.step === onlyStage) {
+        assert.deepEqual(workspaceFolders(item).map((folder) => readdirSync(folder)), [['stage']]);
+      }
       await assertRecovers(item, packages.claude.v2, { ...reference, finished: entry.step > committed });
       rmSync(item.root, { recursive: true, force: true });
     }

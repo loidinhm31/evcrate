@@ -196,19 +196,23 @@ function stateFolders(item) {
   return existsSync(parent) ? readdirSync(parent).map((name) => join(parent, name)) : [];
 }
 
-/**
- * No journal, lock or project workspace with files is left. A kill before the first journal leaves
- * an empty workspace folder behind, which is allowed.
- */
+/** The folders in which a publish of this case makes its workspace, by the start of their name. */
+export function workspaceFolders(item) {
+  const [parent, prefix] = item.scope === 'home'
+    ? [join(item.home, '.evcrate', 'publication'), 'release-'] : [item.project, '.evcrate-publish-'];
+  return readdirSync(parent).filter((name) => name.startsWith(prefix) && name !== 'release-marker.json')
+    .map((name) => join(parent, name));
+}
+/** No journal, lock or project workspace is left, and every folder of a home release holds files. */
 export function assertNoLeftovers(item) {
   for (const folder of stateFolders(item)) {
     for (const name of ['publication-journal.json', 'publish.lock']) {
       assert.equal(existsSync(join(folder, name)), false, `${name} left behind`);
     }
   }
-  for (const name of readdirSync(item.destination).filter((entry) => entry.startsWith('.evcrate-publish-'))) {
-    assert.deepEqual(collectRelativeFiles(join(item.destination, name)), [], `${name} still holds files`);
-  }
+  const empty = workspaceFolders(item)
+    .filter((folder) => item.scope === 'project' || collectRelativeFiles(folder).length === 0);
+  assert.deepEqual(empty, [], 'workspace left behind');
 }
 
 /** A step without the parts that differ between two runs, for comparing and naming steps. */
@@ -244,6 +248,21 @@ export function commitStep(steps) {
   const writes = steps.filter(({ op, paths }) => op === 'rename' && paths[1]?.endsWith('/publication-journal.json'));
   assert.equal(writes.length, 3, 'a publish writes its journal three times');
   return writes[2].step;
+}
+/** The step that adds `progress/` to a new workspace, which has only `stage/` until then. */
+export function progressFolderStep(steps) {
+  const first = steps.find(({ op, paths }) => op === 'mkdir' && paths[0].endsWith('/progress'));
+  assert.ok(first, 'a publish makes progress/');
+  return first.step;
+}
+/** The steps right after the first change of the updated, created and deleted file. */
+export function changePoints({ item, steps }) {
+  return {
+    'update moved away': backupStep(item, steps, skillPath(item.target, UPDATED)) + 1,
+    'update replaced': placeStep(item, steps, skillPath(item.target, UPDATED)) + 1,
+    'create placed': placeStep(item, steps, skillPath(item.target, CREATED)) + 1,
+    'delete moved away': backupStep(item, steps, skillPath(item.target, DELETED)) + 1
+  };
 }
 /** The first step that puts a finished record into `progress/`; its temporary file exists before it. */
 export function firstRecordStep(steps) {

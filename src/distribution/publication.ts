@@ -334,11 +334,12 @@ function retainedMarkerIds(marker: Record<string, unknown> | null): readonly str
 function cleanupReleases(
   stateRoot: string, current: string | null, priors: readonly string[], now: number
 ): string | null {
+  const known = new Set([current, ...priors].filter((value): value is string => value !== null));
   const candidates: Array<{ id: string; path: string; age: number; bytes: number }> = [];
   for (const name of readdirSync(stateRoot)) {
-    if (!name.startsWith('release-') || name === RELEASE_MARKER_NAME) continue;
     const id = name.slice('release-'.length);
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(id)) fail('RECOVERY_FAILED');
+    // A killed publish can leave a release that no marker names. It may hold a person's files, so it stays.
+    if (!name.startsWith('release-') || name === RELEASE_MARKER_NAME || !known.has(id)) continue;
     const path = join(stateRoot, name);
     try {
       assertRealDirectory(path);
@@ -351,8 +352,6 @@ function cleanupReleases(
       fail('RECOVERY_FAILED');
     }
   }
-  const known = new Set([current, ...priors].filter((value): value is string => value !== null));
-  if (candidates.some(({ id }) => !known.has(id))) fail('RECOVERY_FAILED');
   const find = (id: string | null): { id: string; path: string; age: number; bytes: number } | undefined =>
     id === null ? undefined : candidates.find((candidate) => candidate.id === id);
   let retained = find(current);

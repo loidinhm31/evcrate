@@ -26,6 +26,7 @@ import {
   clearPromotingMarker, clearUnrecordedFile, isPreviousMarker, isPromotingMarker, nothingReplaced,
   onlyCleanupLeft, removeUnchanged, sameContent, sameNode as same
 } from './publication-recovery-evidence.js';
+import { removeEmptyWorkspaces } from './publication-leftovers.js';
 import { clearPartialCopy, setAsideFolder } from './publication-set-aside.js';
 
 export const PUBLICATION_JOURNAL_NAME = 'publication-journal.json';
@@ -928,6 +929,15 @@ function migrateLegacyHomeMarker(
   syncDirectory(resolve(stateRoot));
   if (cleanupPlan !== null) finishLegacyCleanup(stateRoot, cleanupPlan);
 }
+/** Unfinished work may still need its workspace, so leftovers wait until no journal and no clean-up plan is left. */
+function clearLeftovers(stateRoot: string, workspaceParent: string, scope: PublicationScope): void {
+  const unfinished = [PUBLICATION_JOURNAL_NAME, LEGACY_CLEANUP_FILE]
+    .some((name) => lstatSync(join(resolve(stateRoot), name), { throwIfNoEntry: false }) !== undefined);
+  if (unfinished) return;
+  removeEmptyWorkspaces(
+    workspaceParent, scope, readOptionalPublicationMarker(join(resolve(stateRoot), RELEASE_MARKER_NAME))
+  );
+}
 export function recoverAndMigrateHomeStateUnlocked(
   stateRoot: string, homeRoot: string, expectedReleaseId: string | null = null
 ): PublicationRecoveryOutcome {
@@ -951,6 +961,7 @@ export function recoverAndMigrateHomeStateUnlocked(
   } else if (marker?.schema_version === 2) {
     retryLegacyCleanup(stateRoot, homeRoot, 'home', null, marker);
   }
+  clearLeftovers(stateRoot, stateRoot, 'home');
   return result;
 }
 function migrateLegacyProjectMarker(
@@ -1016,6 +1027,7 @@ export function recoverAndMigrateProjectStateUnlocked(
   } else if (marker?.schema_version === 2) {
     retryLegacyCleanup(stateRoot, projectRoot, 'project', identity, marker);
   }
+  clearLeftovers(stateRoot, projectRoot, 'project');
   return result;
 }
 function safeDestination(homeRoot: string, value: string): string {
@@ -1101,6 +1113,27 @@ function committedMarker(
       project_identity: journal.project_identity, retention: journal.retention
     } : {})
   };
+}
+/**
+ * The marker's record of this release once it is complete. A publish writes it after the committed journal
+ * and may then keep an older release instead of its own, so it is newer than the journal. Else null.
+ */
+function finishedRecord(
+  journal: PublicationJournal, marker: Record<string, unknown> | null
+): Record<string, unknown> | null {
+  if (journal.status !== 'committed') return null;
+  const records = journal.records === undefined ? [marker] : Object.entries(journal.records)
+    .filter(([, record]) => record !== null)
+    .map(([phase]) => publicationMarkerRecord(marker, phase as 'shared' | 'harness'));
+  const finished = records.every((record) => record?.status === 'complete' && record.release_id === journal.release_id);
+  return finished ? records[0] ?? null : null;
+}
+/** The release that `record` keeps, or null when its folder is gone. */
+function keptRelease(stateRoot: string, record: Record<string, unknown>): string | null {
+  const id = record.retained_release_id;
+  if (typeof id !== 'string') return null;
+  const folder = lstatSync(join(resolve(stateRoot), `release-${id}`), { throwIfNoEntry: false });
+  return folder?.isDirectory() === true ? id : null;
 }
 function recoveredMarker(
   journal: PublicationJournal, preservedHarness: Record<string, unknown> | null = null
@@ -1284,6 +1317,7 @@ export function recoverPublicationUnlocked(
   }
   const previousMarker = isPreviousMarker(journal, currentMarker);
   if (!previousMarker) assertMarkerMatches(stateRoot, journal, expectedProjectIdentity);
+  const finished = finishedRecord(journal, currentMarker);
   const transactionPresent = workspacePresent(transactionRoot);
   if (transactionPresent) {
     assertWorkspaceIdentity(journal, transactionRoot);
@@ -1298,7 +1332,7 @@ export function recoverPublicationUnlocked(
     if (journal.schema_version !== 4 && journal.status === 'staged' && journal.operations.every((operation) => !operation.promoted)) {
       return finishRollback(stateRoot, journal);
     }
-    if (journal.status !== 'committed' || journal.retain_transaction) fail();
+    if (journal.status !== 'committed' || (journal.retain_transaction && finished === null)) fail();
   }
   for (const [index, operation] of journal.operations.entries()) {
     const controller = operation.target === 'advisor-controller';
@@ -1367,7 +1401,8 @@ export function recoverPublicationUnlocked(
     if (!same(snapshot(destination, controller), before)) fail();
   }
   if (journal.status === 'committed') {
-    writeReleaseMarker(stateRoot, committedMarker(journal, preservedHarness));
+    const retained = finished === null ? journal.retained_release_id : keptRelease(stateRoot, finished);
+    writeReleaseMarker(stateRoot, committedMarker({ ...journal, retained_release_id: retained }, preservedHarness));
     cleanup(stateRoot, transactionRoot, journal.retain_transaction);
     return { action: 'finalized', releaseId: journal.release_id, selectedTargets: journal.selected_targets, bindingOrder: journal.binding_order };
   }
