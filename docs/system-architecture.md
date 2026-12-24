@@ -544,6 +544,7 @@ snapshot/digest feeds a single harness transaction in scalar `--scope home|proje
      progress, intended/promoted consistency, and CAS checks. Optional
      `cleanup: "retired-binding"` remains exact predecessor-owned harness-file
      pruning, never whole-directory deletion.
+   - `progress/<n>.json` is written before file `<n>` is replaced, so a kill never leaves an unrecorded change.
 3. **Public results and failures**:
    - Success/dry-run uses the existing resource-control v1 publication envelope
      with one harness phase. Successful apply has `status: "committed"` and real
@@ -569,6 +570,12 @@ snapshot/digest feeds a single harness transaction in scalar `--scope home|proje
    - Python-era marker parsing is distinct from recovery: non-target-publication
      active markers still fail closed. Separate existing
      `.evcrate-promotion-journal.json` generic promotion recovery remains supported.
+   - Recovery can be killed and run again at any step. With a journal v2 or later that has workspace identity, it checks all
+     files before its first change; a file that changes after that check, or any other journal, can still stop it part-way.
+   - Proof that evcrate placed a file is its record plus the recorded identity. Without a record it is the published
+     content with the staged file gone from `stage/`; a created file with only that proof is moved aside, not removed.
+   - Any other file is the person's and stays, with a copy in the [`recovered` folder](./interactive-cli.md#the-recovered-folder).
+     Journals v1 or without workspace identity refuse it instead.
    - Stop agent processes before recovery; no cross-scope search, permissive
      parse fallback, invented provenance, or new transaction type.
 

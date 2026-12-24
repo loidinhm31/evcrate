@@ -2,8 +2,15 @@
 
 ## Unreleased
 
-**Updated:** 2026-12-23
+**Updated:** 2026-12-24
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-12-24 — fix(publish): a killed publish can be recovered at any step
+
+- `evcrate recover`, or the next `publish --apply`, finishes or undoes a publish or recovery that was killed at any step, also one left by an older evcrate. Each file is recorded before it is replaced.
+- Files changed or deleted since the kill no longer stop recovery (before: `RECOVERY_FAILED`, exit 5). They stay as they are, and copies go to a new `recovered` folder, which should not be committed.
+- An empty lock file from a killed command is cleared after 60 seconds. Unknown `release-*` folders no longer make a home publish fail, and are kept.
+- Lost or changed backups, damaged state, and a folder, link, special, unreadable or oversized file in the way are still refused, as are changed files after a publish by evcrate 2.0 or older. See [Recover](./interactive-cli.md#recover) for what to do.
 
 ### 2026-12-23 — feat(cli): interactive menu, Coordinator template and `orchestration set`
 
