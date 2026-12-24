@@ -1,0 +1,668 @@
+{
+  "version": 1,
+  "project_root": "/home/loidinh/WS/evcrate",
+  "plan": "plans/261223-1745-publish-recovery/plan.md",
+  "source_fingerprint": "2f6b67f30315071e1936bea21ab3e13e3f84c50704d06733f61078d000a63df6",
+  "tasks": [
+    {
+      "id": "publish-lock-atomic",
+      "title": "Create the lock complete and clear old empty locks",
+      "blocked_by": [],
+      "allowed_files": [
+        "src/filesystem/locking.ts",
+        "tests/filesystem/distribution-primitives.test.mjs"
+      ],
+      "constraints": [
+        "Lock name, content and error codes stay the same",
+        "A lock with unreadable non-empty content is still refused",
+        "Keep the token check after acquiring",
+        "Keep locking.ts under 200 lines"
+      ],
+      "acceptance": [
+        "The lock name never exists with incomplete content where hard links work",
+        "An empty lock older than 60 seconds is cleared; a newer one gives PUBLICATION_FAILED",
+        "Two processes still cannot hold the lock together, with and without hard links",
+        "No temporary file is left after success, a busy lock or the fallback",
+        "The existing lock tests pass unchanged"
+      ],
+      "verification": [
+        "npm run build",
+        "npm run test:primitives",
+        "npm run test:bots",
+        "npm run test:scopes",
+        "node --test tests/distribution/vscode-settings.test.mjs"
+      ],
+      "source_phase": "plans/261223-1745-publish-recovery/phase-01-lock-file.md",
+      "spec_fingerprint": "749081f8acf9f02d9552f694caa870fe4c5e25502c5a3b387bcd624f2e057e36",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261223-1745-publish-recovery/reports/task-evidence/publish-lock-atomic.json",
+        "sha256": "7dfb4f3d4cb28705a7a0e704d404a8a873ac4d901b00d92e82536e9a4761d51c",
+        "reports": [
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261223-publish-recovery-phase-01-2.md",
+            "sha256": "e012ad3edd4ced9d37a268a7042476659e0845350ed0ffdee4e6c60a24a82353"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/implementation-261223-publish-recovery-phase-01.md",
+            "sha256": "a2002a081c8e4a1cd5e63fe43085b718058a1e88447ac843f3dd706008bd51be"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-01-2.md",
+            "sha256": "74e554edf3cc59f14a219d5f15f76482cc3015b48ee8e538a0e451f8cfaae037"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T12:22:47.753Z",
+          "event": "claimed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T13:48:49.308Z",
+          "event": "in_progress",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T13:48:49.405Z",
+          "event": "completed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "publish-record-first",
+      "title": "Record each file before replacing it, with kill tests",
+      "blocked_by": [
+        "publish-lock-atomic"
+      ],
+      "allowed_files": [
+        "src/distribution/publication.ts",
+        "src/distribution/publication-recovery.ts",
+        "tests/distribution/publication-kill-preload.cjs",
+        "tests/distribution/publication-kill-helpers.mjs",
+        "tests/distribution/publication-kill-publish.test.mjs"
+      ],
+      "constraints": [
+        "No change to the format of journals, markers or progress records",
+        "For a delete, stage/<i> exists from before its record until its file is in backups/",
+        "Skip only the exact temporary-file name pattern in progress/",
+        "Kill by step number, never by time",
+        "Build only the targets the test file uses",
+        "Skip the early project check only when a journal file or a promoting marker exists",
+        "At most 4 child processes at once; the file finishes in about 3 minutes",
+        "Tests never touch the real home or state folder"
+      ],
+      "acceptance": [
+        "The sweep passes at every step of a project upgrade",
+        "The empty-project, vscode, omp and pi samples pass, the pi one at its merged settings file",
+        "A publish straight after a kill, without recover, works at the update, create, delete and committed points",
+        "After a killed project upgrade, publishing the older build works; seen failing before the change",
+        "A file changed between its record and its replacement gives CAS_CONFLICT in home and keeps the person's bytes",
+        "The test was seen failing at the update, create and delete points before the fix",
+        "Existing publication tests pass unchanged"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/distribution/publication-kill-publish.test.mjs",
+        "npm run test:publication"
+      ],
+      "source_phase": "plans/261223-1745-publish-recovery/phase-02-publish-order-and-kill-tests.md",
+      "spec_fingerprint": "7488f9fb333cf366b7cbd98dbe8a3e1daac23e828c7decedaedf8a53f9c57c8e",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261223-1745-publish-recovery/reports/task-evidence/publish-record-first.json",
+        "sha256": "171ca96a3bacb8b4f65dd5ca1996614ce7d54f67823f11663a19c2118844d2b3",
+        "reports": [
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261223-publish-recovery-phase-02-2.md",
+            "sha256": "1b846e25a776e3e900cb560d255428a705295d8c9336b4faa9b02d9ea8f255df"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/implementation-261223-publish-recovery-phase-02.md",
+            "sha256": "1505d08b98d4d321b4a5c8029064377bcd274bf631be2e95e56dd1e5c5126dad"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-02-2.md",
+            "sha256": "acb3d2c61d6e25ea6e51e7caf05915039232a9f924fac7b05da965b7b0d4e193"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T13:48:49.497Z",
+          "event": "claimed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T13:48:49.590Z",
+          "event": "in_progress",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T16:01:44.185Z",
+          "event": "completed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T16:02:28.018Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "The saved implementation report was empty when the evidence was recorded; report corrected, no code change"
+        },
+        {
+          "at": "2026-12-23T16:02:28.433Z",
+          "event": "claimed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T16:02:28.884Z",
+          "event": "in_progress",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T16:02:29.269Z",
+          "event": "completed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "recover-stuck-installs",
+      "title": "Recover installs left stuck by the old order",
+      "blocked_by": [
+        "publish-record-first"
+      ],
+      "allowed_files": [
+        "src/distribution/publication-recovery.ts",
+        "src/distribution/publication-recovery-evidence.ts",
+        "src/distribution/publication-set-aside.ts",
+        "tests/distribution/publication-kill-helpers.mjs",
+        "tests/distribution/publication-kill-stuck.test.mjs"
+      ],
+      "constraints": [
+        "Never delete a created file that has no record; move it",
+        "Remove an updated file without a record only with all listed conditions",
+        "Decide by before.present, not by action name",
+        "Every copy gets its final name only when complete; nothing is overwritten",
+        "New modules stay under 200 lines",
+        "Do not change test publication-recovery.test.mjs:472"
+      ],
+      "acceptance": [
+        "The update, create and delete fixtures recover and the next publish works, in project and home",
+        "The stuck pi settings file recovers",
+        "Journal v3 fixtures recover too",
+        "No stage folder, or a backup that differs from the recorded old file, still gives RECOVERY_FAILED and leaves that file and its backup as they are",
+        "The moved file keeps its bytes and is never overwritten by a second recovery",
+        "A kill at any step of a copy or move, then a second run, leaves exactly one intact saved file per content"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/distribution/publication-kill-stuck.test.mjs tests/distribution/publication-recovery.test.mjs"
+      ],
+      "source_phase": "plans/261223-1745-publish-recovery/phase-03-stuck-installs-and-restart.md",
+      "spec_fingerprint": "96e25c43bf408ba5448889189ef01dc8060bae8d92a36c1682c89f09bddd8299",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261223-1745-publish-recovery/reports/task-evidence/recover-stuck-installs.json",
+        "sha256": "e8f2bd70757ad472d921375a378c3ace93ce78cc62e379d26de18ff9bbaa31d3",
+        "reports": [
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261223-publish-recovery-phase-03-3.md",
+            "sha256": "6d02e41777ff9dab37be73c7ab4be85d719ef8f1e1651a2d0dc4b327bc5ae813"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/implementation-261223-publish-recovery-phase-03.md",
+            "sha256": "e5a668d806b04fb60b8b38c8beca4cc1b6820a8bb7c35e38e2b35d7f4c98cd05"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-03-3.md",
+            "sha256": "91ae2f11317edf2b2c7a41b3140322729b7e657aac911ffbc9fae15f1622b117"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-23T16:01:44.557Z",
+          "event": "claimed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T16:01:44.948Z",
+          "event": "in_progress",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T16:02:28.018Z",
+          "event": "stale",
+          "owner": "bot:EVCrate",
+          "reason": "Dependency publish-record-first reopened; coordinator must ensure prior workers are terminal"
+        },
+        {
+          "at": "2026-12-23T16:02:29.770Z",
+          "event": "reopened",
+          "owner": null,
+          "reason": "Dependency evidence corrected; no work had started"
+        },
+        {
+          "at": "2026-12-23T16:02:30.162Z",
+          "event": "claimed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-23T16:02:30.599Z",
+          "event": "in_progress",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-24T00:28:33.053Z",
+          "event": "completed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "recovery-restartable",
+      "title": "Let a killed recovery or undo be finished",
+      "blocked_by": [
+        "recover-stuck-installs"
+      ],
+      "allowed_files": [
+        "src/distribution/publication-recovery.ts",
+        "src/distribution/publication-recovery-evidence.ts",
+        "src/distribution/publication.ts",
+        "tests/distribution/publication-kill-helpers.mjs",
+        "tests/distribution/publication-kill-recovery.test.mjs"
+      ],
+      "constraints": [
+        "Accept a missing workspace only with the exact recovered marker of this journal or with the old content at every destination",
+        "Restart never applies to a committed journal",
+        "Remove the journal last in every path",
+        "Refuse a promoting marker without a journal while its workspace exists",
+        "Never change a marker record that is not promoting"
+      ],
+      "acceptance": [
+        "Recovery killed at any step finishes when run again, in project and home",
+        "It also finishes with a half-removed workspace, including a journal v2 with promoted inside and no progress folder",
+        "A replaced workspace is still refused during clean-up",
+        "A recovered marker with any field changed, or next to a committed journal, is refused and the workspace stays",
+        "After a kill past an update or a delete, with the workspace then deleted by hand, recovery is refused and changes nothing; with the old content put back it recovers",
+        "A publish killed while undoing before its first file recovers at every step",
+        "A promoting marker without journal and workspace is cleared, no file changes, and a complete record next to it is unchanged"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/distribution/publication-kill-recovery.test.mjs",
+        "npm run test:publication"
+      ],
+      "source_phase": "plans/261223-1745-publish-recovery/phase-03-stuck-installs-and-restart.md",
+      "spec_fingerprint": "ae62b36235d2fd028673fc766680f6f4081f48893723b4854a41622c0d8701e3",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261223-1745-publish-recovery/reports/task-evidence/recovery-restartable.json",
+        "sha256": "d78ec928e85bc43c56a93dd9090c0d87b503341249919fcd3bf289b73b0c212f",
+        "reports": [
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261223-publish-recovery-phase-03-3.md",
+            "sha256": "6d02e41777ff9dab37be73c7ab4be85d719ef8f1e1651a2d0dc4b327bc5ae813"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/implementation-261223-publish-recovery-phase-03.md",
+            "sha256": "e5a668d806b04fb60b8b38c8beca4cc1b6820a8bb7c35e38e2b35d7f4c98cd05"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-03-3.md",
+            "sha256": "91ae2f11317edf2b2c7a41b3140322729b7e657aac911ffbc9fae15f1622b117"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-24T00:28:33.133Z",
+          "event": "claimed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-24T00:28:33.216Z",
+          "event": "in_progress",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-24T00:28:33.295Z",
+          "event": "completed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "publish-leftover-folders",
+      "title": "Tolerate unknown release folders and remove empty ones",
+      "blocked_by": [
+        "recovery-restartable"
+      ],
+      "allowed_files": [
+        "src/distribution/publication.ts",
+        "src/distribution/publication-recovery.ts",
+        "src/distribution/publication-leftovers.ts",
+        "tests/distribution/publication-kill-helpers.mjs",
+        "tests/distribution/publication-kill-home.test.mjs",
+        "tests/distribution/publication-kill-publish.test.mjs"
+      ],
+      "constraints": [
+        "Remove leftovers only with rmdir, never recursively",
+        "Never delete an unknown folder that has content",
+        "Limits for known releases stay the same",
+        "Never touch a folder the marker names, and do nothing while a journal or .legacy-cleanup.json exists"
+      ],
+      "acceptance": [
+        "After each home kill point, recover and two more publishes exit 0",
+        "After a kill at each step of the end of a home commit, the marker names a kept release only if its folder exists, and names the older one if it did before the kill",
+        "An install with several unknown release folders publishes with exit 0 and keeps those folders unchanged",
+        "Empty orphan folders, also with only stage/ or nothing inside, are gone after recover or publish, in home and project",
+        "A link or a folder with any other content is left alone"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/distribution/publication-kill-home.test.mjs tests/distribution/publication-kill-publish.test.mjs",
+        "npm run test:publication"
+      ],
+      "source_phase": "plans/261223-1745-publish-recovery/phase-04-leftover-folders.md",
+      "spec_fingerprint": "36e747345f00dc278ba037df003808991ace52e7b3116bee74e995338f806035",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261223-1745-publish-recovery/reports/task-evidence/publish-leftover-folders.json",
+        "sha256": "380e85fe8f9ae5a1199bd9ce58ddef4db555902d47d94b5dc9c55d213192befc",
+        "reports": [
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261223-publish-recovery-phase-04.md",
+            "sha256": "c9ffa8baa04546bfe01509b08daefebc1fa37385cdd42f77478cd4d4796ddfe1"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/implementation-261223-publish-recovery-phase-04.md",
+            "sha256": "ae5d8e0ebc01064f09b8c2609b6f95e03071f142f13984c28d6ef9c57978a4f7"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-04.md",
+            "sha256": "a7ba70570d64855364132681afbc98590322e069869075c64b0fca53029bbb3e"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-24T00:28:33.378Z",
+          "event": "claimed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-24T00:28:33.482Z",
+          "event": "in_progress",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-24T01:29:00.452Z",
+          "event": "completed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "recover-keep-person-files",
+      "title": "Keep files the person changed and restore the rest",
+      "blocked_by": [
+        "publish-leftover-folders"
+      ],
+      "allowed_files": [
+        "src/distribution/publication-recovery.ts",
+        "src/distribution/publication-recovery-evidence.ts",
+        "src/distribution/publication-set-aside.ts",
+        "tests/distribution/publication-kill-helpers.mjs",
+        "tests/distribution/publication-kill-person.test.mjs",
+        "tests/distribution/publication-apply.test.mjs",
+        "tests/distribution/publication-recovery.test.mjs"
+      ],
+      "constraints": [
+        "Never write to or remove the person's file",
+        "Save the copy before any backup is moved or the workspace is removed",
+        "Without a workspace, accept a changed or missing file only with the proof from phase 3",
+        "Journals v2 to v4 with a recorded workspace only; v1 keeps refusing",
+        "In publication-apply.test.mjs change only tests 292, 341 and 464, and keep what each protects",
+        "In publication-recovery.test.mjs only move the changed-destination case out of test 1036; its forged cases and test 472 stay as they are"
+      ],
+      "acceptance": [
+        "Every row of table D recovers with exit 0 and the person's bytes stay in place",
+        "A copy of the person's version, and the old version if it had been moved away, are in the recovered folder",
+        "A deleted file stays missing in each such row of table D, and the rest is undone or finished",
+        "A kept home release keeps all its backups",
+        "A kill at any step of this recovery loses neither version, and a second run finishes",
+        "A folder or link at a destination, a changed backup and a lost old version, of an updated or a deleted file, still give an error and change nothing at that path",
+        "A workspace deleted by hand after a file was replaced or deleted is refused and nothing changes"
+      ],
+      "verification": [
+        "npm run build",
+        "node --test tests/distribution/publication-kill-person.test.mjs tests/distribution/publication-apply.test.mjs tests/distribution/publication-recovery.test.mjs",
+        "npm run test:publication"
+      ],
+      "source_phase": "plans/261223-1745-publish-recovery/phase-05-person-changed-files.md",
+      "spec_fingerprint": "c73b0841aee017e0f1056ce4d848fe3ee1d4a7bf47404466bc2b9e7677cb342c",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261223-1745-publish-recovery/reports/task-evidence/recover-keep-person-files.json",
+        "sha256": "82ba5bb757e175e2d2bf5d4ec7983aede3215e1d8f154343cf59f7faa50d9146",
+        "reports": [
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261223-publish-recovery-phase-05-2.md",
+            "sha256": "1d89feafc9860fd8578471199f86eb01577180abc5d102879d4efc71d222c878"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/implementation-261223-publish-recovery-phase-05.md",
+            "sha256": "bf093d55f4ec1e83350887a7bf7853ed875de8b90cf726313e78b39dde9d2e3a"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-05-2.md",
+            "sha256": "0c9c6ddbe7df00853c06703b9bec0090054f721dda9b287d42e82536d4e3cae3"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-24T01:29:00.530Z",
+          "event": "claimed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-24T01:29:00.606Z",
+          "event": "in_progress",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-24T05:18:21.991Z",
+          "event": "completed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "recover-publish-docs",
+      "title": "Update the menu texts, the guide and the changelog",
+      "blocked_by": [
+        "recover-keep-person-files"
+      ],
+      "allowed_files": [
+        "src/cli/interactive/recover-flow.ts",
+        "tests/cli/interactive-targets.test.mjs",
+        "docs/interactive-cli.md",
+        "docs/system-architecture.md",
+        "docs/project-changelog.md"
+      ],
+      "constraints": [
+        "Do not change command output or error messages",
+        "Each doc stays at or under 800 lines",
+        "Describe only behaviour that a test covers"
+      ],
+      "acceptance": [
+        "No text says that a killed publish cannot be recovered by a command",
+        "The guide names the recovered folder and its two parts, says what may be deleted, and warns not to commit it",
+        "The menu says before recovery that changed files are kept and deleted files stay missing, where copies go, and not to commit that folder",
+        "The guide lists the cases that are still refused and what to do"
+      ],
+      "verification": [
+        "npm run build",
+        "npm run test:cli",
+        "wc -l docs/system-architecture.md docs/project-changelog.md docs/interactive-cli.md",
+        "git diff --check"
+      ],
+      "source_phase": "plans/261223-1745-publish-recovery/phase-06-texts-and-docs.md",
+      "spec_fingerprint": "caecaa61b2b537e019c55ce0fb775a1e92b9303fc20b8e18fe3b3a0a585f9381",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261223-1745-publish-recovery/reports/task-evidence/recover-publish-docs.json",
+        "sha256": "bd0095aa7c7116ff1dc7830d0cbe9a85806b7c8d19e59270db3f871fa7c6e43f",
+        "reports": [
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261223-publish-recovery-phase-06-2.md",
+            "sha256": "f2c4ce675b2bb89ea381e638f4b637da62f10f688f64a8c04c2be699fffb4536"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/implementation-261223-publish-recovery-phase-06.md",
+            "sha256": "e0dbf53856c0f1edf65c3b6bc3d613a322ab0be5650458380f10e1ae4c9e34c9"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-06-2.md",
+            "sha256": "89ea83fc1bf9efd3d76ee56b027eaf19e5da45e7b63a0913b1cb2d75d034a1f1"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-24T05:18:22.070Z",
+          "event": "claimed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-24T05:18:22.151Z",
+          "event": "in_progress",
+          "owner": "bot:EVCrate",
+          "reason": null
+        },
+        {
+          "at": "2026-12-24T07:20:46.190Z",
+          "event": "completed",
+          "owner": "bot:EVCrate",
+          "reason": null
+        }
+      ]
+    },
+    {
+      "id": "publish-recovery-gates",
+      "title": "Run all gates and the kill check by hand",
+      "blocked_by": [
+        "recover-publish-docs"
+      ],
+      "allowed_files": [],
+      "constraints": [
+        "Never publish to the real home",
+        "Do not weaken or skip a test to pass"
+      ],
+      "acceptance": [
+        "Every gate exits 0 on the final commit",
+        "All timed kills recover, in project and home",
+        "A project left stuck by the base commit recovers with the new build",
+        "The menu leads from a failed Publish to Recover now?, and publish --apply recovers by itself",
+        "Each row of the kill-point tables has recorded evidence"
+      ],
+      "verification": [
+        "npm run build",
+        "npm test",
+        "npm run release:check",
+        "npm run distribute:check",
+        "git status --porcelain"
+      ],
+      "source_phase": "plans/261223-1745-publish-recovery/phase-07-verification-gates.md",
+      "spec_fingerprint": "ce6f888a5e9314ba5924134ec86053533fa5007a8e1fad75a237a0c627283987",
+      "status": "completed",
+      "owner": null,
+      "reason": null,
+      "evidence": {
+        "path": "plans/261223-1745-publish-recovery/reports/task-evidence/publish-recovery-gates.json",
+        "sha256": "d96290a745590cb21ae374bca5a19120f841efc675cfb7175df32c7651e3c615",
+        "reports": [
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261224-publish-recovery-branch.md",
+            "sha256": "6e522ace850770d53d2124e15c41501f6bf951fc49a688f4f741bbfed1d35ee0"
+          },
+          {
+            "path": "plans/261223-1745-publish-recovery/reports/tester-261224-publish-recovery-phase-07.md",
+            "sha256": "e79ab465f40819d126aa2d6d2bd53e3130146f0607fd535d5dca931bf4ab02c4"
+          }
+        ]
+      },
+      "native_bindings": [],
+      "history": [
+        {
+          "at": "2026-12-24T07:21:21.645Z",
+          "event": "claimed",
+          "owner": "evc-tester",
+          "reason": null
+        },
+        {
+          "at": "2026-12-24T07:21:21.727Z",
+          "event": "in_progress",
+          "owner": "evc-tester",
+          "reason": null
+        },
+        {
+          "at": "2026-12-24T08:32:27.184Z",
+          "event": "completed",
+          "owner": "evc-tester",
+          "reason": null
+        }
+      ]
+    }
+  ]
+}

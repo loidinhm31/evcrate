@@ -9,7 +9,7 @@
 
 ## Overview
 
-Priority P1, status Pending. Implements owner decisions 1 and 2: keep the person's file, leave a deleted file missing, restore the rest, save both versions.
+Priority P1, status completed. Implements owner decisions 1 and 2: keep the person's file, leave a deleted file missing, restore the rest, save both versions.
 
 ## Key Insights
 
@@ -89,7 +89,7 @@ Also the person's when it is not the old file, even with evcrate's content, beca
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:recover-keep-person-files --> Keep files the person changed and restore the rest
+- [x] <!-- evcrate-task:recover-keep-person-files --> Keep files the person changed and restore the rest
 
 ## Success Criteria
 

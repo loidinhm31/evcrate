@@ -1,0 +1,32 @@
+{
+  "task_id": "publish-recovery-gates",
+  "fingerprint": "ce6f888a5e9314ba5924134ec86053533fa5007a8e1fad75a237a0c627283987",
+  "implementation": {
+    "terminal": true,
+    "report": "plans/261223-1745-publish-recovery/reports/tester-261224-publish-recovery-phase-07.md"
+  },
+  "verification": {
+    "compile": {
+      "status": "passed",
+      "command": "npm run build:all",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261224-publish-recovery-phase-07.md"
+    },
+    "tests": {
+      "status": "passed",
+      "command": "every script of npm test, run one by one",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261224-publish-recovery-phase-07.md"
+    },
+    "smoke": {
+      "status": "passed",
+      "command": "48 timed kills by hand (24 project, 24 home), then recover and publish",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261224-publish-recovery-phase-07.md"
+    }
+  },
+  "review": {
+    "status": "passed",
+    "report": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261224-publish-recovery-branch.md"
+  }
+}

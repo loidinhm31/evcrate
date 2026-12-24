@@ -1,0 +1,32 @@
+{
+  "task_id": "publish-leftover-folders",
+  "fingerprint": "36e747345f00dc278ba037df003808991ace52e7b3116bee74e995338f806035",
+  "implementation": {
+    "terminal": true,
+    "report": "plans/261223-1745-publish-recovery/reports/implementation-261223-publish-recovery-phase-04.md"
+  },
+  "verification": {
+    "compile": {
+      "status": "passed",
+      "command": "npm run build",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-04.md"
+    },
+    "tests": {
+      "status": "passed",
+      "command": "npm run test:publication",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-04.md"
+    },
+    "smoke": {
+      "status": "passed",
+      "command": "node --test tests/distribution/publication-kill-home.test.mjs",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-04.md"
+    }
+  },
+  "review": {
+    "status": "passed",
+    "report": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261223-publish-recovery-phase-04.md"
+  }
+}

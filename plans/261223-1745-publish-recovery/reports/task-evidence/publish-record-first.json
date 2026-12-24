@@ -1,0 +1,32 @@
+{
+  "task_id": "publish-record-first",
+  "fingerprint": "7488f9fb333cf366b7cbd98dbe8a3e1daac23e828c7decedaedf8a53f9c57c8e",
+  "implementation": {
+    "terminal": true,
+    "report": "plans/261223-1745-publish-recovery/reports/implementation-261223-publish-recovery-phase-02.md"
+  },
+  "verification": {
+    "compile": {
+      "status": "passed",
+      "command": "npm run build",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-02-2.md"
+    },
+    "tests": {
+      "status": "passed",
+      "command": "npm run test:publication",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-02-2.md"
+    },
+    "smoke": {
+      "status": "passed",
+      "command": "node --test tests/distribution/publication-kill-publish.test.mjs",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-02-2.md"
+    }
+  },
+  "review": {
+    "status": "passed",
+    "report": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261223-publish-recovery-phase-02-2.md"
+  }
+}

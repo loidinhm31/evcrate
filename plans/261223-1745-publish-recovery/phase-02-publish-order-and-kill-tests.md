@@ -9,7 +9,7 @@
 
 ## Overview
 
-Priority P1, status Pending. Record each file before replacing it, and add tests that kill a real publish at every step.
+Priority P1, status completed. Record each file before replacing it, and add tests that kill a real publish at every step.
 
 ## Key Insights
 

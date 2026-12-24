@@ -1,0 +1,32 @@
+{
+  "task_id": "publish-lock-atomic",
+  "fingerprint": "749081f8acf9f02d9552f694caa870fe4c5e25502c5a3b387bcd624f2e057e36",
+  "implementation": {
+    "terminal": true,
+    "report": "plans/261223-1745-publish-recovery/reports/implementation-261223-publish-recovery-phase-01.md"
+  },
+  "verification": {
+    "compile": {
+      "status": "passed",
+      "command": "npm run build",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-01-2.md"
+    },
+    "tests": {
+      "status": "passed",
+      "command": "npm run test:publication",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-01-2.md"
+    },
+    "smoke": {
+      "status": "passed",
+      "command": "node --test tests/filesystem/distribution-primitives.test.mjs",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-01-2.md"
+    }
+  },
+  "review": {
+    "status": "passed",
+    "report": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261223-publish-recovery-phase-01-2.md"
+  }
+}

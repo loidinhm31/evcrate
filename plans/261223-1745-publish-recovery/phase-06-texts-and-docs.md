@@ -8,7 +8,7 @@
 
 ## Overview
 
-Priority P2, status Pending. The menu and the guide say that recovery can fail for good. Describe what is true after phases 1 to 5.
+Priority P2, status completed. The menu and the guide say that recovery can fail for good. Describe what is true after phases 1 to 5.
 
 ## Key Insights
 
@@ -55,7 +55,7 @@ Priority P2, status Pending. The menu and the guide say that recovery can fail f
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:recover-publish-docs --> Update the menu texts, the guide and the changelog
+- [x] <!-- evcrate-task:recover-publish-docs --> Update the menu texts, the guide and the changelog
 
 ## Success Criteria
 

@@ -1,0 +1,32 @@
+{
+  "task_id": "recover-keep-person-files",
+  "fingerprint": "c73b0841aee017e0f1056ce4d848fe3ee1d4a7bf47404466bc2b9e7677cb342c",
+  "implementation": {
+    "terminal": true,
+    "report": "plans/261223-1745-publish-recovery/reports/implementation-261223-publish-recovery-phase-05.md"
+  },
+  "verification": {
+    "compile": {
+      "status": "passed",
+      "command": "npm run build",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-05-2.md"
+    },
+    "tests": {
+      "status": "passed",
+      "command": "npm run test:publication",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-05-2.md"
+    },
+    "smoke": {
+      "status": "passed",
+      "command": "node --test tests/distribution/publication-kill-person.test.mjs",
+      "exit_code": 0,
+      "report": "plans/261223-1745-publish-recovery/reports/tester-261223-publish-recovery-phase-05-2.md"
+    }
+  },
+  "review": {
+    "status": "passed",
+    "report": "plans/261223-1745-publish-recovery/reports/evc-code-reviewer-261223-publish-recovery-phase-05-2.md"
+  }
+}

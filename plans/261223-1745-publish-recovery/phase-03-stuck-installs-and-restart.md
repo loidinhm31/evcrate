@@ -9,7 +9,7 @@
 
 ## Overview
 
-Priority P1, status Pending. Recognise what the old order left behind, and let recovery continue after it was killed itself.
+Priority P1, status completed. Recognise what the old order left behind, and let recovery continue after it was killed itself.
 
 ## Key Insights
 
@@ -105,8 +105,8 @@ A `promoting` marker of the same release is never proof: a publish killed halfwa
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:recover-stuck-installs --> Recover installs left stuck by the old order
-- [ ] <!-- evcrate-task:recovery-restartable --> Let a killed recovery or undo be finished
+- [x] <!-- evcrate-task:recover-stuck-installs --> Recover installs left stuck by the old order
+- [x] <!-- evcrate-task:recovery-restartable --> Let a killed recovery or undo be finished
 
 ## Success Criteria
 

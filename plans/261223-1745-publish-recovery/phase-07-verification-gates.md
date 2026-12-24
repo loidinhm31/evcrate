@@ -6,7 +6,7 @@
 
 ## Overview
 
-Priority P1, status Pending. Run every gate and a hands-on check on the final commit. No file changes; a failure reopens the task that owns the file.
+Priority P1, status completed. Run every gate and a hands-on check on the final commit. No file changes; a failure reopens the task that owns the file.
 
 ## Key Insights
 

@@ -7,7 +7,7 @@
 
 ## Overview
 
-Priority P1, status Pending. A kill between creating `publish.lock` and writing it leaves an empty file that blocks publish and recover for good.
+Priority P1, status completed. A kill between creating `publish.lock` and writing it leaves an empty file that blocks publish and recover for good.
 
 ## Key Insights
 
@@ -55,7 +55,7 @@ Priority P1, status Pending. A kill between creating `publish.lock` and writing 
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:publish-lock-atomic --> Create the lock complete and clear old empty locks
+- [x] <!-- evcrate-task:publish-lock-atomic --> Create the lock complete and clear old empty locks
 
 ## Success Criteria
 

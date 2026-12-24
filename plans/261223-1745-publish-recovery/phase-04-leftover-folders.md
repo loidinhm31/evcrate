@@ -7,7 +7,7 @@
 
 ## Overview
 
-Priority P1, status Pending. After some kills, every later home publish writes its files and then reports failure, because it finds a `release-*` folder it does not know.
+Priority P1, status completed. After some kills, every later home publish writes its files and then reports failure, because it finds a `release-*` folder it does not know.
 
 ## Key Insights
 
@@ -61,7 +61,7 @@ Priority P1, status Pending. After some kills, every later home publish writes i
 
 ## Todo List
 
-- [ ] <!-- evcrate-task:publish-leftover-folders --> Tolerate unknown release folders and remove empty ones
+- [x] <!-- evcrate-task:publish-leftover-folders --> Tolerate unknown release folders and remove empty ones
 
 ## Success Criteria
 

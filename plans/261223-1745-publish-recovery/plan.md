@@ -1,7 +1,7 @@
 ---
 title: "Recover from a publish killed at any moment"
 description: "After an evcrate publish is killed at any point, evcrate recover or the next publish finishes, undoes or clears it, and files the person owns are never lost or silently overwritten by that."
-status: pending
+status: completed
 priority: P1
 effort: 104m
 branch: feat/publish-recovery-plan
@@ -21,13 +21,13 @@ Goal: after a kill at any step, `evcrate recover` (or the next publish, which re
 
 | # | Phase | Status | Effort | Link |
 |---|---|---|---|---|
-| 1 | Lock file | Pending | 6m | [phase-01](./phase-01-lock-file.md) |
-| 2 | Publish order and kill tests | Pending | 16m | [phase-02](./phase-02-publish-order-and-kill-tests.md) |
-| 3 | Stuck installs and restartable recovery | Pending | 18m | [phase-03](./phase-03-stuck-installs-and-restart.md) |
-| 4 | Leftover release folders | Pending | 15m | [phase-04](./phase-04-leftover-folders.md) |
-| 5 | Files the person changed or deleted | Pending | 20m | [phase-05](./phase-05-person-changed-files.md) |
-| 6 | Texts and docs | Pending | 4m | [phase-06](./phase-06-texts-and-docs.md) |
-| 7 | Full verification gates | Pending | 25m | [phase-07](./phase-07-verification-gates.md) |
+| 1 | Lock file | Completed | 6m | [phase-01](./phase-01-lock-file.md) |
+| 2 | Publish order and kill tests | Completed | 16m | [phase-02](./phase-02-publish-order-and-kill-tests.md) |
+| 3 | Stuck installs and restartable recovery | Completed | 18m | [phase-03](./phase-03-stuck-installs-and-restart.md) |
+| 4 | Leftover release folders | Completed | 15m | [phase-04](./phase-04-leftover-folders.md) |
+| 5 | Files the person changed or deleted | Completed | 20m | [phase-05](./phase-05-person-changed-files.md) |
+| 6 | Texts and docs | Completed | 4m | [phase-06](./phase-06-texts-and-docs.md) |
+| 7 | Full verification gates | Completed | 25m | [phase-07](./phase-07-verification-gates.md) |
 
 Effort is agent working time, test runs included (`test:publication` alone takes over 8 minutes and runs in phases 2 to 5). Phases run in order with one writer: 2 to 5 all edit the recovery code.
 
