@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import {
-  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
+  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
   rmSync, writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,6 +14,8 @@ import {
   runLocalBuild, writeAtomicFile, canonicalJsonBytes, readOptionalPublicationMarker
 } from '../../dist/index.js';
 import { prepareFixtureWorkspace } from './parity-verification-helpers.mjs';
+
+const distUrl = new URL('../../dist/index.js', import.meta.url).href;
 
 let packageRoot;
 let fixtureRoot;
@@ -289,6 +292,24 @@ test('project preflight rejects an unusable destination without creating publica
   }
 });
 
+/** Leaves an unfinished project publish of OMP: the process is killed right after it replaced a file. */
+function killAfterFirstFile(roots) {
+  const script = `
+    const { publishApply, resolveInvocationContext } = await import(${JSON.stringify(distUrl)});
+    const context = resolveInvocationContext(${JSON.stringify({ ...roots, targets: ['omp'] })});
+    publishApply(context, { hooks: { afterOperation: () => { process.kill(process.pid, 'SIGKILL'); } } },
+      { scope: 'project', selectedTargets: ['omp'] });`;
+  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script], { encoding: 'utf8' });
+  assert.equal(result.signal, 'SIGKILL', result.stderr);
+}
+/** The files below some folders, to compare them before and after a refused recovery. */
+function fileContents(...roots) {
+  return roots.map((root) => Object.fromEntries(readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name !== 'publish.lock')
+    .map((entry) => join(entry.parentPath, entry.name))
+    .map((path) => [path, readFileSync(path, 'base64')])));
+}
+
 test('project recovery rejects replacement of the durable workspace inode', () => {
   const root = mkdtempSync(join(tmpdir(), 'evcrate-project-workspace-'));
   const home = join(root, 'home');
@@ -296,43 +317,22 @@ test('project recovery rejects replacement of the durable workspace inode', () =
   directory(home);
   directory(project);
   try {
-    const context = resolveInvocationContext({
-      packageRoot, cwd: packageRoot, home, projectRoot: project, targets: ['omp']
-    });
-    const request = { scope: 'project', selectedTargets: ['omp'] };
-    const preview = publishDryRun(context, request);
-    const firstMutation = preview.phases[0].changes.find(({ action }) =>
-      action !== 'noop' && action !== 'preserve'
-    );
-    assert.ok(firstMutation);
-    const collisionPath = join(project, firstMutation.path);
-    let interrupted = false;
-    assert.throws(
-      () => publishApply(context, {
-        hooks: {
-          afterOperation: (operation) => {
-            if (operation.target === 'omp' && !interrupted) {
-              interrupted = true;
-              directory(join(collisionPath, '..'));
-              writeFileSync(collisionPath, 'external-collision\n', { mode: 0o600 });
-              throw new ControlPlaneError('CAS_CONFLICT');
-            }
-          }
-        }
-      }, request),
-      (error) => error?.code === 'ROLLBACK_FAILED'
-    );
+    const roots = { packageRoot, cwd: packageRoot, home, projectRoot: project, stateHome: join(root, 'state') };
+    const context = resolveInvocationContext({ ...roots, targets: ['omp'] });
+    killAfterFirstFile(roots);
     const identity = resolvePublicationProjectContext(context).projectIdentity;
     const state = join(context.stateRoot, 'project-publication', identity);
     const journal = JSON.parse(readFileSync(join(state, 'publication-journal.json'), 'utf8'));
     rmSync(journal.workspace_root, { recursive: true, force: true });
     directory(journal.workspace_root);
+    const before = fileContents(project, state);
     assert.throws(
       () => recoverPublication(context, {
         scope: 'project', projectIdentity: identity, releaseId: null
       }),
       (error) => error?.code === 'PATH_UNSAFE' || error?.code === 'RECOVERY_FAILED'
     );
+    assert.deepEqual(fileContents(project, state), before);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -345,32 +345,9 @@ test('project recovery rejects a journal bound to another project identity', () 
   directory(home);
   directory(project);
   try {
-    const context = resolveInvocationContext({
-      packageRoot, cwd: packageRoot, home, projectRoot: project, targets: ['omp']
-    });
-    const request = { scope: 'project', selectedTargets: ['omp'] };
-    const preview = publishDryRun(context, request);
-    const firstMutation = preview.phases[0].changes.find(({ action }) =>
-      action !== 'noop' && action !== 'preserve'
-    );
-    assert.ok(firstMutation);
-    const collisionPath = join(project, firstMutation.path);
-    let interrupted = false;
-    assert.throws(
-      () => publishApply(context, {
-        hooks: {
-          afterOperation: (operation) => {
-            if (operation.target === 'omp' && !interrupted) {
-              interrupted = true;
-              directory(join(collisionPath, '..'));
-              writeFileSync(collisionPath, 'external-collision\n', { mode: 0o600 });
-              throw new ControlPlaneError('CAS_CONFLICT');
-            }
-          }
-        }
-      }, request),
-      (error) => error?.code === 'ROLLBACK_FAILED'
-    );
+    const roots = { packageRoot, cwd: packageRoot, home, projectRoot: project, stateHome: join(root, 'state') };
+    const context = resolveInvocationContext({ ...roots, targets: ['omp'] });
+    killAfterFirstFile(roots);
     const identity = resolvePublicationProjectContext(context).projectIdentity;
     const state = join(context.stateRoot, 'project-publication', identity);
     const journalPath = join(state, 'publication-journal.json');
@@ -381,12 +358,14 @@ test('project recovery rejects a journal bound to another project identity', () 
     const marker = JSON.parse(readFileSync(markerPath, 'utf8'));
     marker.records.harness.project_identity = '0'.repeat(64);
     writeFileSync(markerPath, JSON.stringify(marker));
+    const before = fileContents(project, state);
     assert.throws(
       () => recoverPublication(context, {
         scope: 'project', projectIdentity: identity, releaseId: null
       }),
       (error) => error?.code === 'PATH_UNSAFE' || error?.code === 'RECOVERY_FAILED'
     );
+    assert.deepEqual(fileContents(project, state), before);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -461,7 +440,7 @@ test('publication returns CAS conflict without masking or deleting an external p
   }
 });
 
-test('post-first-promotion CAS conflict retains promoting journal, fails closed on recovery, and rolls back after reconciliation', () => {
+test('post-first-promotion CAS conflict retains promoting journal, and recovery rolls back around the colliding file', () => {
   const home = mkdtempSync(join(tmpdir(), 'evcrate-pub-post-cas-'));
   try {
     const context = resolveInvocationContext({ packageRoot, cwd: packageRoot, home, targets: ['omp'] });
@@ -511,20 +490,16 @@ test('post-first-promotion CAS conflict retains promoting journal, fails closed 
     assert.equal(readFileSync(historySentinel, 'utf8'), '{"history":"active"}\n');
     assert.equal(readFileSync(unrelatedSentinel, 'utf8'), 'user-data\n');
 
-    assert.throws(
-      () => recoverPublication(context),
-      (error) => error?.code === 'RECOVERY_FAILED'
-    );
-    assert.equal(readFileSync(targetConflictPath, 'utf8'), 'external-collision\n');
-
-    rmSync(targetConflictPath);
-
     const recovery = recoverPublication(context);
     assert.equal(recovery.action, 'recovered');
     assert.deepEqual(recovery.phases.map(({ phase, action }) => [phase, action]), [
       ['harness', 'rolled-back']
     ]);
     assert.equal(existsSync(join(state, 'publication-journal.json')), false);
+    assert.equal(readFileSync(targetConflictPath, 'utf8'), 'external-collision\n');
+    const saved = join(state, `recovered-${marker.records.harness.release_id}`, 'at-recovery', op1.path);
+    assert.equal(readFileSync(saved, 'utf8'), 'external-collision\n');
+    assert.equal(existsSync(join(home, changes[0].path)), false, 'the published file is undone');
 
     assert.equal(readFileSync(policy).equals(policyBytes), true);
     assert.equal(readFileSync(taskSentinel, 'utf8'), '{"task":"durable"}\n');

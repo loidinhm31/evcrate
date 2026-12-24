@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync,
-  writeFileSync
+  appendFileSync, chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
+  readdirSync, rmSync, writeFileSync
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -299,6 +299,73 @@ export const journalPath = (item) => stateFile(item, 'publication-journal.json')
 export const markerPath = (item) => stateFile(item, 'release-marker.json');
 export function readJson(path) { return JSON.parse(readFileSync(path, 'utf8')); }
 export function writeJson(path, value) { writeFileSync(path, canonicalJsonBytes(value)); }
+
+/**
+ * Remembers everything in a case. A journal names files by their inode, so each file also gets a second name
+ * outside the case, which keeps that inode.
+ */
+function recordCase(item) {
+  const kept = mkdtempSync(`${item.root}-kept-`);
+  const record = { folders: new Map(), files: new Map() };
+  for (const entry of readdirSync(item.root, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name);
+    const { mode, ino } = lstatSync(path);
+    if (entry.isDirectory()) record.folders.set(path, { mode: mode & 0o777, ino });
+    else {
+      assert.ok(entry.isFile(), `${path} is a file`);
+      const link = join(kept, String(record.files.size));
+      linkSync(path, link);
+      record.files.set(path, { mode: mode & 0o777, link, content: readFileSync(path) });
+    }
+  }
+  return record;
+}
+/** Brings a case back to what `recordCase` found: the same files with the same inodes, and nothing else. */
+function restoreCase(item, { folders, files }) {
+  const clear = (folder) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory() && folders.has(path)) clear(path);
+      else rmSync(path, { recursive: true });
+    }
+  };
+  clear(item.root);
+  for (const [path, { mode }] of folders) {
+    mkdirSync(path, { recursive: true });
+    chmodSync(path, mode);
+  }
+  for (const [path, { mode, link, content }] of files) {
+    linkSync(link, path);
+    chmodSync(path, mode);
+    // A test may have written into the file itself.
+    if (!readFileSync(path).equals(content)) writeFileSync(path, content);
+  }
+  // Only a folder cannot get its inode back. The journal names the one of the workspace.
+  const journal = readJson(journalPath(item));
+  const { ino } = lstatSync(journal.workspace_root);
+  assert.equal(journal.workspace_inode, folders.get(journal.workspace_root).ino);
+  assert.equal(journal.workspace_parent_inode, lstatSync(dirname(journal.workspace_root)).ino);
+  if (ino !== journal.workspace_inode) writeJson(journalPath(item), { ...journal, workspace_inode: ino });
+}
+/**
+ * Lends killed cases to tests. Making one takes two publishes, so a case is used again for the same `key`,
+ * after everything in it was put back. Cases that are in use at the same time are different ones.
+ */
+export function createCasePool() {
+  const free = new Map();
+  return async (key, make, task) => {
+    if (!free.has(key)) free.set(key, []);
+    let lent = free.get(key).pop();
+    if (lent === undefined) {
+      const item = await make();
+      lent = { item, record: recordCase(item) };
+    } else restoreCase(lent.item, lent.record);
+    const result = await task(lent.item);
+    free.get(key).push(lent);
+    return result;
+  };
+}
+
 /** The number of the operation for `path`, which names its files in the workspace. */
 export function operationIndex(journal, path) {
   const index = journal.operations.findIndex(({ destination }) => destination === path);

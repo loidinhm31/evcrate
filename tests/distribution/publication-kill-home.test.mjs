@@ -257,3 +257,73 @@ test('an empty release folder stays while the marker names it or an old clean-up
   assertSucceeded(await recover(item, packages.claude.v2), 'recover');
   assert.deepEqual([kept, unknown].map((path) => existsSync(path)), [true, false]);
 });
+
+test('empty project workspaces stay while an old clean-up is unfinished', async () => {
+  const { item, folder } = await publishedCase('project');
+  const empty = makeEmptyWorkspaces(folder);
+  const existing = () => empty.filter((path) => existsSync(path));
+  // The file is next to the marker, not in the project with the workspaces.
+  const cleanup = join(dirname(markerPath(item)), '.legacy-cleanup.json');
+  assert.notEqual(dirname(cleanup), dirname(empty[0]));
+  writeFileSync(cleanup, '{}');
+  assertSucceeded(await recover(item, packages.claude.v2), 'recover with an unfinished clean-up');
+  assert.deepEqual(existing(), empty);
+  rmSync(cleanup);
+  assertSucceeded(await recover(item, packages.claude.v2), 'recover');
+  assert.deepEqual(existing(), []);
+});
+
+/** Makes a call of node:fs in evcrate fail for the paths that end with `end`, from the first step on. */
+const failing = (call, end, error) => ({
+  actionAt: 1,
+  action: `const patched = process.getBuiltinModule('node:fs');
+    const original = patched.${call};
+    patched.${call} = (path, ...rest) => {
+      if (String(path).endsWith(${JSON.stringify(end)})) throw ${error};
+      return original(path, ...rest);
+    };
+    process.getBuiltinModule('node:module').syncBuiltinESMExports();`
+});
+const codeError = (code) => `Object.assign(new Error('${code}'), { code: '${code}' })`;
+
+test('only an expected failure to remove an empty workspace is passed over', limited, async (t) => {
+  const outcomes = {
+    ...Object.fromEntries(['EACCES', 'EPERM', 'EBUSY', 'ENOTEMPTY', 'EROFS'].map((code) => [code, [codeError(code), true]])),
+    EIO: [codeError('EIO'), false], ENOSPC: [codeError('ENOSPC'), false],
+    'a programming error': ["new TypeError('not a function')", false]
+  };
+  const calls = { 'removing the folder': 'rmdirSync', 'reading the folder': 'readdirSync' };
+  const all = Object.entries(outcomes).flatMap(([name, [error, isExpected]]) =>
+    Object.entries(calls).map(([what, call]) => ({ name: `${name} while ${what}`, error, isExpected, call })));
+  await Promise.all(all.map(({ name, error, isExpected, call }) => t.test(name, async () => {
+    const { item, folder } = await publishedCase('project');
+    const [broken, other] = makeEmptyWorkspaces(folder);
+    const result = await recover(item, packages.claude.v2, failing(call, broken, error));
+    assert.equal(existsSync(broken), true);
+    if (isExpected) {
+      assertSucceeded(result, 'recover');
+      assert.equal(existsSync(other), false, 'the other ones are removed');
+    } else assert.equal(result.code, 6, 'the error is reported');
+    // Nothing blocks the next run.
+    assertSucceeded(await recover(item, packages.claude.v2), 'next recover');
+    assertNoLeftovers(item);
+  })));
+});
+
+test('an older release that cannot be read is a failed recovery, not an internal error', async () => {
+  const name = 'nothing to replace';
+  const { steps } = references[name];
+  // The last marker names the older release.
+  const marked = steps.findLast(({ op, paths }) => op === 'rename' && paths[1].endsWith('/release-marker.json')).step;
+  const { item, older, olderFiles } = await prepared(SCENARIOS[name]);
+  assertKilled(await publish(item, packages.claude.v2, { killAt: marked + 1 }));
+  assert.equal(keptRelease(item), older);
+  const marker = readFileSync(markerPath(item));
+  const result = await recover(item, packages.claude.v2, failing('lstatSync', `release-${older}`, codeError('EACCES')));
+  assert.equal(result.errorCode, 'RECOVERY_FAILED');
+  assert.equal(result.code, 5);
+  assert.deepEqual(readFileSync(markerPath(item)), marker);
+  assertSucceeded(await recover(item, packages.claude.v2), 'recover');
+  assert.equal(keptRelease(item), older);
+  assert.deepEqual(files(releaseFolder(item, older)), olderFiles);
+});

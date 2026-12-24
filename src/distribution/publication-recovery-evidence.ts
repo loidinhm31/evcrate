@@ -1,17 +1,11 @@
-import { lstatSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { ControlPlaneError } from '../errors/control-plane-error.js';
-import { removePath } from '../filesystem/atomic.js';
 import { canonicalJsonBytes, hashBytes } from '../filesystem/hashing.js';
 import { containedPath } from '../filesystem/paths.js';
 import { isPlainObject } from '../protocol/json.js';
-import {
-  publicationMarkerRecord, publicationNode, publicationSnapshot, type PublicationNodeSnapshot
-} from './publication-inventory.js';
-import type {
-  PublicationJournal, PublicationJournalOperation, PublicationRecoveryOutcome, PublicationStateRecord
-} from './publication-recovery.js';
-import { moveAside, setAsideFolder } from './publication-set-aside.js';
+import { currentNode, isPresent, sameContent, saveChangedFiles } from './publication-file-plan.js';
+import { publicationMarkerRecord } from './publication-inventory.js';
+import type { PublicationJournal, PublicationRecoveryOutcome, PublicationStateRecord } from './publication-recovery.js';
 
 type Marker = Record<string, unknown>;
 
@@ -19,49 +13,8 @@ function fail(): never { throw new ControlPlaneError('RECOVERY_FAILED'); }
 function sameJson(left: unknown, right: unknown): boolean {
   return hashBytes(canonicalJsonBytes(left)) === hashBytes(canonicalJsonBytes(right));
 }
-export function sameNode(left: PublicationNodeSnapshot, right: PublicationNodeSnapshot): boolean {
-  const keys = ['present', 'kind', 'device', 'inode', 'size', 'hash'] as const;
-  return keys.every((key) => left[key] === right[key]);
-}
-export function sameContent(left: PublicationNodeSnapshot, right: PublicationNodeSnapshot): boolean {
-  return left.present === right.present && left.kind === right.kind && left.hash === right.hash;
-}
-function operationSnapshot(operation: PublicationJournalOperation, path: string): PublicationNodeSnapshot {
-  return publicationSnapshot(path, operation.target === 'advisor-controller');
-}
 function isDone(record: Marker | null): boolean {
   return record === null || record.status === 'complete' || record.status === 'recovered';
-}
-
-/** Removes a published file, but only when nobody changed it since `expected` was read. */
-export function removeUnchanged(path: string, expected: PublicationNodeSnapshot, controller: boolean): void {
-  if (!sameNode(publicationSnapshot(path, controller), expected)) fail();
-  removePath(path);
-}
-
-/**
- * Older engines replaced a file before they recorded it, so a kill in between left evcrate's file
- * without a record. A missing staged file shows that the replacement ran. With the old version in the
- * backups the file is removed. Without an old version nothing proves who made it, so it is kept aside.
- */
-export function clearUnrecordedFile(
-  journal: PublicationJournal, operation: PublicationJournalOperation, index: number,
-  destination: string, current: PublicationNodeSnapshot
-): void {
-  const workspace = resolve(journal.workspace_root);
-  if (journal.schema_version < 2 || journal.status !== 'promoting' || journal.workspace_device === null) fail();
-  if (operation.kind !== 'file' || current.kind !== 'file'
-    || operation.intendedHash === null || current.hash !== operation.intendedHash) fail();
-  if (lstatSync(join(workspace, 'stage'), { throwIfNoEntry: false })?.isDirectory() !== true) fail();
-  if (lstatSync(join(workspace, 'stage', String(index)), { throwIfNoEntry: false }) !== undefined) fail();
-  if (operation.before.present) {
-    if (operation.backup === null) fail();
-    if (!sameNode(publicationSnapshot(containedPath(workspace, operation.backup)), operation.before)) fail();
-    removeUnchanged(destination, current, false);
-    return;
-  }
-  if (!sameNode(publicationSnapshot(destination), current)) fail();
-  moveAside(setAsideFolder(journal), 'at-recovery', operation.destination, destination, operation.intendedHash);
 }
 
 /** The marker that recovery writes last is the proof that every file is restored and only clean-up is left. */
@@ -105,16 +58,23 @@ export function isPromotingMarker(journal: PublicationJournal, marker: Marker | 
   });
 }
 
-/** True when nothing is recorded, nothing is in the backups and every destination has its old content. */
-export function nothingReplaced(journal: PublicationJournal, workspacePresent: boolean): boolean {
+/**
+ * Undoes a publish that replaced nothing: saves the files that changed and returns true. Without proof that
+ * nothing was replaced, every file must have its old content. A promoting marker of this publish is no proof.
+ */
+export function undoneBeforeFirstFile(journal: PublicationJournal, marker: Marker | null, workspacePresent: boolean): boolean {
   if (journal.schema_version < 2 || journal.workspace_device === null || journal.status === 'committed'
-    || journal.operations.some((operation) => operation.promoted)) return false;
-  return journal.operations.every((operation) => {
-    if (workspacePresent && operation.backup !== null
-      && publicationNode(containedPath(journal.workspace_root, operation.backup)).present) return false;
-    const current = operationSnapshot(operation, containedPath(journal.destination_root, operation.destination));
-    return sameContent(current, operation.before);
-  });
+    || journal.operations.some(({ promoted, backup }) => promoted || (workspacePresent && backup !== null
+      && isPresent(containedPath(journal.workspace_root, backup))))) return false;
+  const isPrevious = isPreviousMarker(journal, marker);
+  const isKnown = journalRecords(journal).every(([phase]) => publicationMarkerRecord(marker, phase) !== null)
+    || journal.operations.every(({ before }) => !before.present);
+  if (journal.status === 'staged' || (isPrevious && isKnown)) {
+    saveChangedFiles(journal);
+    return true;
+  }
+  return (isPrevious || isPromotingMarker(journal, marker)) && journal.operations.every((operation) =>
+    sameContent(currentNode(journal, operation), operation.before));
 }
 
 /**

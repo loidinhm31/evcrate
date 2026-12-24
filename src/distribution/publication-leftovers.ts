@@ -15,6 +15,18 @@ const WORKSPACE_NAMES: Readonly<Record<PublicationScope, RegExp>> = {
 /** What a publish makes in its workspace before it writes the journal. */
 const EARLY_FOLDERS: ReadonlySet<string> = new Set(['stage', 'progress']);
 
+/** Why a folder may stay: it is gone, in use, not empty after all, behind a link, or not evcrate's to change. */
+const EXPECTED_FAILURES: ReadonlySet<unknown> = new Set([
+  'ENOENT', 'ENOTDIR', 'ENOTEMPTY', 'EEXIST', 'EACCES', 'EPERM', 'EBUSY', 'EROFS', 'PATH_UNSAFE'
+]);
+
+function attempt<T>(task: () => T, otherwise: T): T {
+  try { return task(); } catch (error) {
+    if (EXPECTED_FAILURES.has((error as NodeJS.ErrnoException).code)) return otherwise;
+    throw error;
+  }
+}
+
 function isRealDirectory(path: string): boolean {
   return lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
 }
@@ -43,18 +55,17 @@ function removeEmptyWorkspace(root: string): boolean {
 /**
  * A publish that is killed before it writes its journal leaves an empty workspace in `parent` that no
  * record mentions. The caller holds the publish lock and makes sure that no journal exists. Such a
- * folder does no harm, so one that cannot be read or removed is left and never fails the command.
+ * folder does no harm, so one that cannot be read or removed is left and does not fail the command.
+ * Other errors, such as a damaged disk, are reported.
  */
 export function removeEmptyWorkspaces(parent: string, scope: PublicationScope, marker: Marker | null): void {
   const root = resolve(parent);
-  const attempt = <T>(task: () => T, otherwise: T): T => {
-    try { return task(); } catch { return otherwise; }
-  };
-  const candidates = attempt(() => {
+  const named = namedWorkspaces(marker);
+  const names = attempt(() => {
     assertNoSymlinkAncestors(root);
-    const named = namedWorkspaces(marker);
-    return readdirSync(root).filter((name) => WORKSPACE_NAMES[scope].test(name) && !named.has(name));
+    return readdirSync(root);
   }, []);
+  const candidates = names.filter((name) => WORKSPACE_NAMES[scope].test(name) && !named.has(name));
   const removed = candidates.filter((name) => attempt(() => removeEmptyWorkspace(join(root, name)), false));
   if (removed.length > 0) attempt(() => syncDirectory(root), undefined);
 }

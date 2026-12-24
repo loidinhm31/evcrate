@@ -23,11 +23,13 @@ import {
 import { writeReleaseMarker, RELEASE_MARKER_NAME } from '../filesystem/locking.js';
 import { retiredBindingCleanupDestination } from './publication-cleanup.js';
 import {
-  clearPromotingMarker, clearUnrecordedFile, isPreviousMarker, isPromotingMarker, nothingReplaced,
-  onlyCleanupLeft, removeUnchanged, sameContent, sameNode as same
+  fileNode, keepsPersonFiles, MAX_FILE_ATTEMPTS, planFile, sameContent, sameNode as same, saveFilesBeforeCleanup
+} from './publication-file-plan.js';
+import {
+  clearPromotingMarker, isPreviousMarker, isPromotingMarker, onlyCleanupLeft, undoneBeforeFirstFile
 } from './publication-recovery-evidence.js';
 import { removeEmptyWorkspaces } from './publication-leftovers.js';
-import { clearPartialCopy, setAsideFolder } from './publication-set-aside.js';
+import { clearPartialCopy, copyAside, moveAside, setAsideFolder } from './publication-set-aside.js';
 
 export const PUBLICATION_JOURNAL_NAME = 'publication-journal.json';
 export interface PublicationJournalOperation {
@@ -1132,8 +1134,10 @@ function finishedRecord(
 function keptRelease(stateRoot: string, record: Record<string, unknown>): string | null {
   const id = record.retained_release_id;
   if (typeof id !== 'string') return null;
-  const folder = lstatSync(join(resolve(stateRoot), `release-${id}`), { throwIfNoEntry: false });
-  return folder?.isDirectory() === true ? id : null;
+  try {
+    const folder = lstatSync(join(resolve(stateRoot), `release-${id}`), { throwIfNoEntry: false });
+    return folder?.isDirectory() === true ? id : null;
+  } catch { return fail(); }
 }
 function recoveredMarker(
   journal: PublicationJournal, preservedHarness: Record<string, unknown> | null = null
@@ -1241,6 +1245,52 @@ function assertMarkerMatches(
     ? ['promoting'] : ['promoting', 'complete'];
   if (!allowedStatuses.includes(marker.status as string)) fail();
 }
+/** Removes a published file, but only when nobody changed it since `expected` was read. */
+function removeUnchanged(path: string, expected: PublicationNodeSnapshot, controller: boolean): void {
+  if (!same(snapshot(path, controller), expected)) fail();
+  removePath(path);
+}
+
+/**
+ * Brings one file to its final state. It starts again when the person changes the file in the meantime, and
+ * fails when that does not end. The next recovery can go on from there.
+ */
+function settleFile(
+  journal: PublicationJournal, operation: PublicationJournalOperation, index: number, attempts = MAX_FILE_ATTEMPTS
+): void {
+  if (attempts === 0) fail();
+  const { step, save, current, hasBackup } = planFile(journal, operation, index);
+  const [destination, folder] = [containedPath(journal.destination_root, operation.destination), setAsideFolder(journal)];
+  const backup = operation.backup === null ? null : safeBackup(journal.workspace_root, operation.backup);
+  if (step === 'keep') {
+    if (save) copyAside(folder, 'at-recovery', operation.destination, destination);
+    if (!hasBackup || backup === null) return;
+    // A release that is kept stays complete.
+    if (journal.status === 'committed' && journal.retain_transaction) {
+      copyAside(folder, 'before-publish', operation.destination, backup);
+    } else moveAside(folder, 'before-publish', operation.destination, backup, operation.before.hash);
+    return;
+  }
+  if (step === 'finish') {
+    if (backup !== null && !journal.retain_transaction) removePath(backup);
+    return;
+  }
+  const isUnchanged = (expected: PublicationNodeSnapshot): boolean => same(fileNode(destination), expected);
+  if (step === 'set-aside') {
+    if (!isUnchanged(current)) fail();
+    moveAside(folder, 'at-recovery', operation.destination, destination, operation.intendedHash ?? fail());
+    return;
+  }
+  if (!isUnchanged(current)) return settleFile(journal, operation, index, attempts - 1);
+  if (current.present) removePath(destination);
+  if (step === 'remove' || backup === null) return;
+  // Without the record, a kill before the rename cannot make a later edit look like a lost backup.
+  removePath(join(resolve(journal.workspace_root), 'progress', `${index}.json`));
+  ensureParent(destination);
+  if (!isUnchanged({ present: false })) return settleFile(journal, operation, index, attempts - 1);
+  renameSync(backup, destination);
+  if (!isUnchanged(operation.before)) fail();
+}
 export function recoverPublicationUnlocked(
   stateRoot: string, homeRoot: string, expectedReleaseId: string | null = null,
   expectedProjectIdentity: string | null = null
@@ -1313,6 +1363,8 @@ export function recoverPublicationUnlocked(
   const transactionRoot = resolve(journal.workspace_root);
   if (onlyCleanupLeft(journal, currentMarker, recoveredMarker(journal, preservedHarness))) {
     if (workspacePresent(transactionRoot)) assertWorkspaceIdentity(journal, transactionRoot);
+    // The next publish replaces a managed file that was edited since the killed recovery restored it.
+    saveFilesBeforeCleanup(journal);
     return finishRollback(stateRoot, journal);
   }
   const previousMarker = isPreviousMarker(journal, currentMarker);
@@ -1323,8 +1375,8 @@ export function recoverPublicationUnlocked(
     assertWorkspaceIdentity(journal, transactionRoot);
     assertPromotionEvidence(journal, transactionRoot);
   }
-  if ((previousMarker || isPromotingMarker(journal, currentMarker)) && nothingReplaced(journal, transactionPresent)) {
-    if (!previousMarker) writeReleaseMarker(stateRoot, recoveredMarker(journal, preservedHarness));
+  if (undoneBeforeFirstFile(journal, currentMarker, transactionPresent)) {
+    if (isPromotingMarker(journal, currentMarker)) writeReleaseMarker(stateRoot, recoveredMarker(journal, preservedHarness));
     return finishRollback(stateRoot, journal);
   }
   if (previousMarker) assertMarkerMatches(stateRoot, journal, expectedProjectIdentity);
@@ -1334,7 +1386,15 @@ export function recoverPublicationUnlocked(
     }
     if (journal.status !== 'committed' || (journal.retain_transaction && finished === null)) fail();
   }
+  // Everything that is refused is found before the first change.
   for (const [index, operation] of journal.operations.entries()) {
+    if (keepsPersonFiles(journal, operation)) planFile(journal, operation, index);
+  }
+  for (const [index, operation] of journal.operations.entries()) {
+    if (keepsPersonFiles(journal, operation)) {
+      settleFile(journal, operation, index);
+      continue;
+    }
     const controller = operation.target === 'advisor-controller';
     const destination = safeDestination(homeRoot, operation.destination);
     const current = snapshot(destination, controller);
@@ -1360,7 +1420,7 @@ export function recoverPublicationUnlocked(
         }
         continue;
       }
-      if (current.present) clearUnrecordedFile(journal, operation, index, destination, current);
+      if (current.present) fail();
       if (before.present) {
         if (operation.backup === null) fail('RECOVERY_FAILED');
         const backup = safeBackup(transactionRoot, operation.backup);
@@ -1403,6 +1463,7 @@ export function recoverPublicationUnlocked(
   if (journal.status === 'committed') {
     const retained = finished === null ? journal.retained_release_id : keptRelease(stateRoot, finished);
     writeReleaseMarker(stateRoot, committedMarker({ ...journal, retained_release_id: retained }, preservedHarness));
+    clearPartialCopy(setAsideFolder(journal));
     cleanup(stateRoot, transactionRoot, journal.retain_transaction);
     return { action: 'finalized', releaseId: journal.release_id, selectedTargets: journal.selected_targets, bindingOrder: journal.binding_order };
   }

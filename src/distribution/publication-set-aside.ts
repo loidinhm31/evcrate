@@ -5,9 +5,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { ControlPlaneError } from '../errors/control-plane-error.js';
 import { shouldSync, syncDirectory } from '../filesystem/atomic.js';
 import { hashBytes, readBoundedFile } from '../filesystem/hashing.js';
-import {
-  assertNoSymlinkAncestors, assertRealDirectory, assertRegularFile, containedPath
-} from '../filesystem/paths.js';
+import { assertNoSymlinkAncestors, assertRealDirectory, assertRegularFile, containedPath } from '../filesystem/paths.js';
 import { MAX_PUBLICATION_FILE_BYTES } from './publication-inventory.js';
 import type { PublicationJournal } from './publication-recovery.js';
 
@@ -26,12 +24,8 @@ function guarded<T>(task: () => T): T {
     return fail();
   }
 }
-function exists(path: string): boolean {
-  return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
-}
-function hashOf(path: string): string {
-  return hashBytes(readBoundedFile(path, MAX_PUBLICATION_FILE_BYTES));
-}
+function exists(path: string): boolean { return lstatSync(path, { throwIfNoEntry: false }) !== undefined; }
+function hashOf(path: string): string { return hashBytes(readBoundedFile(path, MAX_PUBLICATION_FILE_BYTES)); }
 
 /** The folder for files that recovery keeps for the person. It is on the volume of the publish workspace. */
 export function setAsideFolder(
@@ -78,12 +72,17 @@ function createParents(folder: string, target: string): void {
   }
 }
 
+function* versions(folder: string, area: SetAsideArea, path: string): Generator<string> {
+  for (let version = 0; version < MAX_VERSIONS; version += 1) {
+    yield containedPath(folder, `${area}/${path}${version === 0 ? '' : `.${version}`}`);
+  }
+}
+
 /** Finds the file that already holds this content, or else the first free name. */
 function findVersion(
   folder: string, area: SetAsideArea, path: string, hash: string
 ): { readonly target: string; readonly saved: boolean } {
-  for (let version = 0; version < MAX_VERSIONS; version += 1) {
-    const target = containedPath(folder, `${area}/${path}${version === 0 ? '' : `.${version}`}`);
+  for (const target of versions(folder, area, path)) {
     if (!exists(target)) return { target, saved: false };
     assertRegularFile(target);
     if (hashOf(target) === hash) return { target, saved: true };
@@ -99,15 +98,22 @@ function sameFile(left: string, right: string): boolean {
   return first !== undefined && second !== undefined && first.ino === second.ino && first.dev === second.dev;
 }
 
-/** Takes a wrong file back out of the folder, unless that could remove or replace the only copy of a file. */
-function takeBack(source: string, target: string): void {
-  if (!exists(source)) renameSync(target, source);
-  else if (sameFile(source, target)) unlinkSync(target);
+/** True when a file with this content is in the folder, under any of its names. Creates nothing. */
+export function isSaved(folder: string, area: SetAsideArea, path: string, hash: string): boolean {
+  return guarded(() => {
+    for (const target of versions(folder, area, path)) if (holds(target, hash)) return true;
+    return false;
+  });
 }
 
-function keepOnly(source: string, target: string, hash: string): void {
+/**
+ * Fails for a wrong file and takes it back out of the folder, unless that could remove the only copy of it.
+ * A linked file never left its source, so an empty source means that the person deleted or moved the file.
+ */
+function keepOnly(source: string, target: string, hash: string, linked: boolean): void {
   if (holds(target, hash)) return;
-  takeBack(source, target);
+  if (sameFile(source, target)) unlinkSync(target);
+  else if (!linked && !exists(source)) renameSync(target, source);
   fail();
 }
 
@@ -127,11 +133,11 @@ function place(source: string, target: string, hash: string): void {
     renameSync(source, target);
     linked = false;
   }
-  keepOnly(source, target, hash);
+  keepOnly(source, target, hash, linked);
   syncDirectory(dirname(target));
-  // The sync takes long enough for another change.
-  keepOnly(source, target, hash);
   if (!linked) return;
+  // The sync takes long enough for another change.
+  keepOnly(source, target, hash, linked);
   // A file that was put at the source after the link is not the one that was saved.
   if (!sameFile(source, target)) fail();
   unlinkSync(source);

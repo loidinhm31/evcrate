@@ -167,12 +167,7 @@ test('a file without a record is left alone when the proof is incomplete', limit
       mkdirSync(join(item.root, 'empty'));
       symlinkSync(join(item.root, 'empty'), dirname(staged));
     }],
-    'update, still staged': ['update', ({ staged, file }) => writeFileSync(staged, readFileSync(file))],
-    'create, still staged': ['create', ({ staged, file }) => writeFileSync(staged, readFileSync(file))],
-    'update, other backup': ['update', ({ backup }) => writeFileSync(backup, 'not the recorded old file\n')],
-    'update, no backup': ['update', ({ backup }) => rmSync(backup)],
-    'update, other content': ['update', ({ file }) => writeFileSync(file, 'written by the person\n')],
-    'create, other content': ['create', ({ file }) => writeFileSync(file, 'written by the person\n')]
+    'update, other backup': ['update', ({ backup }) => writeFileSync(backup, 'not the recorded old file\n')]
   };
   await each(t, samples, async ([kind, damage]) => {
     const stuck = await stuckUpgrade(kind, 'project');
@@ -184,6 +179,34 @@ test('a file without a record is left alone when the proof is incomplete', limit
     assert.deepEqual(existsSync(stuck.backup) ? readFileSync(stuck.backup) : null, backup, 'its backup stays');
     assert.deepEqual(savedFiles(stuck.item), {});
     assertPersonFiles(stuck.item);
+  });
+});
+
+test('a file without a record that evcrate did not place stays as the file of the person', limited, async (t) => {
+  const samples = {
+    'update, still staged': ['update', ({ staged, file }) => writeFileSync(staged, readFileSync(file))],
+    'create, still staged': ['create', ({ staged, file }) => writeFileSync(staged, readFileSync(file))],
+    'update, no backup': ['update', ({ backup }) => rmSync(backup)],
+    'update, other content': ['update', ({ file }) => writeFileSync(file, 'written by the person\n')],
+    'create, other content': ['create', ({ file }) => writeFileSync(file, 'written by the person\n')]
+  };
+  const { before } = upgrades.project;
+  await each(t, samples, async ([kind, damage]) => {
+    const stuck = await stuckUpgrade(kind, 'project');
+    damage(stuck);
+    const [file, backup] = [stuck.file, stuck.backup]
+      .map((path) => (existsSync(path) ? readFileSync(path, 'utf8') : null));
+    const result = await recover(stuck.item, packages.claude.v2);
+    assertSucceeded(result, 'recover');
+    assert.equal(readFileSync(stuck.file, 'utf8'), file, 'the file stays');
+    const path = skillPath('claude', { update: UPDATED, create: CREATED }[kind]);
+    assert.deepEqual(savedFiles(stuck.item), {
+      [`at-recovery/${path}`]: file, ...(backup === null ? {} : { [`before-publish/${path}`]: backup })
+    });
+    const others = (tree) => Object.fromEntries(Object.entries(tree).filter(([name]) => name !== path));
+    assert.deepEqual(others(readPublishedTree(stuck.item)), others(before), 'the other files are undone');
+    assertPersonFiles(stuck.item);
+    assertNoLeftovers(stuck.item);
   });
 });
 
