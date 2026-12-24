@@ -590,12 +590,18 @@ test('Recover asks first, for the home and for the project', async (t) => {
   const calls = fakeEngine(context, {});
   const refused = await runMenu(context.runtime, [...RECOVER, ENTER, ...NO, ...QUIT]);
   assert.deepEqual([refused.commands, calls], [[], []]);
-  assertInOrder(refused.text, ['It can fail (exit code 5)', 'Stop all agent processes', 'Recover now?', 'Nothing was changed.']);
+  assertInOrder(refused.text, [
+    'Files you changed since then stay as they are, and files you deleted stay missing.',
+    'A deleted file comes back only if evcrate still has to put its old version back.',
+    'Copies of changed files go to ~/.evcrate/publication/recovered-<id>/. Do not commit that folder',
+    'Stop all agent processes', 'Recover now?', 'Nothing was changed.'
+  ]);
 
   const home = await runMenu(context.runtime, [...RECOVER, ENTER, ...YES, ...QUIT]);
   assert.deepEqual(home.commands, ['recover --scope home']);
   const project = await runMenu(context.runtime, [...RECOVER, DOWN, ENTER, ...YES, ...QUIT]);
   assert.deepEqual(project.commands, [`recover --scope project --project-root=${context.env.projectRoot}`]);
+  assertInOrder(project.text, ['Copies of changed files go to .evcrate-recovered-<id>/ in the project.', 'Recover now?']);
   assert.deepEqual(calls, ['recover home', 'recover project']);
 });
 

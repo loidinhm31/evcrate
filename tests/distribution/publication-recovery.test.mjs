@@ -1042,8 +1042,7 @@ test('historical recovery refuses forged operations and CAS changes before touch
     (journal) => { journal.binding_order = ['.evcrate/bin', '.agents/skills', '.codex']; },
     (journal) => { journal.managed_paths = { codex: { '.agents/skills': ['owned.md'] } }; },
     (journal) => { journal.records.harness = { ...journal.records.harness, selected_targets: ['omp'], binding_order: ['.omp'] }; },
-    (journal) => { journal.operations.push(structuredClone(journal.operations[0])); },
-    (_journal, item) => { writeFileSync(item.destination, 'user changed destination'); }
+    (journal) => { journal.operations.push(structuredClone(journal.operations[0])); }
   ]) {
     const value = fixture('evcrate-predecessor-refusal-');
     try {
@@ -1062,6 +1061,25 @@ test('historical recovery refuses forged operations and CAS changes before touch
     } finally {
       rmSync(value.root, { recursive: true, force: true });
     }
+  }
+});
+
+test('historical recovery keeps a changed destination and saves both versions', () => {
+  const value = fixture('evcrate-predecessor-changed-');
+  try {
+    const item = recordedJournal(value, 'home', 'codex', '.agents', ['.agents', '.codex'], 'promoting');
+    writeFileSync(item.destination, 'user changed destination');
+    const outcome = recoverAndMigrateHomeStateUnlocked(value.state, value.home);
+    assert.equal(outcome.action, 'rolled-back');
+    assert.equal(readFileSync(item.destination, 'utf8'), 'user changed destination');
+    assert.equal(readFileSync(item.user, 'utf8'), 'untouched user bytes');
+    const saved = join(value.state, `recovered-${item.journal.release_id}`);
+    const path = item.journal.operations[0].destination;
+    assert.equal(readFileSync(join(saved, 'at-recovery', path), 'utf8'), 'user changed destination');
+    assert.equal(readFileSync(join(saved, 'before-publish', path), 'utf8'), 'old owned bytes');
+    assert.equal(existsSync(join(value.state, 'publication-journal.json')), false);
+  } finally {
+    rmSync(value.root, { recursive: true, force: true });
   }
 });
 

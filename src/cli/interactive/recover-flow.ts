@@ -43,13 +43,17 @@ export function chooseDestination(
   });
 }
 
-/** Runs the recovery of an interrupted publish, which can fail. It always asks first. */
+/** Runs the recovery of an interrupted publish. It always asks first. */
 export async function recoverDestination(
   { terminal, bridge }: MenuContext, destination: Destination
 ): Promise<AreaOutcome> {
+  const folder = destination.scope === 'home'
+    ? '~/.evcrate/publication/recovered-<id>/' : '.evcrate-recovered-<id>/ in the project';
   writeLines(terminal, [
     `Recovery finishes or undoes an interrupted publish to ${destination.name}.`,
-    'It can fail (exit code 5), and evcrate may then be unable to publish or recover there.',
+    'Files you changed since then stay as they are, and files you deleted stay missing.',
+    'A deleted file comes back only if evcrate still has to put its old version back.',
+    `Copies of changed files go to ${folder}. Do not commit that folder: it can hold settings.`,
     'Stop all agent processes that use these harnesses first.'
   ]);
   const answer = await confirm(terminal, 'Recover now?');

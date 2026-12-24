@@ -189,10 +189,21 @@ function journalFor(
   };
 }
 function stageOperation(transaction: string, operation: PlannedPublicationOperation, index: number): void {
-  const stage = join(transaction, 'stage');
-  if (operation.content !== null) writeAtomicProjectionFile(
-    join(stage, String(index)), operation.content, operation.executable ?? false
+  // A delete stages an empty file. It exists until the old file is in backups/, which tells
+  // "recorded, not deleted yet" from "deleted, backup lost".
+  writeAtomicProjectionFile(
+    join(transaction, 'stage', String(index)), operation.content ?? new Uint8Array(), operation.executable ?? false
   );
+}
+/**
+ * A rename keeps the snapshot, so the staged file already shows what the published file will be.
+ * Recovery refuses a record with other content than planned, so a damaged staged file gets none.
+ */
+function stagedSnapshot(transaction: string, operation: PlannedPublicationOperation, index: number): PublicationNodeSnapshot {
+  if (operation.content === null) return Object.freeze({ present: false });
+  const staged = publicationSnapshot(join(transaction, 'stage', String(index)));
+  if (!staged.present || staged.kind !== 'file' || staged.hash !== operation.intendedHash) fail();
+  return staged;
 }
 function backupDestination(transaction: string, operation: PlannedPublicationOperation, index: number): string | null {
   if (!operation.beforeSnapshot.present) return null;
@@ -220,15 +231,17 @@ function promoteOperation(
   transaction: string,
   operation: PlannedPublicationOperation,
   index: number,
+  intended: PublicationNodeSnapshot,
   touchedDirs?: Set<string>
-): PublicationNodeSnapshot {
+): void {
   assertBefore(operation);
   const backup = backupDestination(transaction, operation, index);
   if (operation.content !== null) {
     ensureDestinationParent(operation.destination);
     renameSync(join(transaction, 'stage', String(index)), operation.destination);
   } else if (operation.action === 'delete') {
-    removePath(operation.destination);
+    // The backup rename already removed the file. One that is there now is the person's.
+    removePath(join(transaction, 'stage', String(index)));
   }
   if (touchedDirs) {
     touchedDirs.add(dirname(operation.destination));
@@ -237,7 +250,7 @@ function promoteOperation(
     syncDirectory(dirname(operation.destination));
     if (backup !== null) syncDirectory(dirname(backup));
   }
-  return assertIntended(operation);
+  if (!sameSnapshot(publicationSnapshot(operation.destination), intended)) fail('CAS_CONFLICT');
 }
 function transactionBytes(root: string): number {
   let bytes = 0;
@@ -321,11 +334,12 @@ function retainedMarkerIds(marker: Record<string, unknown> | null): readonly str
 function cleanupReleases(
   stateRoot: string, current: string | null, priors: readonly string[], now: number
 ): string | null {
+  const known = new Set([current, ...priors].filter((value): value is string => value !== null));
   const candidates: Array<{ id: string; path: string; age: number; bytes: number }> = [];
   for (const name of readdirSync(stateRoot)) {
-    if (!name.startsWith('release-') || name === RELEASE_MARKER_NAME) continue;
     const id = name.slice('release-'.length);
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(id)) fail('RECOVERY_FAILED');
+    // A killed publish can leave a release that no marker names. It may hold a person's files, so it stays.
+    if (!name.startsWith('release-') || name === RELEASE_MARKER_NAME || !known.has(id)) continue;
     const path = join(stateRoot, name);
     try {
       assertRealDirectory(path);
@@ -338,8 +352,6 @@ function cleanupReleases(
       fail('RECOVERY_FAILED');
     }
   }
-  const known = new Set([current, ...priors].filter((value): value is string => value !== null));
-  if (candidates.some(({ id }) => !known.has(id))) fail('RECOVERY_FAILED');
   const find = (id: string | null): { id: string; path: string; age: number; bytes: number } | undefined =>
     id === null ? undefined : candidates.find((candidate) => candidate.id === id);
   let retained = find(current);
@@ -490,10 +502,12 @@ function assertProjectApplyResultBudget(
 function restoreNoPromotion(
   stateRoot: string, transactionRoot: string, previousMarker: Record<string, unknown> | null
 ): void {
-  removePath(transactionRoot);
-  removePath(join(stateRoot, PUBLICATION_JOURNAL_NAME));
+  // The journal goes last: recovery needs it to finish an undo that was killed.
   if (previousMarker === null) removePath(markerPath(stateRoot));
   else writeAtomicFile(markerPath(stateRoot), canonicalJsonBytes(previousMarker));
+  syncDirectory(stateRoot);
+  removePath(transactionRoot);
+  removePath(join(stateRoot, PUBLICATION_JOURNAL_NAME));
   syncDirectory(stateRoot);
 }
 function existingRealAncestor(path: string): string {
@@ -626,15 +640,17 @@ function applyTransaction(
       options.hooks?.beforeOperation?.(item.operation, workIndex);
       assertBefore(item.operation);
       stageOperation(descriptor.transactionWorkspaceRoot, item.operation, item.journalIndex);
-      promotionStarted = true;
-      const intended = promoteOperation(
-        descriptor.transactionWorkspaceRoot, item.operation, item.journalIndex, touchedDirs
-      );
+      const intended = stagedSnapshot(descriptor.transactionWorkspaceRoot, item.operation, item.journalIndex);
       const entry = mutable.operations[item.journalIndex];
       if (!entry) fail();
       entry.promoted = true;
       entry.intended = intended;
+      promotionStarted = true;
+      // The record comes first: a published file never changes without one.
       writeProgress(descriptor.transactionWorkspaceRoot, item.journalIndex, entry);
+      promoteOperation(
+        descriptor.transactionWorkspaceRoot, item.operation, item.journalIndex, intended, touchedDirs
+      );
       options.hooks?.afterOperation?.(item.operation, workIndex);
     }
     for (const dir of touchedDirs) syncDirectory(dir);
@@ -841,6 +857,12 @@ export function publishDryRun(
   const plan = homePublicationPlan(context, stateRoot, marker);
   return dryRunPayload(plan, { destinationRoot: context.homeRoot, previousMarker: marker });
 }
+function hasUnfinishedPublication(stateRoot: string, marker: Record<string, unknown> | null): boolean {
+  const record = marker?.schema_version === 2 || marker?.schema_version === 3
+    ? publicationMarkerRecord(marker, 'harness') : marker;
+  return record?.status === 'promoting'
+    || lstatSync(join(stateRoot, PUBLICATION_JOURNAL_NAME), { throwIfNoEntry: false }) !== undefined;
+}
 export function publishApply(
   context: InvocationContext, options: PublicationOptions = {},
   request: PublishRequestPayload = { scope: 'home', selectedTargets: context.selectedTargetIds }
@@ -851,14 +873,19 @@ export function publishApply(
     const identity = projectContext.projectIdentity;
     const projectState = projectStateRoot(context, identity);
     const earlyMarker = readOptionalPublicationMarker(markerPath(projectState));
-    const earlyPlans = createPublicationPlanSet(context, {
-      scope: 'project', priorManagedOwnership: projectPriorOwnership(earlyMarker)
-    });
-    const earlyDescriptor = createTransactionDescriptor(
-      earlyPlans.harness, 'harness', 'project', randomUUID().replaceAll('-', ''),
-      projectContext.canonicalRoot, projectState, identity
-    );
-    preflightTransaction(earlyDescriptor, earlyPlans.harness);
+    // Refuse an unusable destination before any state is created. An unfinished publish has state
+    // already, and its marker lists files it did not publish yet, so it is recovered first; the
+    // same check then runs in applyTransaction.
+    if (!hasUnfinishedPublication(projectState, earlyMarker)) {
+      const earlyPlans = createPublicationPlanSet(context, {
+        scope: 'project', priorManagedOwnership: projectPriorOwnership(earlyMarker)
+      });
+      const earlyDescriptor = createTransactionDescriptor(
+        earlyPlans.harness, 'harness', 'project', randomUUID().replaceAll('-', ''),
+        projectContext.canonicalRoot, projectState, identity
+      );
+      preflightTransaction(earlyDescriptor, earlyPlans.harness);
+    }
     return withPublishLock(projectState, () => {
       recoverAndMigrateProjectStateUnlocked(projectState, projectContext.canonicalRoot, identity);
       const projectMarker = readOptionalPublicationMarker(markerPath(projectState));

@@ -178,9 +178,82 @@ Good to know:
 
 ### Recover
 
-Finishes or undoes a publish that was interrupted. Choose `Home` or `This project`, stop running agents, then answer `Recover now?`.
+Finishes or undoes a publish that was interrupted, for example because its process was killed. Choose `Home` or `This project`, stop running agents, then answer `Recover now?`.
 
-**Recovery can fail**, with exit code 5 and `RECOVERY_FAILED`. Files of the interrupted publish can then stay in the folder, and evcrate may be unable to publish or recover there again: no evcrate command clears that state. Do not delete what it leaves behind, because it can hold the only copies of files the publish replaced: the `release-*` folders in `~/.evcrate/publication/` for `Home`, or the `.evcrate-publish-*` folder in the project for `This project`.
+By command, run `evcrate recover --scope home`, or `evcrate recover --scope project` in the project. `evcrate publish --apply` to the same place also recovers first, then publishes. If recovery itself is interrupted, run it again.
+
+#### What happens to your files
+
+- A file you changed after the interruption stays as it is. After a publish by evcrate 2.0 or older, `recover` is [refused](#publishes-by-an-older-evcrate) instead.
+- A file you deleted stays missing until the next publish. The exception is a file whose old version evcrate still has to put back: that one comes back.
+- The next publish works as usual, so it can replace your changed files again. Take what you need from the `recovered` folder.
+
+#### The `recovered` folder
+
+Recovery makes this folder only when it has something to keep for you:
+
+- `Home`: `~/.evcrate/publication/recovered-<id>/`
+- `This project`: `.evcrate-recovered-<id>/` in the project
+
+| Part | What it holds |
+|---|---|
+| `at-recovery/` | Changed files, as they were when recovery ran. A file with evcrate's content is moved here when nothing proves that evcrate made it |
+| `before-publish/` | The old versions of files that recovery did not put back, because your changed file is in their place |
+
+When a file has more than one version to keep, the next ones end in `.1`, `.2` and so on.
+
+**Do not commit this folder.** It can hold copies of settings files, and those can contain secrets. You can delete it when `recover` has ended without an error and you have taken what you need.
+
+#### What else can be left behind
+
+- **Other `release-*` folders** in `~/.evcrate/publication/`. evcrate can keep the folder of the last publish, and does not delete folders it does not know. When `recover` has ended without an error, you can delete the older ones. Keep the file `release-marker.json`.
+- **Empty folders** that an undone publish had made for its new files. You can delete them.
+- **An empty lock file**, when evcrate was killed while it took the lock. Commands then fail with `PUBLICATION_FAILED`. Wait 60 seconds and run the command again, which clears the lock. If the error stays, see [below](#when-recovery-is-refused).
+
+#### When recovery is refused
+
+`recover` then ends with one of the errors in the table below. The error does not name the file. Until `recover` succeeds, do not delete the working folder of the publish, because it can hold the only copies of your old files: `release-<id>/` in `~/.evcrate/publication/`, or `.evcrate-publish-<id>/` in the project. The one exception is [listed below](#publishes-by-an-older-evcrate).
+
+The file `publication-journal.json` lists the files of the publish (`destination`) and where the working folder keeps each old version (`backup`). It is in `~/.evcrate/publication/` for `Home`, and in a folder below `~/.local/state/evcrate/project-publication/` for `This project`. Do not edit it, but check these values first:
+
+- With `"schema_version": 1` or `"workspace_device": null`, an older evcrate made the publish. Follow [the steps for that](#publishes-by-an-older-evcrate) instead of the table.
+- `"status": "committed"` means that the publish had replaced all files. Two rows of the table then say something else.
+
+| Error (exit code) | Cause | What to do before you run `recover` again |
+|---|---|---|
+| `RECOVERY_FAILED` (5), or `PATH_UNSAFE` (3) for a link or special file | A folder, a link, a special file such as a pipe, a file over 16 MiB or a file you cannot read is where evcrate publishes a file | Move it away. For a file you cannot read, you can also give yourself read access |
+| `RECOVERY_FAILED` (5), `CAS_CONFLICT` (4) or `PATH_UNSAFE` (3) | Another program keeps changing a file | Stop that program |
+| `RECOVERY_FAILED` (5) | An old version in `backups/` of the working folder was changed or is lost | Copy your own version of the file elsewhere if you changed it. Then put the old version in the file's place, for example from Git, and move a changed one out of `backups/`. With `"status": "committed"`, only move the changed one out |
+| `RECOVERY_FAILED` (5) | The working folder was deleted | Copy your own changes elsewhere. Then put the old versions of the files back, for example from Git, and remove the files that the publish added. With `"status": "committed"`, change nothing and [report it](https://github.com/EigenCrate/evcrate/issues) |
+| `RECOVERY_FAILED` (5) or `PATH_UNSAFE` (3) | The journal is damaged or was edited | Put the original back from a backup of your computer |
+| `PUBLICATION_FAILED` (5) or `RECOVERY_FAILED` (5) | `release-marker.json` is damaged or was edited | The same |
+| `INTERNAL_ERROR` (6) or `RECOVERY_FAILED` (5) | A record in `progress/` of the working folder is damaged or was edited | The same |
+
+If you do not have the old version or the original, or `recover` is still refused after these steps, change nothing more. Keep everything and [report it](https://github.com/EigenCrate/evcrate/issues), without private file contents.
+
+#### Publishes by an older evcrate
+
+These need other steps, because the older version did not record enough for evcrate to tell your changes from its own.
+
+**`"workspace_device": null` with `"status": "staged"`** (evcrate 2.1 to 2.11): the publish had not replaced any file yet. `recover` ends with `PATH_UNSAFE` (3) for `This project`, and with `RECOVERY_FAILED` (5) for `Home` when a file was changed. Delete the working folder, which holds no file of yours. `recover` then succeeds and leaves your files as they are.
+
+**`"schema_version": 1`** (evcrate 2.0 or older, only `Home`): `recover` ends with `RECOVERY_FAILED` (5) when a file of the publish was changed since, or with `INTERNAL_ERROR` (6) when that file is over 16 MiB. It can have put other files back before that. A damaged journal or `release-marker.json`, and a program that keeps changing a file, are handled as in the table above.
+
+If the status is not `"committed"`, do this for each file you changed:
+
+1. Copy your version elsewhere.
+2. Find the file in the journal. If its `backup` is in the working folder, or its `action` is `create` or `merge-create`, delete the file. `recover` puts the old version back, if there was one.
+3. Otherwise write the old content into the same file: `cp <old version> <file>`. Do not use Git or an editor for this. They can put a new file in its place, and `recover` then stays refused.
+
+Change nothing more, keep everything and [report it](https://github.com/EigenCrate/evcrate/issues) when:
+
+- the status is `"committed"`. Do not delete your changed file: it would be gone, and `recover` would still be refused;
+- a file for step 3 was deleted, or something already put a new file in its place;
+- the working folder was deleted, or an old version in `backups/` was changed or is lost.
+
+#### One loss is not reported
+
+Older evcrate versions recorded a file only after they replaced it. If such a publish was killed and someone then deleted the file's old version from `backups/`, `recover` cannot see that. It succeeds, the file stays as it is now, and its old version is gone.
 
 ### Orca mode
 
