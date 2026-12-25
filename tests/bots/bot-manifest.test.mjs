@@ -16,7 +16,9 @@ test('round-trips an installed manifest including the Orca bot name', async (t) 
 
 test('a project-bot manifest keeps its exact bytes', async (t) => {
   const { env, botHome } = await installedBot(t);
-  const text = readText(join(botHome, BOT_MANIFEST_PATH)).replaceAll(env.projectRoot, '/srv/acme');
+  // The root is replaced as JSON writes it, which escapes the separators of Windows.
+  const text = readText(join(botHome, BOT_MANIFEST_PATH))
+    .replaceAll(JSON.stringify(env.projectRoot).slice(1, -1), '/srv/acme');
   assert.equal(
     text,
     '{"appliedMemorySeedIds":["handoff-worktree-only","canonical-docs-pointer"],'

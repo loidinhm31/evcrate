@@ -314,7 +314,7 @@ test('an older release that cannot be read is a failed recovery, not an internal
   const name = 'nothing to replace';
   const { steps } = references[name];
   // The last marker names the older release.
-  const marked = steps.findLast(({ op, paths }) => op === 'rename' && paths[1].endsWith('/release-marker.json')).step;
+  const marked = steps.findLast(({ op, paths }) => op === 'rename' && basename(paths[1]) === 'release-marker.json').step;
   const { item, older, olderFiles } = await prepared(SCENARIOS[name]);
   assertKilled(await publish(item, packages.claude.v2, { killAt: marked + 1 }));
   assert.equal(keptRelease(item), older);

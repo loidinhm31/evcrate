@@ -5,17 +5,24 @@ import {
   appendFileSync, chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
   readdirSync, rmSync, writeFileSync
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { canonicalJsonBytes, hashBytes, runLocalBuild } from '../../dist/index.js';
 import { collectRelativeFiles, makeTempDir, packageRoot } from './parity-verification-helpers.mjs';
+import { MARK, wasKilled } from './publication-kill-mark.cjs';
 
 const cli = join(packageRoot, 'dist', 'cli', 'evcrate.js');
 const preload = join(dirname(fileURLToPath(import.meta.url)), 'publication-kill-preload.cjs');
 
 /** Child processes that may run at the same time. */
 export const CHILD_LIMIT = 4;
+
+/** The reason to skip what Windows cannot do, or `false` where the sample runs. */
+const windowsCannot = (reason) => process.platform === 'win32' && `skipped on Windows: ${reason}`;
+export const NO_MKFIFO = windowsCannot('there is no mkfifo to make a special file');
+export const NO_MODE_BITS = windowsCannot('files have no Unix mode bits there');
+export const NO_DIRECTORY_SYNC = windowsCannot('evcrate does not sync a folder there, so nothing can act during it');
 
 // The skill that differs between the two packages, relative to a skills folder.
 export const UPDATED = 'research/SKILL.md';
@@ -121,8 +128,22 @@ export function createCase(parent, target, { scope = 'project', files = {} } = {
 }
 
 /**
+ * Windows reads the home and temporary folders from other variables than HOME and TMPDIR, so a child gets
+ * them as folders of the case, together with the two variables that name the system itself.
+ */
+function windowsEnv(root, home) {
+  if (process.platform !== 'win32') return {};
+  const env = { SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec, TEMP: root, TMP: root };
+  if (home === undefined) return env;
+  const [APPDATA, LOCALAPPDATA] = ['appdata', 'localappdata'].map((name) => join(root, name));
+  for (const path of [APPDATA, LOCALAPPDATA]) mkdirSync(path, { recursive: true });
+  return { ...env, USERPROFILE: home, APPDATA, LOCALAPPDATA };
+}
+
+/**
  * Runs node with the preload. `killAt` stops it before that step; `action` runs a function body before step
  * `actionAt` or right after step `actionAfter`. Returns the exit, the output and the list of steps.
+ * A kill is reported as signal SIGKILL on every system.
  */
 async function runSteps(root, args, { cwd, env = {} }, { killAt, actionAt, actionAfter, action } = {}) {
   const log = join(root, 'steps.jsonl');
@@ -130,7 +151,8 @@ async function runSteps(root, args, { cwd, env = {} }, { killAt, actionAt, actio
   const result = await runNode(['--require', preload, ...args], {
     cwd,
     env: {
-      PATH: process.env.PATH, TMPDIR: root, EVCRATE_DISABLE_FSYNC: '1', EVCRATE_TEST_STEP_LOG: log, ...env,
+      PATH: process.env.PATH, TMPDIR: root, EVCRATE_DISABLE_FSYNC: '1', EVCRATE_TEST_STEP_LOG: log,
+      ...windowsEnv(root, env.HOME), ...env,
       ...(killAt === undefined ? {} : { EVCRATE_TEST_KILL_AT: String(killAt) }),
       ...(actionAt === undefined ? {} : { EVCRATE_TEST_ACTION_AT: String(actionAt) }),
       ...(actionAfter === undefined ? {} : { EVCRATE_TEST_ACTION_AFTER: String(actionAfter) }),
@@ -139,7 +161,8 @@ async function runSteps(root, args, { cwd, env = {} }, { killAt, actionAt, actio
   });
   const steps = existsSync(log)
     ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [];
-  return { ...result, steps };
+  const exit = wasKilled(result) ? { code: null, signal: 'SIGKILL' } : {};
+  return { ...result, ...exit, stderr: result.stderr.replace(MARK, ''), steps };
 }
 
 /** Runs the real CLI on a case, with the options of `runSteps`. */
@@ -177,8 +200,9 @@ export function readTree(item) {
     .filter((path) => !path.startsWith('.evcrate/publication/'))
     .map((path) => {
       const file = join(item.destination, path);
-      // Files published to a home name it, so the folder of the case is left out.
-      const content = readFileSync(file, 'latin1').replaceAll(item.root, '<case>');
+      // Files published to a home name it, so the folder of the case is left out, written with either separator.
+      const content = readFileSync(file, 'latin1')
+        .replaceAll(item.root, '<case>').replaceAll(item.root.replaceAll(sep, '/'), '<case>');
       const hash = createHash('sha256').update(content, 'latin1').digest('hex');
       return [path, `${hash}${lstatSync(file).mode & 0o100 ? ' x' : ''}`];
     }));
@@ -217,7 +241,8 @@ export function assertNoLeftovers(item) {
 
 /** A step without the parts that differ between two runs, for comparing and naming steps. */
 export function describeStep(item, { op, paths }) {
-  const names = paths.map((path) => path.replaceAll(`${item.root}/`, '')
+  // A path in a step is written with the separator of the system or with `/`.
+  const names = paths.map((path) => path.replaceAll(sep, '/').replaceAll(`${item.root.replaceAll(sep, '/')}/`, '')
     .replace(/\b[a-f0-9]{64}\b/gu, '<project>').replace(/\b[a-f0-9]{32}\b/gu, '<release>')
     .replace(/\.[0-9]+\.[a-f0-9]{16}\.tmp$/u, '.tmp'));
   return `${op} ${names.join(' -> ')}`;
@@ -245,13 +270,14 @@ export function stageStep(item, steps, path) {
 }
 /** The step that writes the journal as committed: the last journal write. */
 export function commitStep(steps) {
-  const writes = steps.filter(({ op, paths }) => op === 'rename' && paths[1]?.endsWith('/publication-journal.json'));
+  const writes = steps.filter(({ op, paths }) =>
+    op === 'rename' && basename(paths[1] ?? '') === 'publication-journal.json');
   assert.equal(writes.length, 3, 'a publish writes its journal three times');
   return writes[2].step;
 }
 /** The step that adds `progress/` to a new workspace, which has only `stage/` until then. */
 export function progressFolderStep(steps) {
-  const first = steps.find(({ op, paths }) => op === 'mkdir' && paths[0].endsWith('/progress'));
+  const first = steps.find(({ op, paths }) => op === 'mkdir' && basename(paths[0]) === 'progress');
   assert.ok(first, 'a publish makes progress/');
   return first.step;
 }
@@ -266,7 +292,8 @@ export function changePoints({ item, steps }) {
 }
 /** The first step that puts a finished record into `progress/`; its temporary file exists before it. */
 export function firstRecordStep(steps) {
-  const record = steps.find(({ op, paths }) => op === 'rename' && /\/progress\/[0-9]+\.json$/u.test(paths[1] ?? ''));
+  const record = steps.find(({ op, paths }) =>
+    op === 'rename' && /[\\/]progress[\\/][0-9]+\.json$/u.test(paths[1] ?? ''));
   assert.ok(record, 'a publish records its files');
   return record.step;
 }

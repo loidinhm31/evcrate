@@ -22,6 +22,13 @@ const packageRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const helperPath = join(packageRoot, '.evcrate', 'source', '.claude', 'scripts', 'orchestration-mode.cjs');
 const ERROR_CODES = new Set(['ROOT_INVALID', 'CONFIG_UNSAFE', 'CONFIG_INVALID', 'CONFIG_UNREADABLE']);
 
+/** The folders that Windows names by other variables than HOME; a case keeps them next to its home. */
+function windowsHomeFolders(base) {
+  if (process.platform !== 'win32') return {};
+  const temp = join(base, 'temp');
+  return { APPDATA: join(base, 'appdata'), LOCALAPPDATA: join(base, 'localappdata'), TEMP: temp, TMP: temp };
+}
+
 function createFixture(t, prefix = 'evcrate-orch-mode-') {
   const base = mkdtempSync(join(tmpdir(), prefix));
   const trackedPermissions = [];
@@ -36,6 +43,7 @@ function createFixture(t, prefix = 'evcrate-orch-mode-') {
   const fakeHome = join(base, 'fake home');
   mkdirSync(foreignCwd, { recursive: true, mode: 0o700 });
   mkdirSync(fakeHome, { recursive: true, mode: 0o700 });
+  for (const folder of Object.values(windowsHomeFolders(base))) mkdirSync(folder, { recursive: true });
   return {
     base,
     foreignCwd,
@@ -87,9 +95,12 @@ function runSelector(args, options = {}) {
     uid,
     gid
   } = options;
+  // A case that gives the child its own HOME also gives it the other folders Windows would use.
+  const windows = process.platform === 'win32' && env.HOME !== undefined
+    ? { USERPROFILE: env.HOME, ...windowsHomeFolders(dirname(env.HOME)) } : {};
   const spawnOptions = {
     cwd,
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...windows, ...env },
     encoding: 'utf8',
     timeout: 10000
   };

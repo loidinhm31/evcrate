@@ -11,10 +11,10 @@ import { canonicalJsonBytes } from '../../dist/index.js';
 import { MAX_PUBLICATION_FILE_BYTES } from '../../dist/distribution/publication-inventory.js';
 import { makeTempDir } from './parity-verification-helpers.mjs';
 import {
-  CHILD_LIMIT, CREATED, DELETED, UPDATED, assertNoLeftovers, assertPersonFiles, assertSucceeded, buildPackages,
-  commitStep, createCase, createCasePool, firstRecordStep, journalPath, killedCase, markerPath, operationIndex, publish,
-  readEverything, readJson, readPublishedTree, recover, referenceUpgrade, savedFiles, skillPath, toOlderState,
-  toVersion1, writeJson
+  CHILD_LIMIT, CREATED, DELETED, NO_MKFIFO, UPDATED, assertNoLeftovers, assertPersonFiles, assertSucceeded,
+  buildPackages, commitStep, createCase, createCasePool, firstRecordStep, journalPath, killedCase, markerPath,
+  operationIndex, publish, readEverything, readJson, readPublishedTree, recover, referenceUpgrade, savedFiles,
+  skillPath, toOlderState, toVersion1, writeJson
 } from './publication-kill-helpers.mjs';
 
 // Follows docs/interactive-cli.md, "When recovery is refused": each refusal, what the guide says to do, and
@@ -51,15 +51,16 @@ test.after(() => {
 });
 
 const run = (item, options) => recover(item, packages.claude.v2, options);
-const each = (t, samples, task) => Promise.all(
-  Object.entries(samples).map(([name, sample]) => t.test(name, () => task(sample)))
+/** `skip` returns why a sample cannot run here, or `false`. */
+const each = (t, samples, task, skip = () => false) => Promise.all(
+  Object.entries(samples).map(([name, sample]) => t.test(name, { skip: skip(name) }, () => task(sample)))
 );
 const inScopes = (samples, scopes = SCOPES) => Object.fromEntries(scopes.flatMap((scope) =>
   Object.entries(samples).map(([name, sample]) => [`${scope}: ${name}`, { scope, ...sample }])));
 
 const POINTS = {
   staged: (steps) => steps.find(({ op, paths }) =>
-    op === 'rename' && paths[1]?.endsWith('/publication-journal.json')).step + 1,
+    op === 'rename' && basename(paths[1] ?? '') === 'publication-journal.json').step + 1,
   announced: (steps) => firstRecordStep(steps),
   upgraded: (steps) => commitStep(steps),
   committed: (steps) => commitStep(steps) + 1
@@ -169,7 +170,7 @@ test('what is in the way is moved away', limited, async (t) => {
       move(target, places.elsewhere);
       assert.deepEqual(kindOf(join(places.elsewhere, basename(dirname(target)) + basename(target))), found);
     }
-  }]))), assertAdvice);
+  }]))), assertAdvice, (name) => name.includes('a special file') && NO_MKFIFO);
 });
 
 test('a file that evcrate cannot read is moved away or made readable', limited, async (t) => {
@@ -188,10 +189,14 @@ test('a file that evcrate cannot read is moved away or made readable', limited, 
   }), assertAdvice);
 });
 
+// Windows refuses a rename over an open file, so there the program moves the open one away first.
+const SAVE_AS_NEW = process.platform === 'win32'
+  ? `fs.renameSync(FILE, FILE + '.old'); fs.writeFileSync(FILE, 'saved again'); fs.rmSync(FILE + '.old');`
+  : `fs.writeFileSync(FILE + '.new', 'saved again'); fs.renameSync(FILE + '.new', FILE);`;
+
 test('a program that keeps changing a file is stopped', limited, async (t) => {
   const samples = {
-    'the file is saved as a new one': ['CAS_CONFLICT', `fs.writeFileSync(FILE + '.new', 'saved again');
-      fs.renameSync(FILE + '.new', FILE);`],
+    'the file is saved as a new one': ['CAS_CONFLICT', SAVE_AS_NEW],
     'the file grows': ['PATH_UNSAFE', "fs.appendFileSync(FILE, 'more');"]
   };
   // The program is there only while the first recovery runs. It acts after evcrate opened the file.

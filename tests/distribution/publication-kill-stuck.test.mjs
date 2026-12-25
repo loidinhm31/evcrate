@@ -4,16 +4,17 @@ import {
   chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync,
   symlinkSync, writeFileSync
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { clearPartialCopy, copyAside, moveAside } from '../../dist/distribution/publication-set-aside.js';
+import { clearPartialCopy,copyAside, moveAside } from '../../dist/distribution/publication-set-aside.js';
 import { hashBytes } from '../../dist/index.js';
 import { collectRelativeFiles, makeTempDir, packageRoot } from './parity-verification-helpers.mjs';
 import {
-  CHILD_LIMIT, CREATED, DELETED, PI_SETTINGS, UPDATED, assertKilled, assertNoLeftovers, assertPersonFiles,
-  assertSucceeded, backupStep, buildPackages, createCase, describeStep, journalPath, killedCase, operationIndex,
-  placeStep, publish, readEverything, readJson, readPublishedTree, readTree, recover, referenceUpgrade, runScript,
-  savedFiles, skillPath, toOlderState, toVersion1
+  CHILD_LIMIT, CREATED, DELETED, NO_DIRECTORY_SYNC, NO_MODE_BITS, PI_SETTINGS, UPDATED, assertKilled,
+  assertNoLeftovers, assertPersonFiles, assertSucceeded, backupStep, buildPackages, createCase, describeStep,
+  journalPath, killedCase, operationIndex, placeStep, publish, readEverything, readJson, readPublishedTree, readTree,
+  recover, referenceUpgrade, runScript, savedFiles, skillPath, toOlderState, toVersion1
 } from './publication-kill-helpers.mjs';
 
 const limited = { concurrency: CHILD_LIMIT };
@@ -95,6 +96,7 @@ const STUCK = Object.fromEntries(['project', 'home'].flatMap((scope) =>
   ['update', 'create', 'delete'].map((kind) => [`${scope}: ${kind}`, { scope, kind }])));
 
 test('an install that an older evcrate left stuck can be recovered', limited, async (t) => {
+  if (NO_MODE_BITS) t.diagnostic(`mode of the recovered folder not checked, ${NO_MODE_BITS}`);
   await each(t, STUCK, async ({ scope, kind }) => {
     const { item, index, workspace } = await stuckUpgrade(kind, scope);
     const [updated, created] = [UPDATED, CREATED].map((path) => changeOf(item, skillPath('claude', path)).index);
@@ -111,7 +113,7 @@ test('an install that an older evcrate left stuck can be recovered', limited, as
     if (kind === 'create') {
       const folder = scope === 'home' ? join(item.home, '.evcrate', 'publication') : item.project;
       const name = readdirSync(folder).find((entry) => /^(?:\.evcrate-)?recovered-/u.test(entry));
-      assert.equal(lstatSync(join(folder, name)).mode & 0o777, 0o700);
+      if (!NO_MODE_BITS) assert.equal(lstatSync(join(folder, name)).mode & 0o777, 0o700);
     }
   });
 });
@@ -242,7 +244,8 @@ test('a created file that the person changes during recovery stays in its place'
   const { steps } = await recover(reference, packages.claude.v2);
   await each(t, samples, async ([op, action, read = ({ file }) => readFileSync(file, 'utf8')]) => {
     const { item, file } = await stuckUpgrade('create', 'project');
-    const { step } = steps.find((entry) => entry.op === op && entry.paths.at(-1).includes('/.evcrate-recovered-'));
+    const { step } = steps.find((entry) => entry.op === op
+      && entry.paths.at(-1).replaceAll(sep, '/').includes('/.evcrate-recovered-'));
     const result = await recover(item, packages.claude.v2, {
       actionAt: step, action: action.replaceAll('FILE', JSON.stringify(file))
     });
@@ -306,7 +309,7 @@ const contents = (folder) => Object.fromEntries(
   collectRelativeFiles(folder).map((path) => [path, readFileSync(join(folder, path), 'utf8')])
 );
 
-const module = JSON.stringify(join(packageRoot, 'dist', 'distribution', 'publication-set-aside.js'));
+const module = JSON.stringify(pathToFileURL(join(packageRoot, 'dist', 'distribution', 'publication-set-aside.js')).href);
 const noLinks = `import fs from 'node:fs';
   import { syncBuiltinESMExports } from 'node:module';
   fs.linkSync = () => { throw Object.assign(new Error('no links here'), { code: 'EPERM' }); };
@@ -316,6 +319,7 @@ const moveScript = (item, prelude = '') => `${prelude}
   moveAside(${JSON.stringify(item.folder)}, 'at-recovery', '${PATH}', ${JSON.stringify(item.source)});`;
 
 test('saving a file can be killed at any step', limited, async (t) => {
+  if (NO_MODE_BITS) t.diagnostic(`mode of the saved file not checked, ${NO_MODE_BITS}`);
   const samples = Object.fromEntries(['copyAside', 'moveAside'].flatMap((task) => [
     [`${task}`, { task }],
     [`${task} without hard links`, { task, prelude: noLinks }],
@@ -340,7 +344,7 @@ test('saving a file can be killed at any step', limited, async (t) => {
       assert.deepEqual(contents(item.folder), expected);
       if (!isSaved) {
         const [path] = Object.keys(expected).filter((name) => saved[name] === undefined);
-        assert.equal(lstatSync(join(item.folder, path)).mode & 0o777, 0o751, 'the mode is kept');
+        if (!NO_MODE_BITS) assert.equal(lstatSync(join(item.folder, path)).mode & 0o777, 0o751, 'the mode is kept');
         assert.equal(lstatSync(join(item.folder, path)).nlink, 1);
       }
       assert.equal(existsSync(item.source), task === 'copyAside');
@@ -384,11 +388,16 @@ test('a file that changes while it is saved is refused and kept', limited, async
 
 test('a file that changes while it is moved is refused and stays', limited, async (t) => {
   const file = (item) => readFileSync(item.source, 'utf8');
+  // The system can return a link target in another form than it was given, so ask it for that form.
+  const probe = join(cases, 'link-form');
+  symlinkSync('/nowhere', probe);
+  const nowhere = readlinkSync(probe);
+  rmSync(probe);
   const changes = {
     'edited': ["fs.writeFileSync(SOURCE, 'changed meanwhile');", file, 'changed meanwhile'],
     'replaced by a file': ["fs.rmSync(SOURCE); fs.writeFileSync(SOURCE, 'another file');", file, 'another file'],
     'replaced by a link': ["fs.rmSync(SOURCE); fs.symlinkSync('/nowhere', SOURCE);",
-      (item) => readlinkSync(item.source), '/nowhere'],
+      (item) => readlinkSync(item.source), nowhere],
     'replaced by a folder': ['fs.rmSync(SOURCE); fs.mkdirSync(SOURCE);', (item) => readdirSync(item.source).length, 0]
   };
   const moments = {
@@ -486,7 +495,7 @@ test('what takes the place of a file while it is linked never leaves that place'
   });
 });
 
-test('an edit while the folder is synced to disk stays in its place', async () => {
+test('an edit while the folder is synced to disk stays in its place', { skip: NO_DIRECTORY_SYNC }, async () => {
   const item = saveCase();
   const edit = "fs.writeFileSync(SOURCE, 'changed meanwhile');";
   const result = await runScript(item.root, moveScript(item, changeDuring(item, 'fsyncSync', edit, true, '')));
@@ -503,7 +512,8 @@ test('a wrong file is taken back before the folder is synced to disk', async () 
   const reference = saveCase();
   const { steps } = await runScript(reference.root, moveScript(reference));
   const item = saveCase();
-  const kill = "process.kill(process.pid, 'SIGKILL');";
+  const mark = JSON.stringify(fileURLToPath(new URL('./publication-kill-mark.cjs', import.meta.url)));
+  const kill = `process.getBuiltinModule('node:module').createRequire(${mark})(${mark}).killSelf();`;
   const result = await runScript(item.root, moveScript(item, changeDuring(item, 'fsyncSync', kill, true, '')), {
     actionAt: steps.find(({ op }) => op === 'link').step,
     action: `fs.writeFileSync(${JSON.stringify(item.source)}, 'changed meanwhile');`
@@ -528,7 +538,7 @@ test('every version gets its own name until all names are taken', () => {
     const item = saveCase();
     const put = (content) => {
       writeFileSync(item.source, content);
-      return save(item, task).slice(item.folder.length + 1);
+      return save(item, task).slice(item.folder.length + 1).replaceAll(sep, '/');
     };
     assert.deepEqual(['one', 'two', 'one', 'two'].map(put), [SAVED, `${SAVED}.1`, SAVED, `${SAVED}.1`]);
     for (let version = 2; version < 100; version += 1) assert.equal(put(`${version}`), `${SAVED}.${version}`);

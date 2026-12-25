@@ -285,7 +285,7 @@ for (const scope of Object.keys(SCOPES)) {
     const first = await publish(reference, packages.claude.v2);
     assertSucceeded(first, 'first publish');
     const after = readTree(reference);
-    const staged = first.steps.find(({ op, paths }) => op === 'rename' && /\/stage\/[0-9]+$/u.test(paths[1]));
+    const staged = first.steps.find(({ op, paths }) => op === 'rename' && /[\\/]stage[\\/][0-9]+$/u.test(paths[1]));
     const damage = { actionAfter: staged.step, action: "fs.writeFileSync(paths[1], 'damaged');" };
     const undone = createCase(cases, 'claude', { scope });
     const result = await publish(undone, packages.claude.v2, damage);
