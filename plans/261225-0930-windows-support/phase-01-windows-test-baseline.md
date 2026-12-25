@@ -128,4 +128,4 @@ Protocol, bots, primitives, registry, scopes and publication suites pass on Wind
 Sandboxing the profile keeps tests from changing the owner's real harness folders.
 
 ## Next Steps
-[Phase 07](phase-07-listing-script-output.md), [phase 08](phase-08-env-resolver.md), then [phase 02](phase-02-lock-owner-identity.md).
+[Phase 07](phase-07-listing-script-output.md), [phase 09](phase-09-omp-pi-settings-lookup.md), [phase 10](phase-10-copilot-shared-code.md), [phase 08](phase-08-env-resolver.md), then [phase 02](phase-02-lock-owner-identity.md).

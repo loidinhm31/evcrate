@@ -3,10 +3,10 @@
 ## Context Links
 - [Overview](plan.md) · [Phase 01](phase-01-windows-test-baseline.md)
 - `.evcrate/source/.claude/scripts/{scan_commands,scan_skills,win_compat}.py`
-- `tests/adapters/contracts.test.mjs:506-614`, `README.md` "Development and modification workflow"
+- `tests/adapters/contracts.test.mjs:442-444,506-614`, `README.md` "Development and modification workflow"
 
 ## Overview
-Priority P2 · pending. Runs after phase 1 and before phase 8. On Windows the command and skill listing scripts must not crash when their output is piped, which is how an agent runs them.
+Priority P2 · pending. Runs after phase 1 and before phase 9. On Windows the command and skill listing scripts must not crash when their output is piped, which is how an agent runs them.
 
 ## Key Insights (measured at 20d0009a, Python 3.14.7)
 - `scan_commands.py` and `scan_skills.py` exit 1 with `UnicodeEncodeError` when piped: Python encodes piped output as cp1252. The crash comes before the data files are written, so `commands_data.yaml` and `skills_data.yaml` are never refreshed that way.
@@ -31,7 +31,7 @@ Modify: the two canonical scripts and `tests/adapters/{contracts,help-consumer}.
 
 ## Implementation Steps
 1. Point the two adapter tests at `EVCRATE_TEST_PYTHON`.
-2. Make the listing test drop `PYTHONIOENCODING` and `PYTHONUTF8` from the child environment and see it fail on Windows.
+2. In the listing test, set `PYTHONUTF8=0` (Python 3.15 turns UTF-8 mode on by default) and remove `PYTHONIOENCODING` in the child environment. Also build VS Code with `vscodeAdapter`, as lines 442-444 do (the six-target loop leaves it out), and run its `scan_commands.py` and `scan_skills.py` with piped output; skip `generate_catalogs.py --commands` there, which requires `evc-cmd-` names while VS Code emits `/cmd-*`. See the test fail on Windows.
 3. Add the call to the two canonical scripts.
 4. `npm run distribute:build`, `npm run generate:manifests`, `npm run generate:registry`; check the changed files.
 
@@ -68,8 +68,8 @@ Modify: the two canonical scripts and `tests/adapters/{contracts,help-consumer}.
       ".evcrate/build-manifest-pi.json", ".evcrate/build-manifest-vscode.json",
       "tests/adapters/contracts.test.mjs"
     ],
-    "constraints": ["Edit only the two canonical scripts by hand; copies and manifests come from the generators", "Call the wrapper inside main", "Do not run generate:all or build:vscode-companion unless the local Node major is the committed one", "Leave artifacts/extracted-candidate as it is"],
-    "acceptance": ["Every tool's listing scripts exit 0 with piped output on Windows and write their data files", "The regression fails on Windows without the fix even when PYTHONIOENCODING or PYTHONUTF8 is set in the parent", "Regeneration changes only the 16 scripts and 8 manifests", "test:adapters passes on Windows and Linux"],
+    "constraints": ["Edit only the two canonical scripts by hand; copies and manifests come from the generators", "Call the wrapper inside main", "Run VS Code's two scan scripts from a vscodeAdapter build, not its command catalog", "Do not run generate:all or build:vscode-companion unless the local Node major is the committed one", "Leave artifacts/extracted-candidate as it is"],
+    "acceptance": ["Every tool's listing scripts, VS Code's included, exit 0 with piped output on Windows and write their data files", "The regression fails on Windows without the fix even when PYTHONIOENCODING or PYTHONUTF8 is set in the parent", "Regeneration changes only the 16 scripts and 8 manifests", "test:adapters passes on Windows and Linux"],
     "verification": ["npm run distribute:build", "npm run generate:manifests", "npm run generate:registry", "npm run distribute:check", "npm run release:check", "npm run check:vscode-companion", "npm run test:adapters on Windows and Linux", "git status --porcelain"]
   }
 ]
@@ -87,4 +87,4 @@ Both scripts run to the end with piped output on Windows and the adapter suite p
 No new input, path or process; only the output encoding changes.
 
 ## Next Steps
-[Phase 08](phase-08-env-resolver.md).
+[Phase 09](phase-09-omp-pi-settings-lookup.md).

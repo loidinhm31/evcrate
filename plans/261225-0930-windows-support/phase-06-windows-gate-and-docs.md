@@ -1,7 +1,7 @@
 # Phase 06: Windows gate and support statement
 
 ## Context Links
-- [Overview](plan.md) · [Phase 05](phase-05-windows-terminal-tests.md) · [Phase 07](phase-07-listing-script-output.md) · [Phase 08](phase-08-env-resolver.md)
+- [Overview](plan.md) · [Phase 05](phase-05-windows-terminal-tests.md) · [Phase 07](phase-07-listing-script-output.md) · [Phase 08](phase-08-env-resolver.md) · [Phase 09](phase-09-omp-pi-settings-lookup.md) · [Phase 10](phase-10-copilot-shared-code.md)
 - `.github/workflows/windows-smoke.yml`, `release.yml`
 
 ## Overview
@@ -13,13 +13,13 @@ Priority P2 · pending. Keep Windows working after this change and state exactly
 - `README.md:52` says general Windows runtime parity is not claimed.
 - Build-generation was only partly run on Windows; integration, cutover, release and rollout suites were not.
 - Adapter tests need `python3` and PyYAML (`.evcrate/source/.claude/scripts/requirements.txt`); neither workflow sets up Python.
-- CI runners may create symlinks; a local Windows account needs Developer Mode or an elevated shell for the CLI, bots, primitives and publication suites.
+- CI runners may create symlinks; a local Windows account needs Developer Mode or an elevated shell for the CLI, bots, primitives, adapters and publication suites.
 
 ## Requirements
 Pull requests run the named suites on Windows and Linux with read-only permissions.
 
 ## Architecture
-New `.github/workflows/windows-tests.yml`, so the smoke workflow stays as pinned. Jobs on `windows-2025` and Linux, Node 26.13.1, the same pinned action commits, `pull_request` and `workflow_dispatch`, `contents: read`, no secrets. Separate steps for protocol, CLI, bots, primitives, adapters, registry, scopes, companion and publication; publication gets its own long timeout. Both jobs set up Python with `actions/setup-python` pinned by commit, install one exact PyYAML version and set `EVCRATE_TEST_PYTHON` to that interpreter; the Windows job also sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false`. The Windows job installs the terminal library, loads it at once and requires it.
+New `.github/workflows/windows-tests.yml`, so the smoke workflow stays as pinned. Jobs on `windows-2025` and Linux, Node 26.13.1, the same pinned action commits, `pull_request` and `workflow_dispatch`, `contents: read`, no secrets. Separate steps for protocol, CLI, bots, primitives, adapters, registry, scopes, companion and publication; publication gets its own long timeout. Both jobs set up Python with `actions/setup-python` pinned by commit, on one exact version (3.14.7, as measured; Python 3.15 turns UTF-8 mode on by default and would hide the crash), install one exact PyYAML version and set `EVCRATE_TEST_PYTHON` to that interpreter; the Windows job also sets `PYTHON_MANAGER_AUTOMATIC_INSTALL=false`. The Windows job installs the terminal library, loads it at once and requires it.
 
 ## Related Code Files
 Create: `.github/workflows/windows-tests.yml`. Modify: `README.md`, `docs/system-architecture.md`, `docs/interactive-cli.md`.
@@ -39,9 +39,9 @@ Create: `.github/workflows/windows-tests.yml`. Modify: `README.md`, `docs/system
   {
     "id": "win-ci-workflow",
     "title": "Run the suites on Windows and Linux in pull requests",
-    "blocked_by": ["win-closed-pipe", "win-lock-regression", "win-busy-file-advice", "win-dangling-link-sample", "win-bots-test-paths", "win-listing-output", "win-env-resolver"],
+    "blocked_by": ["win-closed-pipe", "win-lock-regression", "win-busy-file-advice", "win-dangling-link-sample", "win-bots-test-paths", "win-listing-output", "win-omp-pi-lookup", "win-copilot-shared-lookup", "win-env-resolver"],
     "allowed_files": [".github/workflows/windows-tests.yml"],
-    "constraints": ["Leave windows-smoke.yml and release.yml unchanged", "Read-only permissions, no secrets, pinned actions, one exact PyYAML version"],
+    "constraints": ["Leave windows-smoke.yml and release.yml unchanged", "Read-only permissions, no secrets, pinned actions, one exact Python version and one exact PyYAML version"],
     "acceptance": ["Both jobs pass on the pull request, test:adapters included", "The Windows job fails if the terminal library is missing or does not load on Node 26.13.1"],
     "verification": ["node --test tests/distribution/release-orchestration.test.mjs", "Read the job results with gh once the pull request exists; until then report them as not run"]
   },
@@ -50,7 +50,7 @@ Create: `.github/workflows/windows-tests.yml`. Modify: `README.md`, `docs/system
     "title": "State the tested Windows boundary",
     "blocked_by": ["win-ci-workflow", "win-menu-docs"],
     "allowed_files": ["README.md", "docs/system-architecture.md", "docs/interactive-cli.md"],
-    "constraints": ["Claim only what the suites test: windows-2025 x64 and the versions CI runs", "Name what is not covered: ARM64, power loss, file systems without hard links", "README.md development workflow states the local Windows test needs: Developer Mode or an elevated shell for all suites that create links, the six sandboxed folders, EVCRATE_TEST_PYTHON and PYTHON_MANAGER_AUTOMATIC_INSTALL=false"],
+    "constraints": ["Claim only what the suites test: windows-2025 x64 and the versions CI runs", "Name what is not covered: ARM64, power loss, file systems without hard links", "README.md development workflow states the local Windows test needs: Developer Mode or an elevated shell for all suites that create links (CLI, bots, primitives, adapters, publication), the six sandboxed folders, EVCRATE_TEST_PYTHON and PYTHON_MANAGER_AUTOMATIC_INSTALL=false"],
     "acceptance": ["The support text matches the workflow", "The local test prerequisites are written down"],
     "verification": ["Compare each claim with a CI step or a test"]
   },
