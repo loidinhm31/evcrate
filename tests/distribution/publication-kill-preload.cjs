@@ -11,6 +11,8 @@
 //                           step's `paths` in scope
 const fs = require('node:fs');
 const { syncBuiltinESMExports } = require('node:module');
+// Loaded before node:fs is wrapped, so writing its mark is not a step.
+const { killSelf } = require('./publication-kill-mark.cjs');
 
 const real = { ...fs };
 const killAt = Number(process.env.EVCRATE_TEST_KILL_AT ?? 0);
@@ -29,7 +31,7 @@ function beforeStep(op, paths) {
   step += 1;
   if (log !== null) real.writeSync(log, `${JSON.stringify({ step, op, paths })}\n`);
   if (step === actionAt) runAction(paths);
-  if (step === killAt) process.kill(process.pid, 'SIGKILL');
+  if (step === killAt) killSelf();
 }
 
 function wrap(name, op, pathsOf, changes = () => true) {

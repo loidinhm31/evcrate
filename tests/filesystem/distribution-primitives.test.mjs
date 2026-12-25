@@ -14,7 +14,9 @@ import {
   PROMOTION_JOURNAL_NAME, recoverInterruptedPromotion, sourceTreeHash, treeHash,
   withPublishLock, writeAtomicFile, writeReleaseMarker,
 } from '../../dist/index.js';
+import { wasKilled } from '../distribution/publication-kill-mark.cjs';
 
+const markUrl = new URL('../distribution/publication-kill-mark.cjs', import.meta.url).href;
 const roots = [];
 const stagedRoots = [];
 function stagedDirectory(root) {
@@ -192,10 +194,9 @@ test('publishers enforce mutual exclusion on the lock protocol', async () => {
   const state = join(root, 'state');
   const childScript = `
     const { withPublishLock } = require('./dist/index.js');
-    const { spawnSync } = require('node:child_process');
     withPublishLock(process.argv[1], () => {
       process.stdout.write('ready\\n');
-      spawnSync('sleep', ['30']);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30000);
     });
   `;
   const child = spawn(process.execPath, ['-e', childScript, state], {
@@ -427,6 +428,7 @@ for (const [start, prepare] of [
     const run = (state, killAt) => spawnSync(process.execPath, ['--input-type=module', '-e', `
       import fs from 'node:fs';
       import { syncBuiltinESMExports } from 'node:module';
+      import mark from ${JSON.stringify(markUrl)};
       const { withPublishLock } = await import(${JSON.stringify(lockModuleUrl)});
       let step = 0;
       const write = fs.writeSync;
@@ -436,7 +438,7 @@ for (const [start, prepare] of [
           step += 1;
           if (step === ${killAt}) {
             write(1, name + ' ' + args[0]);
-            process.kill(process.pid, 'SIGKILL');
+            mark.killSelf();
           }
           return original(...args);
         };
@@ -451,7 +453,7 @@ for (const [start, prepare] of [
       prepare(lock);
       const before = existsSync(lock) ? readFileSync(lock, 'utf8') : null;
       const result = run(state, killAt);
-      if (result.signal !== 'SIGKILL') {
+      if (!wasKilled(result)) {
         assert.equal(result.status, 0, result.stderr);
         break;
       }
@@ -504,7 +506,7 @@ test('a write or sync error while taking the lock leaves nothing behind', () => 
   }
 });
 
-test('an entry already at the temporary name is refused and kept, and is not taken for a lock', () => {
+test('an entry already at the temporary name is refused and kept, and is not taken for a lock', (t) => {
   const open = fs.openSync;
   const link = fs.symlinkSync;
   const write = fs.writeFileSync;
@@ -514,6 +516,10 @@ test('an entry already at the temporary name is refused and kept, and is not tak
     'a file': (path) => write(path, 'someone else')
   };
   for (const [entry, plant] of Object.entries(entries)) {
+    if (entry === 'a link to nothing' && process.platform === 'win32') {
+      t.diagnostic('skipped on Windows: a link to nothing; Node has no no-follow exclusive create there');
+      continue;
+    }
     for (const locked of [false, true]) {
       const label = `${entry}, ${locked ? 'old empty lock' : 'no lock'}`;
       const { state, lock } = lockState();

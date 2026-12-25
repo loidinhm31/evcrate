@@ -5,15 +5,16 @@ import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync,
   truncateSync, writeFileSync
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { MAX_PUBLICATION_FILE_BYTES } from '../../dist/distribution/publication-inventory.js';
 import { collectRelativeFiles, makeTempDir, packageRoot } from './parity-verification-helpers.mjs';
 import {
-  CHILD_LIMIT, CREATED, DELETED, UPDATED, assertKilled, assertNoLeftovers, assertPersonFiles, assertSucceeded,
-  backupStep, buildPackages, commitStep, createCase, createCasePool, describeStep, firstRecordStep, journalPath,
-  killedCase, markerPath, operationIndex, placeStep, publish, readEverything, readJson, readPublishedTree,
-  recover, referenceUpgrade, runScript, savedFiles, skillPath, toOlderState
+  CHILD_LIMIT, CREATED, DELETED, NO_DIRECTORY_SYNC, NO_MKFIFO, UPDATED, assertKilled, assertNoLeftovers,
+  assertPersonFiles, assertSucceeded, backupStep, buildPackages, commitStep, createCase, createCasePool, describeStep,
+  firstRecordStep, journalPath, killedCase, markerPath, operationIndex, placeStep, publish, readEverything, readJson,
+  readPublishedTree, recover, referenceUpgrade, runScript, savedFiles, skillPath, toOlderState
 } from './publication-kill-helpers.mjs';
 
 const limited = { concurrency: CHILD_LIMIT };
@@ -57,9 +58,11 @@ test.after(() => {
   for (const root of [packages?.root, cases]) if (root) rmSync(root, { recursive: true, force: true });
 });
 
-const each = (t, samples, task) => Promise.all(
-  Object.entries(samples).map(([name, sample]) => t.test(name, () => task(sample)))
+/** `skip` returns why a sample cannot run here, or `false`. */
+const each = (t, samples, task, skip = () => false) => Promise.all(
+  Object.entries(samples).map(([name, sample]) => t.test(name, { skip: skip(name) }, () => task(sample)))
 );
+const skipSpecialFile = (name) => name.includes('a special file') && NO_MKFIFO;
 const inBothScopes = (samples) => Object.fromEntries(SCOPES.flatMap((scope) =>
   Object.entries(samples).map(([name, sample]) => [`${scope}: ${name}`, { scope, sample }])));
 const run = (item, options) => recover(item, packages.claude.v2, options);
@@ -77,7 +80,7 @@ const POINTS = {
   upgraded: ({ steps }) => commitStep(steps),
   committed: ({ steps }) => commitStep(steps) + 1
 };
-const journalOf = (steps) => steps.find(({ paths }) => paths[1]?.endsWith('/publication-journal.json')).paths[1];
+const journalOf = (steps) => steps.find(({ paths }) => basename(paths[1] ?? '') === 'publication-journal.json').paths[1];
 const lend = createCasePool();
 /** Runs `task` with an upgrade that was killed at that point. The case is used again after it. */
 const withKilled = (scope, point, task) => lend(`${scope}, ${point}`,
@@ -392,7 +395,7 @@ test('what recovery can neither compare nor copy is refused', limited, async (t)
       change(item, { [path]: null, ...(at === 'announced' ? {} : { [same]: MINE }) });
       make(file);
       await assertRefused(item, 'what is there', () => stays(file));
-    }));
+    }), skipSpecialFile);
 });
 
 test('a changed backup is refused and nothing changes', limited, async (t) => {
@@ -521,9 +524,9 @@ for (const scope of SCOPES) {
 }
 
 /** The step that writes the recovered marker, and the one that removes the workspace after it. */
-const isMarkerStep = ({ op, paths }) => op === 'rename' && paths[1].endsWith('/release-marker.json');
+const isMarkerStep = ({ op, paths }) => op === 'rename' && basename(paths[1]) === 'release-marker.json';
 const isCleanupStep = ({ op, paths }) =>
-  op === 'rm' && /\/(?:\.evcrate-publish-|release-)[a-f0-9]{32}$/u.test(paths[0]);
+  op === 'rm' && /[\\/](?:\.evcrate-publish-|release-)[a-f0-9]{32}$/u.test(paths[0]);
 
 test('a file that is edited again between killed recoveries keeps every version', limited, async (t) => {
   const stops = { 'before the marker': isMarkerStep, 'before the clean-up': isCleanupStep };
@@ -682,7 +685,7 @@ test('what cannot be copied does not stop the clean-up, and no publish replaces 
       assertNoLeftovers(item);
       assert.notEqual((await publish(item, packages.claude.v2, options(file))).code, 0, 'the publish is refused');
       assert.deepEqual(stays(file), before);
-    }));
+    }), skipSpecialFile);
 });
 
 test('a file that another program does not stop changing ends the recovery', limited, async (t) => {
@@ -716,7 +719,7 @@ test('a file that another program does not stop changing ends the recovery', lim
   });
 });
 
-const module = JSON.stringify(join(packageRoot, 'dist', 'distribution', 'publication-set-aside.js'));
+const module = JSON.stringify(pathToFileURL(join(packageRoot, 'dist', 'distribution', 'publication-set-aside.js')).href);
 /** Moves a file aside. `prelude` can use SOURCE and SAVED, the path of the file before and after. */
 async function moveWhile(prelude) {
   const root = mkdtempSync(join(cases, 'move-'));
@@ -756,8 +759,8 @@ test('a saved file that changed during the sync never comes back to its place', 
   };
   await each(t, samples, async ([action, expected]) => {
     assert.deepEqual(await moveWhile(duringSync(action)), expected, 'the place, the saved file, the moved file');
-  });
-  await t.test('a new file is made right after the check that the place is empty', async () => {
+  }, () => NO_DIRECTORY_SYNC);
+  await t.test('a new file is made right after the check that the place is empty', { skip: NO_DIRECTORY_SYNC }, async () => {
     const [place, saved] = await moveWhile(`${duringSync(`${edit} fs.rmSync(SOURCE);`)}
       const { lstatSync } = fs;
       fs.lstatSync = (path, ...rest) => {

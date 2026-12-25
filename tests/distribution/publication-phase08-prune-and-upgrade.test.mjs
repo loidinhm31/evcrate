@@ -164,7 +164,8 @@ for (const scope of ['home', 'project']) {
       `, JSON.stringify({
         context: { packageRoot, cwd: packageRoot, home: value.home, projectRoot: value.project, targets: ['antigravity'] },
         scope, count: value.owned.length
-      })], { encoding: 'utf8', timeout: 120_000 });
+      // Windows is much slower at the many small file operations of a publish.
+      })], { encoding: 'utf8', timeout: process.platform === 'win32' ? 600_000 : 120_000 });
       assert.equal(child.status, 86, child.stderr || child.error?.message);
       for (const [path] of value.owned) assert.equal(existsSync(path), false);
       assert.equal(readFileSync(value.untracked, 'utf8'), 'Untracked vendor content\n');

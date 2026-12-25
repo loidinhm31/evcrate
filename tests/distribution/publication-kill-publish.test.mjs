@@ -217,7 +217,7 @@ test('a file the person writes during a publish is kept', { concurrency: CHILD_L
     const result = await publish(item, packages.claude.v2, { ...at, action });
     assert.equal(result.errorCode, 'CAS_CONFLICT');
     const [staged, recorded] = result.steps.slice(0, at.actionAt ?? at.actionAfter)
-      .map(({ op, paths }) => (op === 'rename' ? /\/((?:stage|progress)\/[0-9]+(?:\.json)?)$/u.exec(paths[1])?.[1] : null))
+      .map(({ op, paths }) => (op === 'rename' ? /[\\/]((?:stage|progress)[\\/][0-9]+(?:\.json)?)$/u.exec(paths[1])?.[1] : null))
       .filter(Boolean).slice(-2);
     assert.equal(recorded, `${staged.replace('stage', 'progress')}.json`, 'the file was recorded first');
     assert.equal(readFileSync(file, 'utf8'), 'written by the person\n');

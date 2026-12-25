@@ -14,8 +14,10 @@ import {
   runLocalBuild, writeAtomicFile, canonicalJsonBytes, readOptionalPublicationMarker
 } from '../../dist/index.js';
 import { prepareFixtureWorkspace } from './parity-verification-helpers.mjs';
+import { wasKilled } from './publication-kill-mark.cjs';
 
 const distUrl = new URL('../../dist/index.js', import.meta.url).href;
+const markUrl = new URL('./publication-kill-mark.cjs', import.meta.url).href;
 
 let packageRoot;
 let fixtureRoot;
@@ -296,11 +298,12 @@ test('project preflight rejects an unusable destination without creating publica
 function killAfterFirstFile(roots) {
   const script = `
     const { publishApply, resolveInvocationContext } = await import(${JSON.stringify(distUrl)});
+    const { killSelf } = (await import(${JSON.stringify(markUrl)})).default;
     const context = resolveInvocationContext(${JSON.stringify({ ...roots, targets: ['omp'] })});
-    publishApply(context, { hooks: { afterOperation: () => { process.kill(process.pid, 'SIGKILL'); } } },
+    publishApply(context, { hooks: { afterOperation: () => { killSelf(); } } },
       { scope: 'project', selectedTargets: ['omp'] });`;
   const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script], { encoding: 'utf8' });
-  assert.equal(result.signal, 'SIGKILL', result.stderr);
+  assert.ok(wasKilled(result), result.stderr);
 }
 /** The files below some folders, to compare them before and after a refused recovery. */
 function fileContents(...roots) {

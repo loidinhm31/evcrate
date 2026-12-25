@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { cpSync, rmSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 import {
   discoverBots, readRegistry, resolveBotByName, upsertRegistryEntries
@@ -37,12 +37,12 @@ test('unions registry and scan with sources, states and realpath dedupe', async 
     schemaVersion: 1, bots: [entry('gone', gone), entry('worker', `${env.homeRoot}/.orca/bots/./worker`)]
   }));
   const bots = discoverBots(env);
-  const view = bots.map((bot) => [bot.botHome.split('/').at(-1), bot.source, bot.state]).sort();
+  const view = bots.map((bot) => [basename(bot.botHome), bot.source, bot.state]).sort();
   assert.deepEqual(view, [
     ['gone', 'registry', 'missing'], ['scanned', 'scan', 'orphan'],
     ['worker', 'both', 'ok'], ['worker.bak-1', 'scan', 'orphan']
   ]);
-  assert.equal(resolveBotByName(bots, 'worker').botHome.split('/').at(-1), 'worker');
+  assert.equal(basename(resolveBotByName(bots, 'worker').botHome), 'worker');
 });
 
 test('never resolves an orphan copy by name (A9)', async (t) => {
