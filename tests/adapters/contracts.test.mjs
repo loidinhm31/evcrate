@@ -31,6 +31,7 @@ import { dirname, join, resolve } from 'node:path';
 import { after, afterEach, before, test } from 'node:test';
 
 const repository = process.cwd();
+const python = process.env.EVCRATE_TEST_PYTHON || 'python3';
 const registry = loadTargetManifestRegistry(join(repository, '.evcrate/targets/manifest.json'));
 const canonicalRoot = join(repository, '.evcrate/source/.claude');
 const fixtureRoot = mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'evcrate-adapter-contracts-'));
@@ -503,6 +504,28 @@ const SCRIPT_DIRS = {
   vscode: '.evcrate-vscode/evcrate/scripts',
 };
 
+// Listing scripts run with piped output, as agents run them. UTF-8 mode and an inherited encoding
+// override are removed so a script that does not set UTF-8 itself still fails on Windows.
+// The copy of process.env is case-sensitive, but Windows is not, so match the names in any case.
+function listingEnv() {
+  const env = { ...process.env, PYTHONDONTWRITEBYTECODE: '1' };
+  for (const key of Object.keys(env)) {
+    if (/^python(ioencoding|utf8)$/iu.test(key)) delete env[key];
+  }
+  env.PYTHONUTF8 = '0';
+  return env;
+}
+function runListingScanners(target, scriptDir, cwd, env) {
+  // PYTHONSAFEPATH (Python 3.11+) leaves the script folder off sys.path; the scanners must still run.
+  for (const childEnv of [env, { ...env, PYTHONSAFEPATH: '1' }]) {
+    for (const script of ['scan_commands.py', 'scan_skills.py']) {
+      const run = spawnSync(python, [join(scriptDir, script)], { cwd, env: childEnv, encoding: 'utf8' });
+      assert.equal(run.status, 0, `${target} ${script} failed: ${run.stderr}`);
+      assert.match(run.stdout, /✓ Saved metadata to /u, `${target} ${script} did not report its data file`);
+    }
+  }
+}
+
 test('seven-target scanner and catalog contracts hold from foreign CWD', () => {
   for (const target of PROJECTION_QUALIFICATION_ORDER) {
     const { stage } = materialize(target);
@@ -551,13 +574,9 @@ test('seven-target scanner and catalog contracts hold from foreign CWD', () => {
 
     // Run both scanners from foreign CWD
     const foreignCwd = temporaryDirectory();
-    const env = { ...process.env, PYTHONDONTWRITEBYTECODE: '1' };
+    const env = listingEnv();
 
-    const cmdRun = spawnSync('python3', [scanCommands], { cwd: foreignCwd, env, encoding: 'utf8' });
-    assert.equal(cmdRun.status, 0, `${target} scan_commands.py failed: ${cmdRun.stderr}`);
-
-    const skillRun = spawnSync('python3', [scanSkills], { cwd: foreignCwd, env, encoding: 'utf8' });
-    assert.equal(skillRun.status, 0, `${target} scan_skills.py failed: ${skillRun.stderr}`);
+    runListingScanners(target, scriptDir, foreignCwd, env);
 
     const regeneratedCmd = readFileSync(join(scriptDir, 'commands_data.yaml'), 'utf8');
     const regeneratedSkill = readFileSync(join(scriptDir, 'skills_data.yaml'), 'utf8');
@@ -565,15 +584,22 @@ test('seven-target scanner and catalog contracts hold from foreign CWD', () => {
     assert.equal(regeneratedCmd.includes('unrelated'), false, `${target} included unrelated command`);
     assert.equal(regeneratedSkill.includes('unrelated'), false, `${target} included unrelated skill`);
 
-    const genCmd = spawnSync('python3', [genCatalogs, '--commands'], { cwd: foreignCwd, env, encoding: 'utf8' });
+    const genCmd = spawnSync(python, [genCatalogs, '--commands'], { cwd: foreignCwd, env, encoding: 'utf8' });
     assert.equal(genCmd.status, 0, `${target} generate_catalogs --commands failed: ${genCmd.stderr}`);
 
-    const genSkill = spawnSync('python3', [genCatalogs, '--skills'], { cwd: foreignCwd, env, encoding: 'utf8' });
+    const genSkill = spawnSync(python, [genCatalogs, '--skills'], { cwd: foreignCwd, env, encoding: 'utf8' });
     assert.equal(genSkill.status, 0, `${target} generate_catalogs --skills failed: ${genSkill.stderr}`);
 
     cleanupUnrelated();
     rmSync(unrelatedSkillDir, { recursive: true, force: true });
   }
+
+  // VS Code is outside the qualification order. Only its scanners run here: its command names
+  // are `cmd-*`, which generate_catalogs.py --commands rejects.
+  const vscode = createStagedRoot(fixtureRoot, '.scanner-vscode-');
+  stages.push(vscode);
+  vscodeAdapter.build(createProjectionBuildContext(registry.targets.get('vscode'), canonicalRoot, vscode));
+  runListingScanners('vscode', join(vscode.path, SCRIPT_DIRS.vscode), temporaryDirectory(), listingEnv());
 });
 
 test('projected scanners fail closed on missing target, duplicate map, and unsafe path', () => {
@@ -590,7 +616,7 @@ test('projected scanners fail closed on missing target, duplicate map, and unsaf
   const targetCmd = join(stage.path, '.omp/evcrate/commands/evc-cmd-code.md');
   const backupCmd = readFileSync(targetCmd, 'utf8');
   rmSync(targetCmd);
-  const missingRun = spawnSync('python3', [scanCommands], { cwd: foreignCwd, env, encoding: 'utf8' });
+  const missingRun = spawnSync(python, [scanCommands], { cwd: foreignCwd, env, encoding: 'utf8' });
   assert.notEqual(missingRun.status, 0);
   assert.match(missingRun.stderr, /missing or unsafe/i);
   assert.equal(readFileSync(cmdDataFile, 'utf8'), initialCmdData);
@@ -601,7 +627,7 @@ test('projected scanners fail closed on missing target, duplicate map, and unsaf
   const dupMap = JSON.parse(backupMap);
   dupMap.commands.push({ ...dupMap.commands[0] });
   writeFileSync(cmdMapFile, JSON.stringify(dupMap, null, 2));
-  const dupRun = spawnSync('python3', [scanCommands], { cwd: foreignCwd, env, encoding: 'utf8' });
+  const dupRun = spawnSync(python, [scanCommands], { cwd: foreignCwd, env, encoding: 'utf8' });
   assert.notEqual(dupRun.status, 0);
   assert.match(dupRun.stderr, /duplicate/i);
   assert.equal(readFileSync(cmdDataFile, 'utf8'), initialCmdData);
@@ -611,7 +637,7 @@ test('projected scanners fail closed on missing target, duplicate map, and unsaf
   const unsafeMap = JSON.parse(backupMap);
   unsafeMap.commands.push({ source: 'outside.md', sourceName: 'outside', target: '../outside.md', targetName: 'outside' });
   writeFileSync(cmdMapFile, JSON.stringify(unsafeMap, null, 2));
-  const unsafeRun = spawnSync('python3', [scanCommands], { cwd: foreignCwd, env, encoding: 'utf8' });
+  const unsafeRun = spawnSync(python, [scanCommands], { cwd: foreignCwd, env, encoding: 'utf8' });
   assert.notEqual(unsafeRun.status, 0);
   assert.match(unsafeRun.stderr, /missing or unsafe/i);
   assert.equal(readFileSync(cmdDataFile, 'utf8'), initialCmdData);
