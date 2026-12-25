@@ -5,7 +5,9 @@
 - `tests/distribution/publication-kill-helpers.mjs`, `publication-kill-preload.cjs`
 
 ## Overview
-Priority P1 · pending. Test-only, except one conditional error-code fix. Later phases need these tests to tell a real Windows defect from a test that assumes Linux.
+Priority P1 · delivered. Commit bf183af4, merged into `develop` at c869bbb4, accepted with an intermittent exit 5 `PUBLICATION_FAILED` that phase 2 fixes. [Phase 13](phase-13-phase-01-review-warnings.md) settles its review warnings. The task boxes below are written by `plan-tasks.cjs` from `tasks.json`.
+
+Test-only, except one conditional error-code fix. Later phases need these tests to tell a real Windows defect from a test that assumes Linux.
 
 ## Key Insights (measured at 6da42f14 and 20d0009a)
 - A self `process.kill(pid, 'SIGKILL')` ends a Windows child with exit 1 and no signal. Every kill test fails or cannot tell a kill from an error.
@@ -128,4 +130,4 @@ Protocol, bots, primitives, registry, scopes and publication suites pass on Wind
 Sandboxing the profile keeps tests from changing the owner's real harness folders.
 
 ## Next Steps
-[Phase 07](phase-07-listing-script-output.md), [phase 09](phase-09-omp-pi-settings-lookup.md), [phase 10](phase-10-copilot-shared-code.md), [phase 08](phase-08-env-resolver.md), then [phase 02](phase-02-lock-owner-identity.md).
+[Phase 07](phase-07-listing-script-output.md), [phase 09](phase-09-omp-pi-settings-lookup.md), [phase 10](phase-10-copilot-shared-code.md), [phase 08](phase-08-env-resolver.md), [phase 11](phase-11-hook-folder-lookup.md), [phase 12](phase-12-docs-validator-paths.md), [phase 13](phase-13-phase-01-review-warnings.md), then [phase 02](phase-02-lock-owner-identity.md).

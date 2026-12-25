@@ -20,7 +20,7 @@ Priority P2 · pending. Runs after phase 9 and before phase 8. Copilot skill scr
 - No other generated file, flag or message changes.
 
 ## Architecture
-In `renderHarness`, before the generic rename, map `Path.home() / '.claude' / 'scripts'` (either quote) to `Path.home() / '.copilot' / 'evcrate' / 'scripts'`. Only this form: a wider join rule would also move Copilot hook paths, which are not part of this work.
+In `renderHarness`, before the generic rename, map `Path.home() / '.claude' / 'scripts'` (either quote) to `Path.home() / '.copilot' / 'evcrate' / 'scripts'`. Only this form: a wider join rule would also move Copilot hook paths, which [phase 11](phase-11-hook-folder-lookup.md) changes.
 
 The import is from the user's HOME, as for the other tools: a project-only install keeps today's fallback. `COPILOT_HOME` is not followed.
 
