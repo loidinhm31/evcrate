@@ -1,7 +1,7 @@
 # Phase 06: Windows gate and support statement
 
 ## Context Links
-- [Overview](plan.md) · [Phase 05](phase-05-windows-terminal-tests.md) · [Phase 07](phase-07-listing-script-output.md)
+- [Overview](plan.md) · [Phase 05](phase-05-windows-terminal-tests.md) · [Phase 07](phase-07-listing-script-output.md) · [Phase 08](phase-08-env-resolver.md)
 - `.github/workflows/windows-smoke.yml`, `release.yml`
 
 ## Overview
@@ -39,7 +39,7 @@ Create: `.github/workflows/windows-tests.yml`. Modify: `README.md`, `docs/system
   {
     "id": "win-ci-workflow",
     "title": "Run the suites on Windows and Linux in pull requests",
-    "blocked_by": ["win-closed-pipe", "win-lock-regression", "win-busy-file-advice", "win-dangling-link-sample", "win-bots-test-paths", "win-listing-output"],
+    "blocked_by": ["win-closed-pipe", "win-lock-regression", "win-busy-file-advice", "win-dangling-link-sample", "win-bots-test-paths", "win-listing-output", "win-env-resolver"],
     "allowed_files": [".github/workflows/windows-tests.yml"],
     "constraints": ["Leave windows-smoke.yml and release.yml unchanged", "Read-only permissions, no secrets, pinned actions, one exact PyYAML version"],
     "acceptance": ["Both jobs pass on the pull request, test:adapters included", "The Windows job fails if the terminal library is missing or does not load on Node 26.13.1"],

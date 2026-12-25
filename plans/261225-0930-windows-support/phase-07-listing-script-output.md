@@ -6,7 +6,7 @@
 - `tests/adapters/contracts.test.mjs:506-614`, `README.md` "Development and modification workflow"
 
 ## Overview
-Priority P2 · pending. Runs after phase 1 and before phase 2. On Windows the command and skill listing scripts must not crash when their output is piped, which is how an agent runs them.
+Priority P2 · pending. Runs after phase 1 and before phase 8. On Windows the command and skill listing scripts must not crash when their output is piped, which is how an agent runs them.
 
 ## Key Insights (measured at 20d0009a, Python 3.14.7)
 - `scan_commands.py` and `scan_skills.py` exit 1 with `UnicodeEncodeError` when piped: Python encodes piped output as cp1252. The crash comes before the data files are written, so `commands_data.yaml` and `skills_data.yaml` are never refreshed that way.
@@ -87,4 +87,4 @@ Both scripts run to the end with piped output on Windows and the adapter suite p
 No new input, path or process; only the output encoding changes.
 
 ## Next Steps
-[Phase 02](phase-02-lock-owner-identity.md).
+[Phase 08](phase-08-env-resolver.md).

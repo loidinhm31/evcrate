@@ -1,6 +1,6 @@
 ---
 title: "Windows support for the menu, publish and recovery"
-description: "On Windows the menu offers Publish, Recover and Orca mode, printed commands run in PowerShell and cmd.exe, a reused process ID no longer blocks publishing, the command and skill listing scripts work with piped output, and tests prove it."
+description: "On Windows the menu offers Publish, Recover and Orca mode, printed commands run in PowerShell and cmd.exe, a reused process ID no longer blocks publishing, the listing scripts and the env resolver work with captured output, a UTF-8 .env is not skipped, and tests prove it."
 status: pending
 priority: P2
 effort: large
@@ -19,6 +19,7 @@ Base: `develop` 6da42f14, revised after review at 20d0009a. Evidence: a Windows 
 |---|---|---|
 | 1 | [Windows test baseline](phase-01-windows-test-baseline.md) | Existing tests give a true answer on Windows |
 | 7 | [Listing script output](phase-07-listing-script-output.md) | Command and skill listings no longer crash when piped |
+| 8 | [Env resolver](phase-08-env-resolver.md) | No crash when captured; a UTF-8 `.env` is read |
 | 2 | [Lock owner identity](phase-02-lock-owner-identity.md) | A reused process ID does not leave the lock stuck |
 | 3 | [Printed commands](phase-03-printed-commands.md) | Printed commands run in PowerShell and cmd.exe |
 | 4 | [Menu on Windows](phase-04-menu-on-windows.md) | Publish, Recover and Orca mode are enabled |
@@ -35,6 +36,7 @@ Phase 4 is the only one that exposes new menu behaviour; reverting its commit di
 - Values that cannot be written one way for both shells (for example `R&D`, `$`) print one labelled line per shell; values neither shell can take (`"`, control characters, an empty argument, two `%`) print no command.
 - All review findings are fixed. The listing-script crash is part of this plan, for every tool's copy.
 - Python: nothing to install; 3.14 is present.
+- `resolve_env.py`: both Windows defects are fixed, the crash on captured output and the skipped UTF-8 project `.env`.
 - Linux is checked on this PC's WSL Ubuntu-22.04 (install Node there) before any implementation is merged.
 
 ## Constraints for every phase
@@ -51,6 +53,7 @@ Phase 4 is the only one that exposes new menu behaviour; reverting its commit di
 - On Windows 11 the menu publishes, recovers and sets Orca mode through a real terminal.
 - Every printed command either runs unchanged in both shells, comes as one line per shell, or says why it cannot be written.
 - The listing scripts exit 0 with piped output on Windows.
+- `resolve_env.py` does not crash with captured output on Windows and, without python-dotenv, reads a UTF-8 project `.env`.
 - Protocol, CLI, bots, primitives, adapters, registry, scopes, companion and publication suites pass on Windows and Linux.
 - `npm test` in WSL has no new failure against the base, before any implementation is merged.
 - No test child writes outside its sandbox.
@@ -59,7 +62,7 @@ Phase 4 is the only one that exposes new menu behaviour; reverting its commit di
 C1, W1, W4, empty argument: phase 3. C2, W3, S1: phase 1. C3: phases 1 and 2. W2, W5, `^C` echo, library on Node 26: phase 5. S2, S3: phase 4. Symlink privilege: constraints above and phase 6.
 
 ## Not covered
-macOS; publish speed; power loss; file systems without hard links; ARM64; pi-specific paths; scripts other than the two listing scripts that print non-ASCII without a UTF-8 wrapper (`resolve_env.py`, not tested).
+macOS; publish speed; power loss; file systems without hard links; ARM64; pi-specific paths; scripts other than the listing scripts and `resolve_env.py` that print non-ASCII without a UTF-8 wrapper (not tested); `.env` files that are neither UTF-8 nor in the system code page.
 
 ## Unresolved questions (none blocks implementation; the owner can overturn a default)
 1. Node cannot create a file on Windows without following a dangling link. Default: accept it, because lock temporary names hold 64 random bits.
