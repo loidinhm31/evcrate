@@ -7,7 +7,7 @@
 - `tests/adapters/contracts.test.mjs` (`materialize`, `SCRIPT_DIRS`)
 
 ## Overview
-Priority P2 · pending. Runs after phase 10 and before phase 2. On Windows `resolve_env.py` must not crash when its output is captured, and must not skip a UTF-8 project `.env` when python-dotenv is not installed.
+Priority P2 · pending. Runs after phase 10 and before phase 11. On Windows `resolve_env.py` must not crash when its output is captured, and must not skip a UTF-8 project `.env` when python-dotenv is not installed.
 
 ## Key Insights (measured at 2dbd28db, Python 3.14.7, cp1252, python-dotenv not installed)
 - Crash: with captured output, `--verbose`, `--find-all` and `--show-hierarchy` exit 1 with `UnicodeEncodeError` on their status symbols (`.claude` copy lines 163-198, 248, 309-311). A plain lookup crashes too when the value has a character outside cp1252 (lines 318-320). `--export`, `--default`, `--help` and ordinary plain lookups work.
@@ -85,4 +85,4 @@ Captured output never crashes the resolver on Windows, and a UTF-8 project `.env
 `.env` files hold secrets. The change adds no new path, output field or log message, and tests use made-up values in sandboxed profiles.
 
 ## Next Steps
-[Phase 02](phase-02-lock-owner-identity.md).
+[Phase 11](phase-11-hook-folder-lookup.md).
