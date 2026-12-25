@@ -13,6 +13,8 @@ Priority P2 · pending. Publish, Recover and Orca mode become usable on Windows.
 - When `.evcrate` is a file, `lstat` of its child reports "missing" on Windows instead of an error, so the menu offers Orca mode. The command already refuses (`orchestration-mode-seed.ts`).
 - Tests force `platform: 'linux'` (`interactive-targets.test.mjs:37`, `interactive-bots.test.mjs:30`), which breaks path handling on Windows and never exercises the real path.
 - `interactive-targets.test.mjs:739` needs mode 000, which Windows has not.
+- `interactive-targets.test.mjs:51` and `interactive-bots.test.mjs:80` collect printed commands with `/\$ evcrate …/`. A sandbox path with `&` or `$` prints two labelled lines that this misses.
+- Docs also name the printed form and the Linux limit at `docs/interactive-cli.md:5` and `docs/project-roadmap.md:57`; `:245` gives a manual `cp` step.
 
 ## Requirements
 - Windows behaves as Linux does. macOS keeps the entries disabled.
@@ -23,12 +25,12 @@ Priority P2 · pending. Publish, Recover and Orca mode become usable on Windows.
 - `exists` in `orca-mode-flow.ts` first follows the parent with `stat`; an existing non-folder is `PATH_UNSAFE`. A linked folder behaves as before on Linux.
 
 ## Related Code Files
-Modify: the two source files, `bots-install-flow.ts` (next-step text), two tests, the docs below.
+Modify: the two source files, `bots-install-flow.ts` (next-step text), two tests, the docs in the task list.
 
 ## Implementation Steps
 1. Fix the Orca mode check.
 2. Enable Windows and update the next-step text.
-3. In tests use the real platform on Windows and Linux; disabled-entry loops keep only `darwin`.
+3. In tests use the real platform on Windows and Linux; disabled-entry loops keep only `darwin`. Compare the printed lines with what `commandLines` returns for the expected arguments, instead of matching `$ evcrate`.
 4. Update the docs.
 
 ## Tasks
@@ -41,7 +43,7 @@ Modify: the two source files, `bots-install-flow.ts` (next-step text), two tests
   {
     "id": "win-orca-mode-parent",
     "title": "Notice that .evcrate is a file",
-    "blocked_by": [],
+    "blocked_by": ["win-linux-node"],
     "allowed_files": ["src/cli/interactive/orca-mode-flow.ts", "tests/cli/interactive-targets.test.mjs"],
     "constraints": ["Error code stays PATH_UNSAFE", "Linux results are unchanged", "Skip the mode 000 sample on Windows with its reason"],
     "acceptance": ["With .evcrate as a file the entry is disabled with error PATH_UNSAFE on Windows and Linux"],
@@ -52,18 +54,18 @@ Modify: the two source files, `bots-install-flow.ts` (next-step text), two tests
     "title": "Enable Publish, Recover and Orca mode on Windows",
     "blocked_by": ["win-orca-mode-parent", "win-lock-identity", "win-command-callers"],
     "allowed_files": ["src/cli/interactive/targets-area.ts", "src/cli/interactive/bots-install-flow.ts", "tests/cli/interactive-targets.test.mjs", "tests/cli/interactive-bots.test.mjs"],
-    "constraints": ["macOS stays disabled", "Commands do not change", "Expected command text comes from commandLines, not copied strings"],
-    "acceptance": ["On Windows the three entries are enabled and the Coordinator next steps show the four Linux steps", "On darwin the entries are disabled", "test:cli passes on Windows and Linux"],
-    "verification": ["npm run build", "npm run test:cli", "npm run test:bots"]
+    "constraints": ["macOS stays disabled", "Commands do not change", "Expected command text comes from commandLines, not copied strings", "Both test files match printed lines against commandLines output, not a $ evcrate pattern"],
+    "acceptance": ["On Windows the three entries are enabled and the Coordinator next steps show the four Linux steps", "On darwin the entries are disabled", "test:cli passes on Windows and Linux", "The two interactive test files also pass on Windows when the temp folder name holds & and $"],
+    "verification": ["npm run build", "npm run test:cli on Windows and Linux", "On Windows run the two interactive test files with TEMP and TMP set to a folder whose name holds & and $", "npm run test:bots"]
   },
   {
     "id": "win-menu-docs",
     "title": "Document the menu, commands and lock on Windows",
     "blocked_by": ["win-enable-targets"],
-    "allowed_files": ["docs/interactive-cli.md", "docs/project-changelog.md", "docs/system-architecture.md", "docs/codebase-summary.md", "README.md"],
-    "constraints": ["Fix the Linux-only statements at interactive-cli.md:59 and :325 and README.md:107", "State the labelled two-line form, the no-command case, and that a lock written by an older evcrate on Windows may need manual removal", "Do not edit CHANGELOG.md; semantic-release writes it"],
+    "allowed_files": ["docs/interactive-cli.md", "docs/project-changelog.md", "docs/system-architecture.md", "docs/codebase-summary.md", "docs/project-roadmap.md", "README.md"],
+    "constraints": ["Fix the Linux-only statements at interactive-cli.md:59 and :325, README.md:107 and project-roadmap.md:57, keeping the roadmap row as history with a dated note", "interactive-cli.md:5 names the labelled two-line form and the no-command case besides $ evcrate", "At interactive-cli.md:245 give a Windows command beside cp only after recover accepted its result on Windows; otherwise say the step is verified on Linux only", "State the labelled two-line form, the no-command case, and that a lock written by an older evcrate on Windows may need manual removal", "Do not edit CHANGELOG.md; semantic-release writes it"],
     "acceptance": ["No current doc says the menu entries or publish and recover are Linux only"],
-    "verification": ["Search docs and README.md for Linux only and review each hit", "Check every new link resolves"]
+    "verification": ["Search docs and README.md for Linux only, Linux-only and $ evcrate and review each hit", "Try the manual recovery step on Windows before documenting a command for it", "Check every new link resolves"]
   }
 ]
 ```
