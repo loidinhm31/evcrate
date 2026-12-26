@@ -7,7 +7,7 @@ description: Coordinates EVCrate plans, phases and tasks through Orca workers ro
 
 Run one lifecycle as role steps with gates. Pick the lifecycle in [workflow-map](references/workflow-map.md) and apply steps 1–12 to each role step.
 
-`orca` below means the CLI this session resolves (`$ORCA_CLI_COMMAND` when set). Before any Orca command, load `orca skills get orchestration`. Pass `--environment local` on commands that manage or read work (`run-create`, `task-create`, `worker-start`, `task-list`, `worker-list`, `worker-stop`, `worker-release`, `inbox`), so a set `ORCA_ENVIRONMENT` or `ORCA_PAIRING_CODE` cannot redirect them. Never pass `--environment` on `send`, `reply` or `ask`: Orca's `send` help says that from an agent it delivers no mail. If `ORCA_ENVIRONMENT` or `ORCA_PAIRING_CODE` is set, stop before mailing and tell the owner.
+`orca` below means the CLI this session resolves (`$ORCA_CLI_COMMAND` when set). Before any Orca command, load `orca skills get orchestration`. Pass `--environment local` on commands that manage or read work (`run-create`, `task-create`, `worker-start`, `task-list`, `worker-list`, `worker-show`, `worker-stop`, `worker-release`, `inbox`), so a set `ORCA_ENVIRONMENT` or `ORCA_PAIRING_CODE` cannot redirect them. Every `orca agent models` call passes it too. Never pass `--environment` on `send`, `reply` or `ask`: Orca's `send` help says that from an agent it delivers no mail. If `ORCA_ENVIRONMENT` or `ORCA_PAIRING_CODE` is set, stop before mailing and tell the owner.
 
 ## 12 steps
 
@@ -24,13 +24,33 @@ Run one lifecycle as role steps with gates. Pick the lifecycle in [workflow-map]
 
    | Result | Action |
    |---|---|
-   | `ok:false` | Stop and report. No fallback. |
+   | `ok:false` | Stop and report. No fallback. On `CONFIG_INVALID`, add: "If your orchestration.json uses `effort`, the installed selector may be older: publish EVCrate to every installed HOME target." Never read the config to guess the cause. |
    | `mode:"native"` | Native subagent. Tell the owner Orca dispatch is off. |
-   | `mode:"orca"`, `source:"role"` | Orca worker with exactly `worker.harness` as `--agent` and `worker.model` as `--model` when present. |
+   | `mode:"orca"`, `source:"role"` | Orca worker with exactly `worker.harness` as `--agent`. Model and effort: as resolved below. |
    | `mode:"orca"`, `source` `class` or `default`, or `worker:null` | Native subagent. |
    | `mode:"orca"`, a route but no `source` field | Stop: the installed selector is older than this ability. Ask the owner to republish EVCrate. |
 
    The owner explicitly asks for an Orca worker and the result has no role route (`source:"role"`): stop and ask for a route.
+
+   **Model and effort.** For a role route, settle what to launch and the expected effort `X` before step 5. The selector checks only the shape of `worker.effort`; Orca decides which levels a model accepts.
+
+   - Effort tokens `T`: `off`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `ultracode`, `persistent`, `default`.
+   - Catalog: `orca agent models --agent <harness> --environment local --json` (`result.models[]`: `id`, `efforts[].value`), read once per harness per run.
+   - `worker.model` has a suffix level `t`, with `t` in `T`, when the harness is `omp` and it ends `:t`, or the harness is another one, it ends `-t` and it is not a listed model id. A listed id is never split.
+   - A suffix is confirmed for OMP `:t`, or when the catalog lists the base id with effort `t`.
+
+   | Route model | `worker.effort` | Launch | `X` |
+   |---|---|---|---|
+   | no suffix | set | `--model <model> --effort <effort>` | effort |
+   | no suffix, or no model | absent | `--model <model>` when the route has one, no `--effort` | none |
+   | confirmed suffix | absent | `--model <base> --effort t` | `t` |
+   | confirmed suffix | set, equal or not | stop before launch; ask the owner to keep one spelling | — |
+   | unconfirmed suffix (catalog unreadable, or base or `t` not listed) | absent | `--model` with the string verbatim, no `--effort` | `t` |
+   | unconfirmed suffix | set | stop before launch and ask the owner | — |
+
+   Where an unconfirmed suffix stops, the owner may confirm that the string is a whole model id: record that in the ledger and use the "no suffix" rows. Pass each route value as one quoted argument, never as script text.
+
+   A project-bot turn ignores route `model` and `effort`; owner-named values still go through `orca bot set`. When a route `effort` did not apply, say so in the report.
 5. **Spec.** Fill [task-spec-template](references/task-spec-template.md). Write it with your file tool (no heredocs) outside the project checkout and any `memory/` folder. Two parts come from the target harness `H_target` ([harness-invocation](references/harness-invocation.md#resolving-target-paths): project bot `agent`, worker `worker.harness`, native subagent your own harness). Never pass a path of another harness, your own included.
 
    **5a. Actor body.** End the spec with the `## Actor Instructions` line and a newline. `src` is the `H_target` actor file from the matrix: the Project row under `<dir>` (`<wt-path>`, else `<repo>`) if the file exists, else the HOME row, with `~` written as `$HOME`. Append the full body and check it. A `.toml` actor (codex) is decoded from `developer_instructions` with `node` and `JSON.parse`; a parse error, a missing field or an empty text stops the step, with no Markdown fallback. You never read the body into your own context.
@@ -60,30 +80,45 @@ Run one lifecycle as role steps with gates. Pick the lifecycle in [workflow-map]
    ```
 
    Put the printed absolute path in the spec's `## Command Reference` (template fields: Command, File, Execute scope, Boundary precedence override). Nothing printed (file missing), or `remote target: stop`: stop and ask the owner. Keep `## Actor Instructions` the last section so the check above holds.
-6. **Launch.** If the owner's request or `<repo>/AGENTS.md` asks for terminal (CLI) workers, follow [terminal-workers](references/terminal-workers.md) for steps 6, 7 and 11. For the implement role of a project bot, its handoff replaces run, task, `worker-start` and the receipt of step 7.
+6. **Launch.** If the owner's request or `<repo>/AGENTS.md` asks for terminal (CLI) workers, follow [terminal-workers](references/terminal-workers.md) for steps 6, 7, 8 and 11. For the implement role of a project bot, its handoff replaces run, task, `worker-start` and the receipt of step 7.
 
    ```text
    orca orchestration run-create --environment local --objective "<goal>" --json
    orca orchestration task-create --environment local --run <run> --spec-file <spec> --task-title "<title>" --json
-   orca orchestration worker-start --environment local --run <run> --task <task> --agent <harness> [--model <model>] --worktree <placement> [--item <n>] --json
+   orca orchestration worker-start --environment local --run <run> --task <task> --agent <harness> [--model <model>] [--effort <level>] --worktree <placement> [--item <n>] --json
    ```
 
-   Add `--item <n>` when you coordinate a bot item.
+   Pass `--model` and `--effort` exactly as step 4 settled them; `--effort` needs `--model`. A refused launch (for example a level the model does not support) stops the step: tell the owner, and never retry with another effort or without one. Add `--item <n>` when you coordinate a bot item.
 
    Placement: `path:<repo>` for the project checkout; `new-child --name <short> --repo id:<repoId> --base-branch <ref>` for isolated work; `current` only when you already run inside that checkout (a bot chat's own workspace is the bot home). Pass no `--name`, `--repo` or `--base-branch` for an existing checkout. `<repoId>` comes from `orca repo list --json`.
-7. **Receipt.** A worker may run in a terminal or as an Orca Chat (`mode`). Both take the same orchestration commands, so the mode is never a reason to stop. Require requested = effective harness, plus the model when the route sets one. A receipt that splits a routed `<model>-<effort>` into `model` and `effort` matches. On a mismatch, stop the worker, check HEAD and the diff for work it already did (it may have committed), and tell the owner.
+7. **Receipt.** A worker may run in a terminal or as an Orca Chat (`mode`). Both take the same orchestration commands, so the mode is never a reason to stop. Read `orca orchestration worker-show --dispatch <id> --environment local --json --full`. Under `result.worker.startOptions`, `launch.requested` and `launch.effective` hold `agent`, `model` and `effort`; `runtime.effort` is the running effort, absent when the harness does not report it. Require:
+   - requested = effective harness;
+   - when the route sets a model, effective model = the launched model; for an unconfirmed suffix, effective model = its base (the string without `-t`);
+   - with `X`: effective effort = `X` (a missing or `null` value is a mismatch); requested effort = `X` when you passed `--effort`; runtime effort, when present, = `X`.
+
+   On a mismatch, stop the worker, check HEAD and the diff for work it already did (it may have committed), and tell the owner. Never relaunch with other values.
 8. **Wake and evidence.** End your turn; do not poll. On `worker_done`, match Run, Task and Dispatch. A project bot's `reply` wakes you too; verify it as its reference says. Check that the diff stays inside the owned paths and that verification output is fresh. Progress is not done; a missing or partial result is an open gate.
    On a `question`: answer with `orca orchestration reply --id <msg>` when the plan or repository settles it; otherwise ask the owner and record the pending ID.
+
+   **Worker effort.** When step 7 showed no runtime effort, read `worker-show` again before you accept the result, with or without `X`. With `X`, take the runtime effort of step 7 or of this read:
+
+   - equal to `X`: `verified`;
+   - different: reject the result, check HEAD and the diff, keep the gate open and tell the owner. No relaunch;
+   - absent on a harness known to report it (`claude`): `not verified`, and the gate stays open;
+   - absent on any other harness: `verified at launch only`.
+
+   Without `X`, report `no effort configured; ran at <runtime value or "not reported">` and never call it verified.
 9. **Review.** Use a fresh-context reviewer step, as the map says. Never accept an author's own review.
 10. **Integrate** (separate worktrees only, with the owner's authorization). Require a clean target (the run ledger aside) and record its pre-integration SHA. Run the post-merge checks. On a merge conflict, `git merge --abort`. If the checks fail after the merge, `git reset --keep <pre-integration-sha>`: it keeps local edits to files the merge did not change, the ledger included, and refuses when a changed file has local edits. Never `reset --hard`. Keep the failed worktree. A project bot's branch follows [project-bot-implementor](references/project-bot-implementor.md) step 5.
 11. **Cleanup.** Follow the `worker-list` `next` hint. Release settled workers. Remove only clean, integrated worktrees (a project-bot worktree with `orca worktree rm`).
-12. **Report** in the bot chat: outcome, evidence, open gates, unresolved questions.
+12. **Report** in the bot chat: outcome, evidence, each worker's effort line (see [Run ledger](#run-ledger)), open gates, unresolved questions.
 
 ## Rules
 
 - Ask every owner decision with the harness's [question tool](references/harness-invocation.md#owner-question-tool), not only as reply text. This includes a question at the end of a stop report.
-- Model-critical roles (plan, review, any route with a model) get a fresh worker. A reused terminal may report `model: null`: never backfill or waive it.
-- Mail to a finished worker starts a follow-up Dispatch. Record it and gate it on its own receipt and `worker_done`.
+- A new role step always gets a fresh worker. A plan or review step, and any route with a model or `X`, gets a fresh worker to continue the same step too: a follow-up receipt does not confirm model or effort. A reused terminal may report `model: null`: never backfill or waive it.
+- Otherwise, mail to a finished worker only continues the same step. It starts a follow-up Dispatch: record it, and gate it with the step 7 and 8 checks on its own receipt and on its `worker_done`.
+- A `--retry-of` without `--terminal` passes the same `--model` and `--effort`. With `--terminal`, `worker-start` refuses both. Never retry with another effort.
 - A project bot's role moves to an `orchestration.json` worker only on the owner's request or approval.
 - Only a verified failure from a settled worker enters repair. After 3 repair cycles, stop and escalate with the diff and failing output.
 - A worker reports with a waking message (`worker_done`, `question`, `handoff`, `reply`). `status` never wakes a bot, so require a waking type from `agy`.
@@ -103,6 +138,7 @@ Record per step:
 - Run, Task and Dispatch IDs, role, placement;
 - base and pre-integration SHAs, owned paths;
 - receipt and verification status, cycle count;
+- per worker Dispatch: `effort: configured=<X|none> effective=<v|null> runtime=<v|not reported>` with its status; the final report carries the same line;
 - pending question IDs, verdicts and owner decisions.
 
 Update it at launch, wake, review and integrate. After a restart, read it first and resume from it.
