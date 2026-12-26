@@ -1,7 +1,7 @@
 # Phase 06: Windows gate and support statement
 
 ## Context Links
-- [Overview](plan.md) · [Phase 05](phase-05-windows-terminal-tests.md) · [Phase 07](phase-07-listing-script-output.md) · [Phase 08](phase-08-env-resolver.md) · [Phase 09](phase-09-omp-pi-settings-lookup.md) · [Phase 10](phase-10-copilot-shared-code.md)
+- [Overview](plan.md) · [Phase 05](phase-05-windows-terminal-tests.md) · [Phase 07](phase-07-listing-script-output.md) · [Phase 08](phase-08-env-resolver.md) · [Phase 09](phase-09-omp-pi-settings-lookup.md) · [Phase 10](phase-10-copilot-shared-code.md) · [Phase 14](phase-14-gemini-fallback-precedence.md)
 - `.github/workflows/windows-smoke.yml`, `release.yml`
 
 ## Overview
@@ -53,7 +53,7 @@ The tester's run at bf183af4, with causes checked in a temporary clone of c869bb
   {
     "id": "win-ci-workflow",
     "title": "Run the suites on Windows and Linux in pull requests",
-    "blocked_by": ["win-closed-pipe", "win-lock-regression", "win-busy-file-advice", "win-dangling-link-sample", "win-bots-test-paths", "win-listing-output", "win-omp-pi-lookup", "win-copilot-shared-lookup", "win-env-resolver", "win-hook-folder-lookup", "win-docs-validator-paths", "win-test-skip-notes", "win-test-profile-isolation"],
+    "blocked_by": ["win-closed-pipe", "win-lock-regression", "win-busy-file-advice", "win-dangling-link-sample", "win-bots-test-paths", "win-listing-output", "win-omp-pi-lookup", "win-copilot-shared-lookup", "win-env-resolver", "win-gemini-fallback-env", "win-hook-folder-lookup", "win-docs-validator-paths", "win-test-skip-notes", "win-test-profile-isolation"],
     "allowed_files": [".github/workflows/windows-tests.yml"],
     "constraints": ["Leave windows-smoke.yml and release.yml unchanged", "Read-only permissions, no secrets, pinned actions, one exact Python version and one exact PyYAML version", "The Windows job puts Git's bin folder first on PATH, so tests that run bash get Git's"],
     "acceptance": ["Both jobs pass on the pull request, test:adapters included", "The Windows job fails if the terminal library is missing or does not load on Node 26.13.1"],
