@@ -102,14 +102,14 @@ def find_api_key() -> Optional[str]:
         claude_dir = skills_dir.parent
 
         env_files = [
-            claude_dir / '.env',
-            skills_dir / '.env',
             skill_dir / '.env',
+            skills_dir / '.env',
+            claude_dir / '.env',
         ]
 
         for env_file in env_files:
             if env_file.exists():
-                load_dotenv(env_file, override=True)
+                load_dotenv(env_file)
 
         api_key = os.getenv('GEMINI_API_KEY')
         if api_key:

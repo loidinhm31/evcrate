@@ -102,14 +102,14 @@ def find_api_key() -> Optional[str]:
         harness_dir = skills_dir.parent.parent / ".codex"
 
         env_files = [
-            harness_dir / '.env',
-            skills_dir / '.env',
             skill_dir / '.env',
+            skills_dir / '.env',
+            harness_dir / '.env',
         ]
 
         for env_file in env_files:
             if env_file.exists():
-                load_dotenv(env_file, override=True)
+                load_dotenv(env_file)
 
         api_key = os.getenv('GEMINI_API_KEY')
         if api_key:

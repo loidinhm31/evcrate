@@ -774,7 +774,7 @@ test('omp sends only agent-folder home joins to the agent folder', () => {
   ]) assert.equal(translateHarnessReferences(source), expected, source);
 });
 
-// Stand-ins for the packages the pi skill scripts import.
+// Stand-ins for the packages the skill scripts that load .env files import.
 const STAND_IN_PACKAGES = {
   'dotenv/__init__.py': `import os
 
@@ -819,13 +819,18 @@ const PI_LOADERS = [
 // Makes every realpath call fail, as a permission change or an unlink after the existence check would.
 const UNRESOLVABLE_PATHS = "require('fs').realpathSync.native = () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); };";
 
-test('standalone pi loaders read the user agent folder below the install files', () => {
-  const stage = materialize('pi').stage.path;
+function standInPackages() {
   const stubs = temporaryDirectory();
   for (const [path, source] of Object.entries(STAND_IN_PACKAGES)) {
     mkdirSync(dirname(join(stubs, path)), { recursive: true });
     writeFileSync(join(stubs, path), source);
   }
+  return stubs;
+}
+
+test('standalone pi loaders read the user agent folder below the install files', () => {
+  const stage = materialize('pi').stage.path;
+  const stubs = standInPackages();
   for (const install of ['home', 'project']) {
     const home = temporaryDirectory();
     const root = install === 'home' ? home : temporaryDirectory();
@@ -878,6 +883,59 @@ test('standalone pi loaders read the user agent folder below the install files',
       }
       files([]);
     }
+  }
+});
+
+// Each install's skills folder and root folder. The Gemini batch script reads the .env files beside its
+// install itself when no resolver can be imported, as in a project install with no user install.
+// The Copilot copy is left out while Copilot checks are deferred.
+const GEMINI_FALLBACK_INSTALLS = {
+  canonical: ['.claude/skills', '.claude'],
+  claude: ['.claude/skills', '.claude'],
+  antigravity: ['.antigravity/skills', '.antigravity'],
+  codex: ['.agents/skills', '.codex'],
+  omp: ['.omp/skills', '.omp'],
+  pi: ['.pi/agent/skills', '.pi'],
+  vscode: ['.evcrate-vscode/skills', '.evcrate-vscode'],
+};
+
+test('Gemini batch fallback keeps process values and reads the skill .env first', () => {
+  const stubs = standInPackages();
+  const vscode = createStagedRoot(fixtureRoot, '.fallback-vscode-');
+  stages.push(vscode);
+  vscodeAdapter.build(createProjectionBuildContext(registry.targets.get('vscode'), canonicalRoot, vscode));
+  for (const [target, [skillsFolder, rootFolder]] of Object.entries(GEMINI_FALLBACK_INSTALLS)) {
+    const source = target === 'canonical' ? join(canonicalRoot, 'skills')
+      : join(target === 'vscode' ? vscode.path : materialize(target).stage.path, skillsFolder);
+    const home = temporaryDirectory();
+    const project = temporaryDirectory();
+    const skill = join(project, skillsFolder, 'ai-multimodal');
+    cpSync(join(source, 'ai-multimodal'), skill, { recursive: true });
+
+    const load = (processSettings = {}) => {
+      const run = spawnSync(python, ['-S', '-c', LOADER_DRIVER, 'function', join(skill, 'scripts/gemini_batch_process.py')],
+        { cwd: project, env: settingsEnv(home, { PYTHONPATH: stubs, ...processSettings }), encoding: 'utf8' });
+      assert.equal(run.status, 0, `${target}: ${run.stderr}`);
+      return run.stdout.trim().split(/\r?\n/u);
+    };
+    // Highest first: skill, shared, install root.
+    const files = [
+      ['from-skill', join(skill, '.env')],
+      ['from-shared', join(project, skillsFolder, '.env')],
+      ['from-root', join(project, rootFolder, '.env')],
+    ];
+    for (const [value, path] of files) writeSettings(path, { GEMINI_API_KEY: value, [UNSET_SETTING]: value });
+
+    assert.deepEqual(load({ [UNSET_SETTING]: 'from-process' }), ['from-skill', 'from-process'], target);
+    assert.deepEqual(load({ GEMINI_API_KEY: 'from-process', [UNSET_SETTING]: 'from-process' }),
+      ['from-process', 'from-process'], target);
+    // A name exported with an empty value is present, so no file fills it.
+    assert.deepEqual(load({ GEMINI_API_KEY: '' }), ['None', 'from-skill'], target);
+    for (const [value, path] of files) {
+      assert.deepEqual(load(), [value, value], `${target}: ${value}`);
+      rmSync(path);
+    }
+    assert.deepEqual(load(), ['None', 'None'], target);
   }
 });
 
