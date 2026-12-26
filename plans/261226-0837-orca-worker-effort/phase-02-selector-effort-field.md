@@ -7,7 +7,7 @@
 - `README.md` "Development and modification workflow"
 
 ## Overview
-Priority P2 · pending · Accept, validate and pass through `effort` on every route.
+Priority P2 · completed · Accept, validate and pass through `effort` on every route.
 
 ## Key Insights
 - Every route is validated, used or not; one bad route stops all dispatch.
@@ -78,10 +78,18 @@ if (Object.hasOwn(route, 'effort') && (!Object.hasOwn(route, 'model')
 ]
 ```
 
-- [ ] <!-- evcrate-task:add-effort-to-selector --> Add effort to the selector
+- [x] <!-- evcrate-task:add-effort-to-selector --> Add effort to the selector
 
 ## Success Criteria
 Tests pass and regeneration leaves no further diff.
+
+## Completion Evidence
+- Commit: `990ecc487cfcc74f0ca1a94e5be1e4233db4cf60`.
+- Windows: selector 16 passed with one POSIX-only skip, adapters 251/251, registry 32/32, distribution check passed.
+- WSL Ubuntu-22.04: selector 17/17, adapters 251/251, registry 32/32, distribution check passed.
+- `git diff --check` passed and the worktree remained clean.
+- Independent review: 9.5/10, low merge risk, zero critical findings. No dependency audit finding was attributable to this phase.
+- Owner approved Phase 02 closeout. Phases 01 and 03–05 remain pending.
 
 ## Risk Assessment
 - Regeneration brings unrelated drift: stop and report it.

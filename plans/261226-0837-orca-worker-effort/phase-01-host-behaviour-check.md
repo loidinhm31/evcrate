@@ -6,7 +6,7 @@
 - `orca orchestration worker-start --help`, `orca agent launch --help`, `orca agent models`
 
 ## Overview
-Priority P2 · pending · Observe how the installed Orca host treats `--effort` before the receipt rules are written.
+Priority P2 · completed · Observe how the installed Orca host treats `--effort` before the receipt rules are written.
 
 ## Key Insights
 - Observed already: Claude Haiku without effort runs at `medium`; only `startOptions.runtime.effort` shows it (`effective.effort` is `null`).
@@ -58,10 +58,16 @@ No code. Output is one report that phase 3 reads.
 ]
 ```
 
-- [ ] <!-- evcrate-task:check-host-effort-behaviour --> Check host effort behaviour
+- [x] <!-- evcrate-task:check-host-effort-behaviour --> Check host effort behaviour
 
 ## Success Criteria
 Phase 3 needs no guess about host behaviour.
+
+## Completion Evidence
+- Report: [host-behaviour-report.md](reports/host-behaviour-report.md).
+- S1–S7 have recorded commands, exits and receipt values. S8 is documented as \`requested, not confirmed\` because the startup permissions menu prevented an admitted worker, which is allowed by the acceptance criteria.
+- Receipt JSON paths and Phase 03 implications are recorded for explicit effort, suffixes, no configured effort, follow-ups, terminal workers and catalog refusal.
+- Owner approved the live probes and later local closeout. Phase 02 is complete; Phases 03–05 remain pending.
 
 ## Risk Assessment
 - Host silently changes an effort: the receipt rule stops it; record the case.

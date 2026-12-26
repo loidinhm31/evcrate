@@ -1,7 +1,7 @@
 ---
 title: "Orca worker reasoning effort"
 description: "Add route `effort` to orchestration.json; the Orca coordinator launches with it and stops when the receipt does not confirm it."
-status: pending
+status: in-progress
 priority: P2
 effort: 1.5h
 branch: feat/orca-effort-plan
@@ -22,8 +22,8 @@ Base `853b1130`. `effort` below is agent run time; owner approvals and WSL insta
 ## Phases
 | # | Phase | Status | Effort | Depends on |
 |---|---|---|---|---|
-| 1 | [Host behaviour check](phase-01-host-behaviour-check.md) | pending | 20m | owner approval for live workers |
-| 2 | [Selector `effort` field](phase-02-selector-effort-field.md) | pending | 15m | — |
+| 1 | [Host behaviour check](phase-01-host-behaviour-check.md) | completed | 20m | owner approval for live workers |
+| 2 | [Selector `effort` field](phase-02-selector-effort-field.md) | completed | 15m | — |
 | 3 | [Coordinator launch and receipt](phase-03-coordinator-launch-and-receipt.md) | pending | 15m | 1, 2 |
 | 4 | [Docs and example](phase-04-docs-and-example.md) | pending | 10m | 3 |
 | 5 | [Windows and WSL validation, rollout](phase-05-validation-and-rollout.md) | pending | 30m | 4 |
@@ -71,6 +71,7 @@ Base `853b1130`. `effort` below is agent run time; owner approvals and WSL insta
 - No `docs/architecture.md`; `docs/system-architecture.md` is used.
 
 ## Validation status
+Phase 02 completed at `990ecc487cfcc74f0ca1a94e5be1e4233db4cf60`. Windows and WSL selector, distribution, registry and adapter checks passed. Independent review scored 9.5/10 with low merge risk and no critical findings. Owner approved Phase 02 closeout. Remaining phases are pending.
 Independent review (`task_f6170434ae40`): revise; its 3 critical and 4 warning findings are applied in phases 1, 3, 4 and 5. The revision is not re-reviewed. Owner validation not run.
 
 ## Unresolved questions (none blocks phases 2–4)
