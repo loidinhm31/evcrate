@@ -36,7 +36,7 @@ class EnvLoader:
         """
         Load environment variables from .env files in order of precedence.
 
-        Order: process.env > skill/.env > skills/.env > .pi/.env
+        Order: process.env > skill/.env > skills/.env > project install .pi/.env > user agent/.env > older user file
 
         Returns:
             Dictionary of environment variables
@@ -45,11 +45,16 @@ class EnvLoader:
         script_dir = Path(__file__).parent.resolve()
 
         # Define search paths in reverse order (lowest to highest priority)
+        user_env = Path.home() / '.pi' / '.env'
+        install_env = script_dir.parent.parent.parent.parent / '.env'  # .pi/.env
         search_paths = [
-            script_dir.parent.parent.parent.parent / '.env',  # .pi/.env
+            user_env,                                   # older user file
+            Path.home() / '.pi' / 'agent' / '.env',     # user agent/.env
             script_dir.parent.parent / ".env",          # skills/.env
             script_dir.parent / ".env",                 # skill/.env (repomix/.env)
         ]
+        if install_env.resolve() != user_env.resolve():
+            search_paths.insert(2, install_env)         # a project install's .pi/.env
 
         # Load from files (lower priority first)
         for env_path in search_paths:

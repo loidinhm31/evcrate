@@ -643,3 +643,201 @@ test('projected scanners fail closed on missing target, duplicate map, and unsaf
   assert.equal(readFileSync(cmdDataFile, 'utf8'), initialCmdData);
   writeFileSync(cmdMapFile, backupMap);
 });
+
+// omp and pi keep user .env files in their agent folder.
+const SETTINGS_TOOLS = {
+  omp: {
+    root: '.omp',
+    scripts: '.omp/evcrate/scripts',
+    installedScripts: '.omp/agent/evcrate/scripts',
+    checkSetup: '.omp/skills/ai-multimodal/scripts/check_setup.py',
+  },
+  pi: {
+    root: '.pi',
+    scripts: '.pi/agent/evcrate/scripts',
+    installedScripts: '.pi/agent/evcrate/scripts',
+    checkSetup: '.pi/agent/skills/ai-multimodal/scripts/check_setup.py',
+  },
+};
+const UNSET_SETTING = 'EVCRATE_TEST_UNSET_SETTING';
+
+// Children get a temporary profile, so no real .env file is ever read. PYTHONIOENCODING is removed and
+// UTF-8 mode is off, as agents run these scripts.
+function settingsEnv(home, extra = {}) {
+  const env = { ...process.env };
+  const replaced = /^(?:home|userprofile|python(?:ioencoding|utf8|path)|gemini_api_key|evcrate_test_unset_setting)$/iu;
+  for (const key of Object.keys(env)) {
+    if (replaced.test(key)) delete env[key];
+  }
+  return { ...env, HOME: home, USERPROFILE: home, PYTHONUTF8: '0', PYTHONDONTWRITEBYTECODE: '1', ...extra };
+}
+function writeSettings(path, settings) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, Object.entries(settings).map(([name, value]) => `${name}=${value}\n`).join(''));
+}
+
+test('omp and pi resolvers read user settings from the agent folder first', () => {
+  for (const [target, tool] of Object.entries(SETTINGS_TOOLS)) {
+    const resolver = join(materialize(target).stage.path, tool.scripts, 'resolve_env.py');
+    const home = temporaryDirectory();
+    const project = temporaryDirectory();
+    mkdirSync(join(project, '.git'));
+    const lookup = (cwd) => spawnSync(python, ['-S', resolver, UNSET_SETTING, '--skill', 'demo'],
+      { cwd, env: settingsEnv(home), encoding: 'utf8' });
+    const finds = (expected, cwd = project) => {
+      const run = lookup(cwd);
+      assert.equal(run.stdout.trim(), expected, `${target}: ${run.stderr}`);
+      assert.equal(run.status, 0, `${target}: ${run.stderr}`);
+    };
+    const findsNothing = () => {
+      const run = lookup(project);
+      assert.equal(run.status, 1, `${target}: found ${run.stdout}`);
+      assert.match(run.stderr, /not found/u, target);
+    };
+    const userFiles = [
+      ['from-skill', 'agent/skills/demo/.env'],
+      ['from-shared', 'agent/skills/.env'],
+      ['from-global', 'agent/.env'],
+      ['from-older', '.env'],
+    ].map(([value, path]) => [value, join(home, tool.root, path)]);
+    for (const [value, path] of userFiles) writeSettings(path, { [UNSET_SETTING]: value });
+
+    const projectFile = join(project, tool.root, '.env');
+    writeSettings(projectFile, { [UNSET_SETTING]: 'from-project' });
+    finds('from-project');
+    rmSync(projectFile);
+    for (const [value, path] of userFiles) {
+      finds(value);
+      rmSync(path);
+    }
+    findsNothing();
+    writeSettings(join(home, tool.root, 'skills/.env'), { [UNSET_SETTING]: 'from-unused' });
+    writeSettings(join(home, tool.root, 'skills/demo/.env'), { [UNSET_SETTING]: 'from-unused' });
+    findsNothing();
+
+    // Outside a repository the root search stops at HOME, which is not a project.
+    writeSettings(join(home, tool.root, 'agent/.env'), { [UNSET_SETTING]: 'from-global' });
+    writeSettings(join(home, tool.root, '.env'), { [UNSET_SETTING]: 'from-older' });
+    const folder = join(home, 'work', 'notes');
+    mkdirSync(folder, { recursive: true });
+    finds('from-global', folder);
+    finds('from-global', home);
+  }
+});
+
+test('omp and pi skill scripts import the published resolver', () => {
+  for (const [target, tool] of Object.entries(SETTINGS_TOOLS)) {
+    const stage = materialize(target).stage.path;
+    const home = temporaryDirectory();
+    cpSync(join(stage, tool.scripts), join(home, tool.installedScripts), { recursive: true });
+    const run = spawnSync(python, [
+      '-S', '-c', 'import runpy, sys; runpy.run_path(sys.argv[1])["check_centralized_resolver"]()',
+      join(stage, tool.checkSetup),
+    ], { cwd: home, env: settingsEnv(home, { PYTHONUTF8: '1' }), encoding: 'utf8' });
+    assert.equal(run.status, 0, `${target}: ${run.stderr}`);
+    assert.match(run.stdout, /Centralized resolver can be imported/u, target);
+  }
+});
+
+// Stand-ins for the packages the pi skill scripts import.
+const STAND_IN_PACKAGES = {
+  'dotenv/__init__.py': `import os
+
+def load_dotenv(path, override=False):
+    with open(path, encoding='utf-8') as handle:
+        for line in handle:
+            name, separator, value = line.strip().partition('=')
+            if separator and (override or name not in os.environ):
+                os.environ[name] = value
+`,
+  'google/__init__.py': '',
+  // Python before 3.14 evaluates annotations such as genai.Client while the script loads.
+  'google/genai/__init__.py': 'def __getattr__(name):\n    return object\n',
+  'google/genai/types.py': 'def __getattr__(name):\n    return object\n',
+};
+// Prints the key a loader finds, then the made-up setting the process holds afterwards.
+const LOADER_DRIVER = `import os, runpy, sys
+kind, script = sys.argv[1], sys.argv[2]
+scope = runpy.run_path(script)
+if kind == 'function':
+    print(scope['find_api_key']())
+elif kind == 'class':
+    loaded = scope['EnvLoader'].load_env_files()
+    print(loaded.get('GEMINI_API_KEY'))
+    print(loaded.get('${UNSET_SETTING}'))
+    sys.exit()
+else:
+    print(os.environ.get('GEMINI_API_KEY'))
+print(os.environ.get('${UNSET_SETTING}'))
+`;
+const PI_LOADERS = [
+  ['function', 'ai-multimodal/scripts/document_converter.py'],
+  ['module', 'ai-multimodal/scripts/media_optimizer.py'],
+  ['function', 'ai-multimodal/scripts/gemini_batch_process.py'],
+  ['class', 'repomix/scripts/repomix_batch.py'],
+  ['node', 'docs-seeker/scripts/utils/env-loader.js'],
+];
+
+test('standalone pi loaders read the user agent folder below the install files', () => {
+  const stage = materialize('pi').stage.path;
+  const stubs = temporaryDirectory();
+  for (const [path, source] of Object.entries(STAND_IN_PACKAGES)) {
+    mkdirSync(dirname(join(stubs, path)), { recursive: true });
+    writeFileSync(join(stubs, path), source);
+  }
+  for (const install of ['home', 'project']) {
+    const home = temporaryDirectory();
+    const root = install === 'home' ? home : temporaryDirectory();
+    const skills = join(root, '.pi/agent/skills');
+    cpSync(join(stage, '.pi/agent/skills'), skills, { recursive: true });
+    const agentFile = join(home, '.pi/agent/.env');
+    const olderFile = join(home, '.pi/.env');
+    const skillsFile = join(skills, '.env');
+    const projectFile = join(root, '.pi/.env');
+
+    for (const [kind, script] of PI_LOADERS) {
+      const load = (processSettings = {}) => {
+        const args = kind === 'node'
+          ? [process.execPath, ['-e', `const env = require(process.argv[1]).loadEnv(); console.log(env.GEMINI_API_KEY); console.log(env.${UNSET_SETTING});`, join(skills, script)]]
+          : [python, ['-S', '-c', LOADER_DRIVER, kind, join(skills, script)]];
+        const run = spawnSync(...args, { cwd: home, env: settingsEnv(home, { PYTHONPATH: stubs, ...processSettings }), encoding: 'utf8' });
+        assert.equal(run.status, 0, `${install} ${script}: ${run.stderr}`);
+        return run.stdout.trim().split(/\r?\n/u);
+      };
+      const finds = (expected) => assert.equal(load()[0], expected, `${install} ${script}`);
+      const files = (entries) => {
+        for (const path of [agentFile, olderFile, skillsFile, projectFile]) rmSync(path, { force: true });
+        for (const [path, value] of entries) writeSettings(path, { GEMINI_API_KEY: value, [UNSET_SETTING]: value });
+      };
+
+      files([[agentFile, 'from-agent']]);
+      finds('from-agent');
+      files([[olderFile, 'from-older']]);
+      finds('from-older');
+      files([[agentFile, 'from-agent'], [olderFile, 'from-older']]);
+      finds('from-agent');
+      assert.deepEqual(load({ [UNSET_SETTING]: 'from-process' }), ['from-agent', 'from-process'], `${install} ${script}`);
+      assert.deepEqual(load({ GEMINI_API_KEY: 'from-process', [UNSET_SETTING]: 'from-process' }), ['from-process', 'from-process'], `${install} ${script}`);
+      files([[agentFile, 'from-agent'], [olderFile, 'from-older'], [skillsFile, 'from-skills']]);
+      finds('from-skills');
+      if (install === 'project') {
+        files([[agentFile, 'from-agent'], [olderFile, 'from-older'], [projectFile, 'from-project']]);
+        finds('from-project');
+      }
+      files([]);
+    }
+  }
+});
+
+test('omp and pi projections name user settings only in the agent folder', () => {
+  for (const [target, tool] of Object.entries(SETTINGS_TOOLS)) {
+    const root = join(materialize(target).stage.path, tool.root);
+    for (const path of filesUnder(root)) {
+      const source = readFileSync(join(root, path), 'utf8');
+      if (!path.endsWith('/resolve_env.py')) assert.doesNotMatch(source, /~\/\.(?:omp|pi)\/\.env/u, `${target}: ${path}`);
+      if (path.endsWith('.py')) {
+        assert.doesNotMatch(source, /(?:home|Path\.home\(\))\s*\/\s*['"]\.(?:omp|pi)['"]\s*\/\s*['"]scripts['"]/u, `${target}: ${path}`);
+      }
+    }
+  }
+});

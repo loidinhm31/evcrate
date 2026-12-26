@@ -1,3 +1,4 @@
+import { ControlPlaneError } from '../../errors/control-plane-error.js';
 import { restoreIndexedTokens } from '../uri-restoration.js';
 import { normalizeLf } from './frontmatter.js';
 
@@ -14,6 +15,8 @@ const LOCAL_PATHS: readonly [string, string][] = [
   ['.claude/output-styles', '.pi/agent/evcrate/output-styles'], ['.claude/.evcrate.json', '.pi/.evcrate.json'],
   ['.claude/.mcp.json', '.pi/.mcp.json'], ['.claude/.env', '.pi/.env'],
 ];
+// pi keeps user settings in its agent folder; project settings stay in .pi/.env.
+const USER_ENV = /(?<home>~|\$HOME|\$\{HOME\})\/\.claude\/\.env(?!\.?[A-Za-z0-9_-])/gu;
 const COMMAND_NAME = 'evc-cmd-[a-z0-9]+(?:-[a-z0-9]+)*';
 const QUOTED_COMMAND = new RegExp(`\`/(?<name>${COMMAND_NAME})(?<args>[^\`\\n]*)\``, 'giu');
 const BARE_COMMAND = new RegExp(`(?<![\\w/:<])/(?<name>${COMMAND_NAME})(?![a-z0-9_-]|\\*)`, 'giu');
@@ -87,9 +90,10 @@ export function translatePrompt(value: string, commands: readonly string[] = [])
   for (const [pattern, replacement] of PATH_TRANSLATIONS) translated = translated.replace(pattern, replacement);
   const component = /(?<base>home|Path\.home\(\)|os\.homedir\(\))\s*\/\s*(?<quote>['"])\.claude\k<quote>\s*\/\s*\k<quote>(?<suffix>skills|scripts|hooks|workflows|output-styles|\.env|\.evcrate\.json|\.mcp\.json)\k<quote>/gu;
   translated = translated.replace(component, (all, base: string, quote: string, suffix: string) => {
-    const parts = suffix === 'skills' ? ['.pi', 'agent', 'skills'] : ['scripts', 'hooks', 'workflows', 'output-styles'].includes(suffix) ? ['.pi', 'agent', 'evcrate', suffix] : ['.pi', suffix];
+    const parts = suffix === 'skills' ? ['.pi', 'agent', 'skills'] : ['scripts', 'hooks', 'workflows', 'output-styles'].includes(suffix) ? ['.pi', 'agent', 'evcrate', suffix] : suffix === '.env' ? ['.pi', 'agent', suffix] : ['.pi', suffix];
     return base + parts.map((part) => ` / ${quote}${part}${quote}`).join('');
   });
+  translated = translated.replace(USER_ENV, '$<home>/.pi/agent/.env');
   for (const [source, replacement] of LOCAL_PATHS) translated = translated.replaceAll(source, replacement).replaceAll(source.replaceAll('/', '\\'), replacement.replaceAll('/', '\\'));
   translated = translated.replace(/(?<![A-Za-z0-9_])\.claude(?=(?:[/\\'"`)\}]|\s|$))/gu, '.pi');
   translated = translateNestedCommands(translated, commands);
@@ -100,7 +104,7 @@ export function translatePrompt(value: string, commands: readonly string[] = [])
 export function translatePiSkill(value: string): string {
   const component = /(?<base>[A-Za-z_][A-Za-z0-9_.]*)\s*\/\s*(?<quote>['"])\.claude\k<quote>\s*\/\s*\k<quote>(?<suffix>skills|scripts|hooks|workflows|output-styles|\.env|\.evcrate\.json|\.mcp\.json)\k<quote>/gu;
   let translated = value.replace(component, (all, base: string, quote: string, suffix: string) => {
-    const parts = suffix === 'skills' ? ['.pi', 'agent', 'skills'] : ['scripts', 'hooks', 'workflows', 'output-styles'].includes(suffix) ? ['.pi', 'agent', 'evcrate', suffix] : ['.pi', suffix];
+    const parts = suffix === 'skills' ? ['.pi', 'agent', 'skills'] : ['scripts', 'hooks', 'workflows', 'output-styles'].includes(suffix) ? ['.pi', 'agent', 'evcrate', suffix] : suffix === '.env' && base === 'home' ? ['.pi', 'agent', suffix] : ['.pi', suffix];
     return base + parts.map((part) => ` / ${quote}${part}${quote}`).join('');
   });
   translated = translated.replace(/path\.resolve\(skillsDir, ['"]\.\.['"]\)/gu, "path.resolve(skillsDir, '../..')");
@@ -120,7 +124,7 @@ export function renderHarnessScriptReferences(value: string): string {
   const targetPath = (scope: 'global' | 'local', suffix: string): string => {
     if (suffix === 'skills') return '.pi/agent/skills';
     if (['scripts', 'hooks', 'workflows', 'output-styles'].includes(suffix)) return `.pi/agent/evcrate/${suffix}`;
-    return `.pi/${suffix}`;
+    return scope === 'global' && suffix === '.env' ? '.pi/agent/.env' : `.pi/${suffix}`;
   };
   for (const prefix of ['~', '$HOME', '${HOME}']) for (const suffix of suffixes) {
     const target = targetPath('global', suffix);
@@ -142,3 +146,174 @@ export function renderHarnessScriptReferences(value: string): string {
   rendered = rendered.replace(/(?<![A-Za-z0-9_])\.claude(?=(?:[/\\'"`)\}]|\s|$))/gu, '.pi');
   return restoreIndexedTokens(rendered, '__EVCRATE_HARNESS_URL_', urls);
 }
+
+type LineEdit = readonly [readonly string[], readonly string[]];
+
+/** Replaces whole lines. The anchor must occur exactly once, so a canonical edit to it stops the build. */
+function rewriteLines(value: string, edits: readonly LineEdit[]): string {
+  return edits.reduce((text, [anchor, replacement]) => {
+    const parts = text.split(`${anchor.join('\n')}\n`);
+    if (parts.length !== 2) throw new ControlPlaneError('VALIDATION_INVALID');
+    return parts.join(`${replacement.join('\n')}\n`);
+  }, value);
+}
+
+// These scripts load .env files themselves. Below the files beside the install they read, highest first:
+// a project install's .pi/.env, the user's agent/.env, then the older user file, which is also the
+// .pi/.env of a home install. Keys are skill-relative paths.
+const PI_LOADER_EDITS: Readonly<Record<string, readonly LineEdit[]>> = {
+  'ai-multimodal/scripts/document_converter.py': [
+    [['    4. .pi/.env (Claude global config)'], [
+      '    4. .pi/.env of a project install',
+      '    5. ~/.pi/agent/.env (user global)',
+      '    6. .env directly in ~/.pi (older user file)',
+    ]],
+    [[
+      '        # Priority 4: Claude global .env',
+      "        env_file = claude_dir / '.env'",
+      '        if env_file.exists():',
+      '            load_dotenv(env_file)',
+      "            api_key = os.getenv('GEMINI_API_KEY')",
+      '            if api_key:',
+      '                return api_key',
+    ], [
+      "        # Priority 4: a project install's .pi/.env, then the user's agent/.env and older file",
+      "        user_env = Path.home() / '.pi' / '.env'",
+      "        env_files = [Path.home() / '.pi' / 'agent' / '.env', user_env]",
+      "        if (claude_dir / '.env').resolve() != user_env.resolve():",
+      "            env_files.insert(0, claude_dir / '.env')",
+      '',
+      '        for env_file in env_files:',
+      '            if env_file.exists():',
+      '                load_dotenv(env_file)',
+      "                api_key = os.getenv('GEMINI_API_KEY')",
+      '                if api_key:',
+      '                    return api_key',
+    ]],
+  ],
+  'ai-multimodal/scripts/media_optimizer.py': [
+    [['    4. .pi/.env (Claude global config)'], [
+      '    4. .pi/.env of a project install',
+      '    5. ~/.pi/agent/.env (user global)',
+      '    6. .env directly in ~/.pi (older user file)',
+    ]],
+    [[
+      '    # Priority 4: Claude global .env',
+      "    env_file = claude_dir / '.env'",
+      '    if env_file.exists():',
+      '        load_dotenv(env_file)',
+    ], [
+      "    # Priority 4: a project install's .pi/.env, then the user's agent/.env and older file",
+      "    user_env = Path.home() / '.pi' / '.env'",
+      "    env_files = [Path.home() / '.pi' / 'agent' / '.env', user_env]",
+      "    if (claude_dir / '.env').resolve() != user_env.resolve():",
+      "        env_files.insert(0, claude_dir / '.env')",
+      '',
+      '    for env_file in env_files:',
+      '        if env_file.exists():',
+      '            load_dotenv(env_file)',
+    ]],
+  ],
+  'ai-multimodal/scripts/gemini_batch_process.py': [
+    [[
+      '        env_files = [',
+      "            claude_dir / '.env',",
+      "            skills_dir / '.env',",
+      "            skill_dir / '.env',",
+      '        ]',
+      '',
+      '        for env_file in env_files:',
+      '            if env_file.exists():',
+      '                load_dotenv(env_file, override=True)',
+    ], [
+      "        user_env = Path.home() / '.pi' / '.env'",
+      '        env_files = [',
+      "            skills_dir / '.env',",
+      "            skill_dir / '.env',",
+      '        ]',
+      "        if (claude_dir / '.env').resolve() != user_env.resolve():",
+      "            env_files.insert(0, claude_dir / '.env')  # a project install's .pi/.env",
+      '',
+      '        for env_file in env_files:',
+      '            if env_file.exists():',
+      '                load_dotenv(env_file, override=True)',
+      '',
+      '        # User files only fill names that are still unset: agent/.env before the older file.',
+      "        for env_file in (Path.home() / '.pi' / 'agent' / '.env', user_env):",
+      '            if env_file.exists():',
+      '                load_dotenv(env_file)',
+    ]],
+  ],
+  'repomix/scripts/repomix_batch.py': [
+    [['        Order: process.env > skill/.env > skills/.env > .pi/.env'], [
+      '        Order: process.env > skill/.env > skills/.env > project install .pi/.env > user agent/.env > older user file',
+    ]],
+    [[
+      '        search_paths = [',
+      "            script_dir.parent.parent.parent.parent / '.env',  # .pi/.env",
+      '            script_dir.parent.parent / ".env",          # skills/.env',
+      '            script_dir.parent / ".env",                 # skill/.env (repomix/.env)',
+      '        ]',
+    ], [
+      "        user_env = Path.home() / '.pi' / '.env'",
+      "        install_env = script_dir.parent.parent.parent.parent / '.env'  # .pi/.env",
+      '        search_paths = [',
+      '            user_env,                                   # older user file',
+      "            Path.home() / '.pi' / 'agent' / '.env',     # user agent/.env",
+      '            script_dir.parent.parent / ".env",          # skills/.env',
+      '            script_dir.parent / ".env",                 # skill/.env (repomix/.env)',
+      '        ]',
+      '        if install_env.resolve() != user_env.resolve():',
+      "            search_paths.insert(2, install_env)         # a project install's .pi/.env",
+    ]],
+  ],
+  'docs-seeker/scripts/utils/env-loader.js': [
+    [[' * Respects order: process.env > skill/.env > skills/.env > .pi/.env'], [
+      ' * Respects order: process.env > skill/.env > skills/.env > project install .pi/.env > user agent/.env > older user file',
+    ]],
+    [[' * Priority: process.env > skill/.env > skills/.env > .pi/.env'], [
+      ' * Priority: process.env > skill/.env > skills/.env > project install .pi/.env > user agent/.env > older user file',
+    ]],
+    [[
+      "const path = require('path');",
+    ], [
+      "const path = require('path');",
+      "const os = require('os');",
+    ]],
+    [[
+      '  const envPaths = [',
+      "    path.join(claudeDir, '.env'),      // Lowest priority",
+      "    path.join(skillsDir, '.env'),",
+    ], [
+      "  const userEnv = path.join(os.homedir(), '.pi', '.env');",
+      "  const installEnv = path.join(claudeDir, '.env');",
+      '  const resolved = (file) => (fs.existsSync(file) ? fs.realpathSync.native(file) : path.resolve(file));',
+      '',
+      '  const envPaths = [',
+      '    userEnv,                           // Lowest priority: older user file',
+      "    path.join(os.homedir(), '.pi', 'agent', '.env'),",
+      "    // A project install's .pi/.env; in a home install it is the older user file above.",
+      '    ...(resolved(installEnv) === resolved(userEnv) ? [] : [installEnv]),',
+      "    path.join(skillsDir, '.env'),",
+    ]],
+  ],
+};
+
+export function rewritePiLoader(name: string, value: string): string {
+  return Object.hasOwn(PI_LOADER_EDITS, name) ? rewriteLines(value, PI_LOADER_EDITS[name]) : value;
+}
+
+// The older global file stays readable below the agent one. A project root at HOME is not a project.
+const PI_RESOLVER_EDITS: readonly LineEdit[] = [
+  [
+    ['7. ~/.pi/agent/.env                 - User global (LOWEST)'],
+    ['7. ~/.pi/agent/.env                 - User global', '8. ~/.pi/.env                       - User global, older location (LOWEST)'],
+  ],
+  [['    if project_root:'], ['    if project_root and project_root.resolve() != home.resolve():']],
+  [
+    ["        home / '.pi' / 'agent' / '.env'", '    ))'],
+    ["        home / '.pi' / 'agent' / '.env'", '    ))', '', '    paths.append((', '        "User global (older location)",', "        home / '.pi' / '.env'", '    ))'],
+  ],
+];
+
+export function rewritePiResolver(value: string): string { return rewriteLines(value, PI_RESOLVER_EDITS); }

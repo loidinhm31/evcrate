@@ -9,7 +9,8 @@ Resolves environment variables following the Claude Code hierarchy:
 4. .pi/.env                   - Project global
 5. ~/.pi/agent/skills/<skill>/.env  - User skill-specific
 6. ~/.pi/agent/skills/.env          - User shared
-7. ~/.pi/agent/.env                 - User global (LOWEST)
+7. ~/.pi/agent/.env                 - User global
+8. ~/.pi/.env                       - User global, older location (LOWEST)
 
 Usage:
     from resolve_env import resolve_env
@@ -101,7 +102,7 @@ def get_env_file_paths(skill: Optional[str] = None) -> List[Tuple[str, Path]]:
     home = Path.home()
 
     # Priority 2-4: Project-level configs (if project root found)
-    if project_root:
+    if project_root and project_root.resolve() != home.resolve():
         if skill:
             paths.append((
                 f"Project skill-specific ({skill})",
@@ -132,6 +133,11 @@ def get_env_file_paths(skill: Optional[str] = None) -> List[Tuple[str, Path]]:
 
     paths.append((
         "User global",
+        home / '.pi' / 'agent' / '.env'
+    ))
+
+    paths.append((
+        "User global (older location)",
         home / '.pi' / '.env'
     ))
 
