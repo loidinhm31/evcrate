@@ -24,7 +24,7 @@ Base `853b1130`. `effort` below is agent run time; owner approvals and WSL insta
 |---|---|---|---|---|
 | 1 | [Host behaviour check](phase-01-host-behaviour-check.md) | completed | 20m | owner approval for live workers |
 | 2 | [Selector `effort` field](phase-02-selector-effort-field.md) | completed | 15m | — |
-| 3 | [Coordinator launch and receipt](phase-03-coordinator-launch-and-receipt.md) | pending | 15m | 1, 2 |
+| 3 | [Coordinator launch and receipt](phase-03-coordinator-launch-and-receipt.md) | completed | 15m | 1, 2 |
 | 4 | [Docs and example](phase-04-docs-and-example.md) | pending | 10m | 3 |
 | 5 | [Windows and WSL validation, rollout](phase-05-validation-and-rollout.md) | pending | 30m | 4 |
 

@@ -7,7 +7,7 @@
 - `references/project-bot-implementor.md` (catalog command and suffix split already used for `orca bot set`)
 
 ## Overview
-Priority P2 · pending · Pass the configured effort and stop when it is not confirmed.
+Priority P2 · completed · Pass the configured effort and stop when it is not confirmed.
 
 ## Key Insights
 - Step 7 checks harness and model only, and accepts any `<model>-<effort>` split without checking the level.
@@ -97,10 +97,18 @@ Selector stays provider-neutral; the ability normalizes, launches and verifies.
 ]
 ```
 
-- [ ] <!-- evcrate-task:verify-effort-in-coordinator --> Verify effort in the coordinator
+- [x] <!-- evcrate-task:verify-effort-in-coordinator --> Verify effort in the coordinator
 
 ## Success Criteria
 Each phase 1 case and resolution row maps to exactly one outcome: verified, stopped, or reported unverified.
+
+## Completion Evidence
+- Commit: 863b4686161d1a4b4960526de114eec45ff9d5e6.
+- Native Windows: build and npm run test:bots passed with 130 pass, 0 fail and 1 skip.
+- WSL Ubuntu-22.04: build and npm run test:bots passed with 131 pass, 0 fail.
+- Step 8 terminal receipt late match, mismatch and absence paths were walked independently.
+- Cycle 2 review scored 9.5/10 with low merge risk. The terminal warning was resolved.
+- Phase 05 live suffix validation remains pending. Phases 04 and 05 remain pending.
 
 ## Risk Assessment
 - Prose rules can be skipped by a model: the ledger line makes a skip visible; phase 5 tests it end to end.
