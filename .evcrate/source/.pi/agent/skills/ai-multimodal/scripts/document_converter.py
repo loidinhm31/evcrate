@@ -44,7 +44,9 @@ def find_api_key() -> Optional[str]:
     1. process.env (runtime environment variables)
     2. .pi/agent/skills/ai-multimodal/.env (skill-specific config)
     3. .pi/agent/skills/.env (shared skills config)
-    4. .pi/.env (Claude global config)
+    4. .pi/.env of a project install
+    5. ~/.pi/agent/.env (user global)
+    6. .env directly in ~/.pi (older user file)
     """
     # Priority 1: Already in process.env (highest)
     api_key = os.getenv('GEMINI_API_KEY')
@@ -75,13 +77,18 @@ def find_api_key() -> Optional[str]:
             if api_key:
                 return api_key
 
-        # Priority 4: Claude global .env
-        env_file = claude_dir / '.env'
-        if env_file.exists():
-            load_dotenv(env_file)
-            api_key = os.getenv('GEMINI_API_KEY')
-            if api_key:
-                return api_key
+        # Priority 4: a project install's .pi/.env, then the user's agent/.env and older file
+        user_env = Path.home() / '.pi' / '.env'
+        env_files = [Path.home() / '.pi' / 'agent' / '.env', user_env]
+        if Path(os.path.realpath(claude_dir / '.env')) != Path(os.path.realpath(user_env)):
+            env_files.insert(0, claude_dir / '.env')
+
+        for env_file in env_files:
+            if env_file.exists():
+                load_dotenv(env_file)
+                api_key = os.getenv('GEMINI_API_KEY')
+                if api_key:
+                    return api_key
 
     return None
 

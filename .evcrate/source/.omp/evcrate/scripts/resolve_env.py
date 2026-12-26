@@ -9,7 +9,8 @@ Resolves environment variables following the Claude Code hierarchy:
 4. .omp/.env                   - Project global
 5. ~/.omp/agent/skills/<skill>/.env  - User skill-specific
 6. ~/.omp/agent/skills/.env          - User shared
-7. ~/.omp/agent/.env                 - User global (LOWEST)
+7. ~/.omp/agent/.env                 - User global
+8. ~/.omp/.env                       - User global, older location (LOWEST)
 
 Usage:
     from resolve_env import resolve_env
@@ -101,7 +102,7 @@ def get_env_file_paths(skill: Optional[str] = None) -> List[Tuple[str, Path]]:
     home = Path.home()
 
     # Priority 2-4: Project-level configs (if project root found)
-    if project_root:
+    if project_root and project_root.resolve() != home.resolve():
         if skill:
             paths.append((
                 f"Project skill-specific ({skill})",
@@ -122,16 +123,21 @@ def get_env_file_paths(skill: Optional[str] = None) -> List[Tuple[str, Path]]:
     if skill:
         paths.append((
             f"User skill-specific ({skill})",
-            home / '.omp' / 'skills' / skill / '.env'
+            home / '.omp' / 'agent' / 'skills' / skill / '.env'
         ))
 
     paths.append((
         "User skills shared",
-        home / '.omp' / 'skills' / '.env'
+        home / '.omp' / 'agent' / 'skills' / '.env'
     ))
 
     paths.append((
         "User global",
+        home / '.omp' / 'agent' / '.env'
+    ))
+
+    paths.append((
+        "User global (older location)",
         home / '.omp' / '.env'
     ))
 

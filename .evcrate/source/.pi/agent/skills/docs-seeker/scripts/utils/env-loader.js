@@ -2,11 +2,12 @@
 
 /**
  * Environment variable loader for docs-seeker skill
- * Respects order: process.env > skill/.env > skills/.env > .pi/.env
+ * Respects order: process.env > skill/.env > skills/.env > project install .pi/.env > user agent/.env > older user file
  */
 
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 /**
  * Parse .env file content into key-value pairs
@@ -41,7 +42,7 @@ function parseEnvFile(content) {
 
 /**
  * Load environment variables from .env files in priority order
- * Priority: process.env > skill/.env > skills/.env > .pi/.env
+ * Priority: process.env > skill/.env > skills/.env > project install .pi/.env > user agent/.env > older user file
  * @returns {Object} Merged environment variables
  */
 function loadEnv() {
@@ -49,8 +50,21 @@ function loadEnv() {
   const skillsDir = path.resolve(skillDir, '..');
   const claudeDir = path.resolve(skillsDir, '../..');
 
+  const userEnv = path.join(os.homedir(), '.pi', '.env');
+  const installEnv = path.join(claudeDir, '.env');
+  const resolved = (file) => {
+    try {
+      return fs.realpathSync.native(file);
+    } catch {
+      return path.resolve(file); // missing or unreadable: compare the path as written
+    }
+  };
+
   const envPaths = [
-    path.join(claudeDir, '.env'),      // Lowest priority
+    userEnv,                           // Lowest priority: older user file
+    path.join(os.homedir(), '.pi', 'agent', '.env'),
+    // A project install's .pi/.env; in a home install it is the older user file above.
+    ...(resolved(installEnv) === resolved(userEnv) ? [] : [installEnv]),
     path.join(skillsDir, '.env'),
     path.join(skillDir, '.env'),       // Highest priority (file)
   ];

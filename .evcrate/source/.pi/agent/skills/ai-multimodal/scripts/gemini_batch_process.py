@@ -84,7 +84,7 @@ def find_api_key() -> Optional[str]:
     4. PROJECT/.pi/.env (project global)
     5. ~/.pi/agent/skills/ai-multimodal/.env (user skill-specific)
     6. ~/.pi/agent/skills/.env (user shared)
-    7. ~/.pi/.env (user global)
+    7. ~/.pi/agent/.env (user global)
     """
     if CENTRALIZED_RESOLVER_AVAILABLE:
         # Use centralized resolver (recommended)
@@ -101,15 +101,22 @@ def find_api_key() -> Optional[str]:
         skills_dir = skill_dir.parent
         claude_dir = skills_dir.parent.parent
 
+        user_env = Path.home() / '.pi' / '.env'
         env_files = [
-            claude_dir / '.env',
             skills_dir / '.env',
             skill_dir / '.env',
         ]
+        if Path(os.path.realpath(claude_dir / '.env')) != Path(os.path.realpath(user_env)):
+            env_files.insert(0, claude_dir / '.env')  # a project install's .pi/.env
 
         for env_file in env_files:
             if env_file.exists():
                 load_dotenv(env_file, override=True)
+
+        # User files only fill names that are still unset: agent/.env before the older file.
+        for env_file in (Path.home() / '.pi' / 'agent' / '.env', user_env):
+            if env_file.exists():
+                load_dotenv(env_file)
 
         api_key = os.getenv('GEMINI_API_KEY')
         if api_key:

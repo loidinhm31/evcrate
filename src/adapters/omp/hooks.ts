@@ -5,8 +5,25 @@ import { translateHarnessReferences } from './commands.js';
 import { OMP_POLICY_MODULE, OMP_POST_MODULE, OMP_PRE_MODULE, OMP_RUNTIME_HELPER } from './templates.js';
 
 function invalid(): never { throw new ControlPlaneError('VALIDATION_INVALID'); }
+// omp also reads ~/.omp/.env, below the agent file. A project root at HOME is that user folder, not a project.
+const RESOLVER_EDITS: readonly (readonly [string, string])[] = [
+  ['User global (LOWEST)\n', 'User global\n8. ~/.omp/.env                       - User global, older location (LOWEST)\n'],
+  ['    if project_root:\n', '    if project_root and project_root.resolve() != home.resolve():\n'],
+  [
+    "        home / '.omp' / 'agent' / '.env'\n    ))\n",
+    "        home / '.omp' / 'agent' / '.env'\n    ))\n\n    paths.append((\n        \"User global (older location)\",\n        home / '.omp' / '.env'\n    ))\n",
+  ],
+];
+function replaceOnce(value: string, anchor: string, replacement: string): string {
+  const parts = value.split(anchor);
+  if (parts.length !== 2) invalid();
+  return parts.join(replacement);
+}
 function scriptTransform(value: string, relative: string): string {
   let rendered = translateHarnessReferences(value);
+  if (relative === 'resolve_env.py') {
+    for (const [anchor, replacement] of RESOLVER_EDITS) rendered = replaceOnce(rendered, anchor, replacement);
+  }
   if (relative === 'worktree.cjs') {
     rendered = rendered
       .replaceAll('claude', 'omp')

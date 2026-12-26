@@ -6,7 +6,7 @@ import { copyGraphTree, graphFile, isProductionArtifact, writeProjectionFile } f
 import type { ProjectionBuildContext } from '../types.js';
 import { normalizeLf, validateSkillFrontmatter } from './frontmatter.js';
 import { parseCommandName } from '../resource-naming.js';
-import { renderHarnessScriptReferences, translatePiSkill, translatePrompt } from './transforms.js';
+import { renderHarnessScriptReferences, rewritePiLoader, rewritePiResolver, translatePiSkill, translatePrompt } from './transforms.js';
 
 export interface ResourceInventory {
   readonly commands: readonly string[];
@@ -73,7 +73,7 @@ export function copySkills(context: ProjectionBuildContext): void {
     const name = relativeName(path, 'skills');
     if (name === 'claude-code/skill.md' || ![...packages].some((pkg) => name === pkg || name.startsWith(`${pkg}/`))) continue;
     const file = graphFile(context, path);
-    const bytes = transformed(file.bytes, translatePiSkill);
+    const bytes = transformed(file.bytes, (value) => rewritePiLoader(name, translatePiSkill(value)));
     writeProjectionFile(context, `.pi/agent/skills/${name}`, bytes, file.executable ?? false);
   }
 }
@@ -87,7 +87,9 @@ export function copyHooksAndScripts(context: ProjectionBuildContext): void {
   for (const path of canonicalFiles(context, 'scripts')) {
     const name = relativeName(path, 'scripts'); if (isProductionArtifact(name) || name === 'commands_data.yaml' || name === 'skills_data.yaml') continue;
     const file = graphFile(context, path);
-    const bytes = transformed(file.bytes, renderHarnessScriptReferences);
+    const bytes = transformed(file.bytes, name === 'resolve_env.py'
+      ? (value) => rewritePiResolver(renderHarnessScriptReferences(value))
+      : renderHarnessScriptReferences);
     writeProjectionFile(context, `.pi/agent/evcrate/scripts/${name}`, bytes, file.executable ?? false);
   }
   copyGraphTree(context, '.evcrateignore', '.pi/agent/evcrate/.evcrateignore');

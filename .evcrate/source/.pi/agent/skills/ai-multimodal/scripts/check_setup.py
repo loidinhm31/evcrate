@@ -232,7 +232,7 @@ def provide_setup_instructions():
     print("\n2. Configure the API key (choose one method):")
 
     print(f"\n   Option A: User global config (recommended)")
-    print(f"   $ echo 'GEMINI_API_KEY=your-api-key-here' >> ~/.pi/.env")
+    print(f"   $ echo 'GEMINI_API_KEY=your-api-key-here' >> ~/.pi/agent/.env")
 
     script_dir = Path(__file__).parent
     skill_dir = script_dir.parent
