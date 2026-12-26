@@ -893,3 +893,83 @@ test('omp and pi projections name user settings only in the agent folder', () =>
     }
   }
 });
+
+// Each tool's project and user .env folders, as its published env resolver reads them.
+// The Copilot copy is left out while Copilot checks are deferred.
+const RESOLVER_FOLDERS = {
+  claude: ['.claude', '.claude'],
+  antigravity: ['.antigravity', '.gemini/config'],
+  codex: ['.codex', '.codex'],
+  omp: ['.omp', '.omp/agent'],
+  pi: ['.pi', '.pi/agent'],
+};
+
+// A published resolver, an empty temporary profile and a temporary project for one tool.
+function resolverSandbox(target) {
+  const resolver = join(materialize(target).stage.path, SCRIPT_DIRS[target], 'resolve_env.py');
+  const home = temporaryDirectory();
+  const project = temporaryDirectory();
+  mkdirSync(join(project, '.git'));
+  const run = (args, extra) => spawnSync(python, ['-S', resolver, ...args],
+    { cwd: project, env: settingsEnv(home, extra), encoding: 'utf8' });
+  return { home, project, run };
+}
+
+test('env resolvers print the same with captured output as in UTF-8 mode', () => {
+  const value = 'from-đ';
+  const found = { [UNSET_SETTING]: value };
+  const cases = [
+    [[UNSET_SETTING, '--verbose'], found, 0, /✓ EVCRATE_TEST_UNSET_SETTING found in: Runtime environment.*\r?\nfrom-đ/u],
+    [[UNSET_SETTING, '--verbose'], {}, 1, /❌ EVCRATE_TEST_UNSET_SETTING not found in any location/u],
+    [[UNSET_SETTING, '--find-all'], found, 0, /✓ Resolved value \(highest priority\): from-đ/u],
+    [[UNSET_SETTING, '--find-all'], {}, 1, /❌ Variable 'EVCRATE_TEST_UNSET_SETTING' not found/u],
+    [['--show-hierarchy', '--skill', 'demo'], {}, 0, /2\. Project skill-specific \(demo\)\s+✗/u],
+    [[UNSET_SETTING], found, 0, /^from-đ\r?\n$/u],
+  ];
+  for (const target of Object.keys(RESOLVER_FOLDERS)) {
+    const { run } = resolverSandbox(target);
+    for (const [args, settings, status, output] of cases) {
+      const label = `${target}: ${args.join(' ')}`;
+      const captured = run(args, settings);
+      assert.equal(captured.status, status, `${label}: ${captured.stderr}`);
+      assert.match(captured.stdout, output, label);
+      const utf8 = run(args, { ...settings, PYTHONUTF8: '1' });
+      assert.deepEqual([captured.status, captured.stdout, captured.stderr], [utf8.status, utf8.stdout, utf8.stderr], label);
+    }
+  }
+
+  const vscode = createStagedRoot(fixtureRoot, '.resolver-vscode-');
+  stages.push(vscode);
+  vscodeAdapter.build(createProjectionBuildContext(registry.targets.get('vscode'), canonicalRoot, vscode));
+  assert.deepEqual(filesUnder(vscode.path).filter((path) => path.endsWith('resolve_env.py')), []);
+});
+
+test('env resolvers read a UTF-8 project .env without python-dotenv', async (t) => {
+  const windowsOnly = process.platform !== 'win32' && 'byte order marks and ANSI files are handled on Windows only';
+  const ansiProbe = spawnSync(python, ['-S', '-c',
+    'import locale; print(b"\\xe9".decode(locale.getpreferredencoding(False), "replace") == "\\xe9")',
+  ], { env: settingsEnv(temporaryDirectory()), encoding: 'utf8' });
+  assert.equal(ansiProbe.status, 0, ansiProbe.stderr);
+  const cases = [
+    { name: 'UTF-8 with a Vietnamese comment', expected: 'giá-đ', skip: false,
+      content: Buffer.from(`# Á: khóa dùng thử\n${UNSET_SETTING}=giá-đ\n`, 'utf8') },
+    { name: 'UTF-8 with a byte order mark, key on the first line', expected: 'giá-đ', skip: windowsOnly,
+      content: Buffer.from(`\uFEFF${UNSET_SETTING}=giá-đ\n`, 'utf8') },
+    { name: 'ANSI file with é', expected: 'café',
+      skip: windowsOnly || (ansiProbe.stdout.trim() !== 'True' && 'the system code page does not read byte 0xE9 as é'),
+      content: Buffer.from(`${UNSET_SETTING}=café\n`, 'latin1') },
+  ];
+  for (const { name, expected, skip, content } of cases) {
+    await t.test(name, { skip }, () => {
+      for (const [target, [projectFolder, userFolder]] of Object.entries(RESOLVER_FOLDERS)) {
+        const { home, project, run } = resolverSandbox(target);
+        writeSettings(join(home, userFolder, '.env'), { [UNSET_SETTING]: 'from-user' });
+        mkdirSync(join(project, projectFolder), { recursive: true });
+        writeFileSync(join(project, projectFolder, '.env'), content);
+        const lookup = run([UNSET_SETTING]);
+        assert.equal(lookup.status, 0, `${target}: ${lookup.stderr}`);
+        assert.equal(lookup.stdout.trim(), expected, target);
+      }
+    });
+  }
+});

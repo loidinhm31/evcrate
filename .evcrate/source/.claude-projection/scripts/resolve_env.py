@@ -42,22 +42,34 @@ def _parse_env_file_fallback(path) -> Dict[str, str]:
     """
     env_vars = {}
     try:
-        with open(path, 'r') as f:
-            for line in f:
-                line = line.strip()
-                # Skip empty lines and comments
-                if not line or line.startswith('#'):
-                    continue
-                # Parse KEY=value
-                if '=' in line:
-                    key, value = line.split('=', 1)
-                    key = key.strip()
-                    value = value.strip()
-                    # Remove surrounding quotes
-                    if (value.startswith('"') and value.endswith('"')) or \
-                       (value.startswith("'") and value.endswith("'")):
-                        value = value[1:-1]
-                    env_vars[key] = value
+        # Read the whole file first, so a failed decode leaves no half-filled result.
+        text = None
+        if sys.platform == 'win32':
+            try:
+                with open(path, 'r', encoding='utf-8-sig') as f:
+                    text = f.read()
+            except UnicodeDecodeError:
+                pass  # not UTF-8: read it with the system code page below
+        if text is None:
+            with open(path, 'r') as f:
+                text = f.read()
+
+        # Split on \n only; splitlines() would also break values at other separators.
+        for line in text.split('\n'):
+            line = line.strip()
+            # Skip empty lines and comments
+            if not line or line.startswith('#'):
+                continue
+            # Parse KEY=value
+            if '=' in line:
+                key, value = line.split('=', 1)
+                key = key.strip()
+                value = value.strip()
+                # Remove surrounding quotes
+                if (value.startswith('"') and value.endswith('"')) or \
+                   (value.startswith("'") and value.endswith("'")):
+                    value = value[1:-1]
+                env_vars[key] = value
     except Exception:
         pass
     return env_vars
@@ -254,6 +266,16 @@ def show_hierarchy(skill: Optional[str] = None):
 def main():
     """CLI interface for environment variable resolution."""
     import argparse
+
+    # Piped output on Windows defaults to the system code page, which cannot print the status symbols.
+    try:
+        from win_compat import ensure_utf8_stdout
+        ensure_utf8_stdout()
+    except ImportError:
+        # Python leaves the script folder off sys.path under -P and PYTHONSAFEPATH.
+        if sys.platform == 'win32' and hasattr(sys.stdout, 'buffer'):
+            import io
+            sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
     parser = argparse.ArgumentParser(
         description='Resolve environment variables following Claude Code hierarchy',

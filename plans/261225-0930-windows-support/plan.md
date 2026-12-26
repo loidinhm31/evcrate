@@ -20,8 +20,8 @@ Base: `develop` 6da42f14, revised after reviews at 20d0009a and 40ad1396. Eviden
 | 1 | [Windows test baseline](phase-01-windows-test-baseline.md) | **Delivered** (merged c869bbb4): existing tests give a true answer on Windows |
 | 7 | [Listing script output](phase-07-listing-script-output.md) | Command and skill listings no longer crash when piped |
 | 9 | [omp and pi settings lookup](phase-09-omp-pi-settings-lookup.md) | User `.env` files are read from the `agent` folder, on every system |
-| 10 | [Copilot shared code](phase-10-copilot-shared-code.md) | Copilot skill scripts load the published resolver and UTF-8 helper, on every system |
 | 8 | [Env resolver](phase-08-env-resolver.md) | No crash when captured; a UTF-8 `.env` is read |
+| 10 | [Copilot shared code](phase-10-copilot-shared-code.md) | Copilot skill scripts load the published resolver and UTF-8 helper, on every system |
 | 14 | [Gemini fallback precedence](phase-14-gemini-fallback-precedence.md) | Terminal values win over `.env` files in the batch script's fallback, on every system |
 | 11 | [Hook folder lookup](phase-11-hook-folder-lookup.md) | Copilot and omp reminders find the published files, on every system |
 | 12 | [Docs validator paths](phase-12-docs-validator-paths.md) | The validator reports `/` paths on Windows too |

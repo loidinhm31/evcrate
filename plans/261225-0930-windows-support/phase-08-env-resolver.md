@@ -7,7 +7,7 @@
 - `tests/adapters/contracts.test.mjs` (`materialize`, `SCRIPT_DIRS`)
 
 ## Overview
-Priority P2 · pending. Runs after phase 10 and before phase 14. On Windows `resolve_env.py` must not crash when its output is captured, and must not skip a UTF-8 project `.env` when python-dotenv is not installed.
+Priority P2 · pending. Runs after phase 9 and before phase 10, which is deferred, and phase 14. On Windows `resolve_env.py` must not crash when its output is captured, and must not skip a UTF-8 project `.env` when python-dotenv is not installed.
 
 ## Key Insights (measured at 2dbd28db, Python 3.14.7, cp1252, python-dotenv not installed)
 - Crash: with captured output, `--verbose`, `--find-all` and `--show-hierarchy` exit 1 with `UnicodeEncodeError` on their status symbols (`.claude` copy lines 163-198, 248, 309-311). A plain lookup crashes too when the value has a character outside cp1252 (lines 318-320). `--export`, `--default`, `--help` and ordinary plain lookups work.
@@ -48,7 +48,7 @@ Modify: the canonical `resolve_env.py` and `tests/adapters/contracts.test.mjs`. 
   {
     "id": "win-env-resolver",
     "title": "Make the env resolver work on Windows",
-    "blocked_by": ["win-copilot-shared-lookup"],
+    "blocked_by": ["win-omp-pi-lookup"],
     "allowed_files": [
       ".evcrate/source/.claude/scripts/resolve_env.py",
       ".evcrate/source/.claude-projection/scripts/resolve_env.py",
