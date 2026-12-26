@@ -12,6 +12,7 @@ import { applyReplacements } from '../../dist/adapters/codex/transforms.js';
 import { vscodeAdapter } from '../../dist/adapters/vscode/index.js';
 
 const repository = process.cwd();
+const python = process.env.EVCRATE_TEST_PYTHON || 'python3';
 const registry = loadTargetManifestRegistry(join(repository, '.evcrate/targets/manifest.json'));
 const targets = ['claude', 'codex', 'antigravity', 'pi', 'omp', 'copilot', 'vscode'];
 
@@ -29,7 +30,7 @@ function installedPath(manifest, root, path, scope) {
 }
 
 function invoke(script, args, cwd, home) {
-  return spawnSync('python3', [script, ...args], {
+  return spawnSync(python, [script, ...args], {
     cwd,
     encoding: 'utf8',
     env: {

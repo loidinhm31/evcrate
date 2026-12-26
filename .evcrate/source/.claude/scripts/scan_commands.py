@@ -337,6 +337,15 @@ def resolve_command_layout(script_dir: Path) -> CommandLayout:
 
 
 def main() -> None:
+    # Piped output on Windows defaults to the system code page, which cannot print every description.
+    try:
+        from win_compat import ensure_utf8_stdout
+        ensure_utf8_stdout()
+    except ImportError:
+        # Python leaves the script folder off sys.path under -P and PYTHONSAFEPATH.
+        if sys.platform == "win32" and hasattr(sys.stdout, "buffer"):
+            import io
+            sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
     script_dir = Path(__file__).resolve().parent
     try:
         layout = resolve_command_layout(script_dir)
