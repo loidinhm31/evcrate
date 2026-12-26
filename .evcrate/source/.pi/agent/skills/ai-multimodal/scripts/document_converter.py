@@ -80,7 +80,7 @@ def find_api_key() -> Optional[str]:
         # Priority 4: a project install's .pi/.env, then the user's agent/.env and older file
         user_env = Path.home() / '.pi' / '.env'
         env_files = [Path.home() / '.pi' / 'agent' / '.env', user_env]
-        if (claude_dir / '.env').resolve() != user_env.resolve():
+        if Path(os.path.realpath(claude_dir / '.env')) != Path(os.path.realpath(user_env)):
             env_files.insert(0, claude_dir / '.env')
 
         for env_file in env_files:

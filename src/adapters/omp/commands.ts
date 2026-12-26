@@ -32,12 +32,13 @@ export function buildCommandMap(context: ProjectionBuildContext): CommandMap {
   }
   return Object.freeze(Object.fromEntries(Object.entries(records).sort(([a], [b]) => a.localeCompare(b))));
 }
-// A join from the user home reaches omp's agent folder; the rename below covers every other `.claude` join.
-const HOME_JOIN = /(?<![A-Za-z0-9_.])(home|Path\.home\(\))\s*\/\s*(['"])\.claude\2(\s*\/\s*['"](?:workflows|scripts|hooks|output-styles|commands)['"])?/gu;
+// Joins from the user home to these entries reach omp's agent folder, all but skills and .env under
+// agent/evcrate. The rename below covers every other `.claude` join.
+const HOME_JOIN = /(?<![A-Za-z0-9_.])(home|Path\.home\(\))\s*\/\s*(['"])\.claude\2(?=\s*\/\s*(['"])(skills|\.env|workflows|scripts|hooks|output-styles|commands)\3)/gu;
 function harnessPaths(value: string): string {
   const protectedValue = protectUris(value);
-  let rendered = protectedValue.rendered.replace(HOME_JOIN, (_all, base: string, quote: string, managed = '') =>
-    `${base} / ${quote}.omp${quote} / ${quote}agent${quote}${managed ? ` / ${quote}evcrate${quote}` : ''}${managed}`);
+  let rendered = protectedValue.rendered.replace(HOME_JOIN, (_all, base: string, quote: string, _quote, entry: string) =>
+    `${base} / ${quote}.omp${quote} / ${quote}agent${quote}${entry === 'skills' || entry === '.env' ? '' : ` / ${quote}evcrate${quote}`}`);
   for (const prefix of ['~', '$HOME', '${HOME}']) {
     rendered = rendered.replaceAll(`${prefix}/.claude/rules/AGENTS.md`, `${prefix}/.omp/agent/evcrate/AGENTS.md`);
     for (const suffix of ['workflows', 'scripts', 'hooks', 'skills', 'output-styles', 'commands']) {

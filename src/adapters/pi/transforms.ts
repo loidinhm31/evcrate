@@ -161,6 +161,7 @@ function rewriteLines(value: string, edits: readonly LineEdit[]): string {
 // These scripts load .env files themselves. Below the files beside the install they read, highest first:
 // a project install's .pi/.env, the user's agent/.env, then the older user file, which is also the
 // .pi/.env of a home install. Keys are skill-relative paths.
+// The Python copies compare os.path.realpath: Path.resolve raises on a symlink loop before Python 3.13.
 const PI_LOADER_EDITS: Readonly<Record<string, readonly LineEdit[]>> = {
   'ai-multimodal/scripts/document_converter.py': [
     [['    4. .pi/.env (Claude global config)'], [
@@ -180,7 +181,7 @@ const PI_LOADER_EDITS: Readonly<Record<string, readonly LineEdit[]>> = {
       "        # Priority 4: a project install's .pi/.env, then the user's agent/.env and older file",
       "        user_env = Path.home() / '.pi' / '.env'",
       "        env_files = [Path.home() / '.pi' / 'agent' / '.env', user_env]",
-      "        if (claude_dir / '.env').resolve() != user_env.resolve():",
+      "        if Path(os.path.realpath(claude_dir / '.env')) != Path(os.path.realpath(user_env)):",
       "            env_files.insert(0, claude_dir / '.env')",
       '',
       '        for env_file in env_files:',
@@ -206,7 +207,7 @@ const PI_LOADER_EDITS: Readonly<Record<string, readonly LineEdit[]>> = {
       "    # Priority 4: a project install's .pi/.env, then the user's agent/.env and older file",
       "    user_env = Path.home() / '.pi' / '.env'",
       "    env_files = [Path.home() / '.pi' / 'agent' / '.env', user_env]",
-      "    if (claude_dir / '.env').resolve() != user_env.resolve():",
+      "    if Path(os.path.realpath(claude_dir / '.env')) != Path(os.path.realpath(user_env)):",
       "        env_files.insert(0, claude_dir / '.env')",
       '',
       '    for env_file in env_files:',
@@ -231,7 +232,7 @@ const PI_LOADER_EDITS: Readonly<Record<string, readonly LineEdit[]>> = {
       "            skills_dir / '.env',",
       "            skill_dir / '.env',",
       '        ]',
-      "        if (claude_dir / '.env').resolve() != user_env.resolve():",
+      "        if Path(os.path.realpath(claude_dir / '.env')) != Path(os.path.realpath(user_env)):",
       "            env_files.insert(0, claude_dir / '.env')  # a project install's .pi/.env",
       '',
       '        for env_file in env_files:',
@@ -263,7 +264,7 @@ const PI_LOADER_EDITS: Readonly<Record<string, readonly LineEdit[]>> = {
       '            script_dir.parent.parent / ".env",          # skills/.env',
       '            script_dir.parent / ".env",                 # skill/.env (repomix/.env)',
       '        ]',
-      '        if install_env.resolve() != user_env.resolve():',
+      '        if Path(os.path.realpath(install_env)) != Path(os.path.realpath(user_env)):',
       "            search_paths.insert(2, install_env)         # a project install's .pi/.env",
     ]],
   ],
@@ -287,7 +288,13 @@ const PI_LOADER_EDITS: Readonly<Record<string, readonly LineEdit[]>> = {
     ], [
       "  const userEnv = path.join(os.homedir(), '.pi', '.env');",
       "  const installEnv = path.join(claudeDir, '.env');",
-      '  const resolved = (file) => (fs.existsSync(file) ? fs.realpathSync.native(file) : path.resolve(file));',
+      '  const resolved = (file) => {',
+      '    try {',
+      '      return fs.realpathSync.native(file);',
+      '    } catch {',
+      '      return path.resolve(file); // missing or unreadable: compare the path as written',
+      '    }',
+      '  };',
       '',
       '  const envPaths = [',
       '    userEnv,                           // Lowest priority: older user file',

@@ -52,7 +52,13 @@ function loadEnv() {
 
   const userEnv = path.join(os.homedir(), '.pi', '.env');
   const installEnv = path.join(claudeDir, '.env');
-  const resolved = (file) => (fs.existsSync(file) ? fs.realpathSync.native(file) : path.resolve(file));
+  const resolved = (file) => {
+    try {
+      return fs.realpathSync.native(file);
+    } catch {
+      return path.resolve(file); // missing or unreadable: compare the path as written
+    }
+  };
 
   const envPaths = [
     userEnv,                           // Lowest priority: older user file

@@ -106,7 +106,7 @@ def find_api_key() -> Optional[str]:
             skills_dir / '.env',
             skill_dir / '.env',
         ]
-        if (claude_dir / '.env').resolve() != user_env.resolve():
+        if Path(os.path.realpath(claude_dir / '.env')) != Path(os.path.realpath(user_env)):
             env_files.insert(0, claude_dir / '.env')  # a project install's .pi/.env
 
         for env_file in env_files:

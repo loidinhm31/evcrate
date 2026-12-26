@@ -53,7 +53,7 @@ class EnvLoader:
             script_dir.parent.parent / ".env",          # skills/.env
             script_dir.parent / ".env",                 # skill/.env (repomix/.env)
         ]
-        if install_env.resolve() != user_env.resolve():
+        if Path(os.path.realpath(install_env)) != Path(os.path.realpath(user_env)):
             search_paths.insert(2, install_env)         # a project install's .pi/.env
 
         # Load from files (lower priority first)

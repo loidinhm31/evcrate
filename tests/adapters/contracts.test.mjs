@@ -12,6 +12,7 @@ import {
 import { projectionExpectations, registerProjectionExpectation } from '../../dist/adapters/types.js';
 import { vscodeAdapter } from '../../dist/adapters/vscode/index.js';
 import { replaceKnownNames } from '../../dist/adapters/copilot/prompts.js';
+import { translateHarnessReferences } from '../../dist/adapters/omp/commands.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync,
@@ -22,6 +23,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -739,6 +741,39 @@ test('omp and pi skill scripts import the published resolver', () => {
   }
 });
 
+test('omp skill scripts import the published win_compat', () => {
+  const stage = materialize('omp').stage.path;
+  const home = temporaryDirectory();
+  const installed = join(home, SETTINGS_TOOLS.omp.installedScripts);
+  cpSync(join(stage, SETTINGS_TOOLS.omp.scripts), installed, { recursive: true });
+  const stubs = temporaryDirectory();
+  writeFileSync(join(stubs, 'openpyxl.py'), 'load_workbook = None\n');
+  for (const script of [
+    'databases/scripts/db_migrate.py', 'databases/scripts/db_performance_check.py',
+    'devops/scripts/docker_optimize.py', 'xlsx/recalc.py',
+  ]) {
+    const run = spawnSync(python, [
+      '-S', '-c', 'import runpy, sys; runpy.run_path(sys.argv[1]); print(sys.modules["win_compat"].__file__)',
+      join(stage, '.omp/skills', script),
+    ], { cwd: home, env: settingsEnv(home, { PYTHONPATH: stubs, PYTHONUTF8: '1' }), encoding: 'utf8' });
+    assert.equal(run.status, 0, `${script}: ${run.stderr}`);
+    assert.equal(realpathSync(run.stdout.trim()), realpathSync(join(installed, 'win_compat.py')), script);
+  }
+});
+
+test('omp sends only agent-folder home joins to the agent folder', () => {
+  const agent = "home / '.omp' / 'agent'";
+  for (const [source, expected] of [
+    ["home / '.claude' / 'skills' / skill", `${agent} / 'skills' / skill`],
+    ["home / '.claude' / '.env'", `${agent} / '.env'`],
+    ["Path.home() / '.claude' / 'scripts'", "Path.home() / '.omp' / 'agent' / 'evcrate' / 'scripts'"],
+    ['home / ".claude" / "hooks"', 'home / ".omp" / "agent" / "evcrate" / "hooks"'],
+    ["home / '.claude' / '.evcrate.json'", "home / '.omp' / '.evcrate.json'"],
+    ["home / '.claude' / 'scripts-old'", "home / '.omp' / 'scripts-old'"],
+    ["project / '.claude' / '.env'", "project / '.omp' / '.env'"],
+  ]) assert.equal(translateHarnessReferences(source), expected, source);
+});
+
 // Stand-ins for the packages the pi skill scripts import.
 const STAND_IN_PACKAGES = {
   'dotenv/__init__.py': `import os
@@ -759,6 +794,9 @@ def load_dotenv(path, override=False):
 const LOADER_DRIVER = `import os, runpy, sys
 kind, script = sys.argv[1], sys.argv[2]
 scope = runpy.run_path(script)
+if script.endswith('gemini_batch_process.py'):
+    # An importable resolver would answer instead of the fallback this case covers.
+    assert scope['CENTRALIZED_RESOLVER_AVAILABLE'] is False
 if kind == 'function':
     print(scope['find_api_key']())
 elif kind == 'class':
@@ -778,6 +816,9 @@ const PI_LOADERS = [
   ['node', 'docs-seeker/scripts/utils/env-loader.js'],
 ];
 
+// Makes every realpath call fail, as a permission change or an unlink after the existence check would.
+const UNRESOLVABLE_PATHS = "require('fs').realpathSync.native = () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); };";
+
 test('standalone pi loaders read the user agent folder below the install files', () => {
   const stage = materialize('pi').stage.path;
   const stubs = temporaryDirectory();
@@ -796,9 +837,10 @@ test('standalone pi loaders read the user agent folder below the install files',
     const projectFile = join(root, '.pi/.env');
 
     for (const [kind, script] of PI_LOADERS) {
-      const load = (processSettings = {}) => {
+      const skillFile = join(skills, script.split('/')[0], '.env');
+      const load = (processSettings = {}, preamble = '') => {
         const args = kind === 'node'
-          ? [process.execPath, ['-e', `const env = require(process.argv[1]).loadEnv(); console.log(env.GEMINI_API_KEY); console.log(env.${UNSET_SETTING});`, join(skills, script)]]
+          ? [process.execPath, ['-e', `${preamble}const env = require(process.argv[1]).loadEnv(); console.log(env.GEMINI_API_KEY); console.log(env.${UNSET_SETTING});`, join(skills, script)]]
           : [python, ['-S', '-c', LOADER_DRIVER, kind, join(skills, script)]];
         const run = spawnSync(...args, { cwd: home, env: settingsEnv(home, { PYTHONPATH: stubs, ...processSettings }), encoding: 'utf8' });
         assert.equal(run.status, 0, `${install} ${script}: ${run.stderr}`);
@@ -806,7 +848,7 @@ test('standalone pi loaders read the user agent folder below the install files',
       };
       const finds = (expected) => assert.equal(load()[0], expected, `${install} ${script}`);
       const files = (entries) => {
-        for (const path of [agentFile, olderFile, skillsFile, projectFile]) rmSync(path, { force: true });
+        for (const path of [agentFile, olderFile, skillFile, skillsFile, projectFile]) rmSync(path, { force: true });
         for (const [path, value] of entries) writeSettings(path, { GEMINI_API_KEY: value, [UNSET_SETTING]: value });
       };
 
@@ -820,6 +862,16 @@ test('standalone pi loaders read the user agent folder below the install files',
       assert.deepEqual(load({ GEMINI_API_KEY: 'from-process', [UNSET_SETTING]: 'from-process' }), ['from-process', 'from-process'], `${install} ${script}`);
       files([[agentFile, 'from-agent'], [olderFile, 'from-older'], [skillsFile, 'from-skills']]);
       finds('from-skills');
+      files([[agentFile, 'from-agent'], [skillsFile, 'from-skills'], [skillFile, 'from-skill']]);
+      finds('from-skill');
+      if (kind === 'node') {
+        files([[agentFile, 'from-agent'], [olderFile, 'from-older']]);
+        assert.equal(load({}, UNRESOLVABLE_PATHS)[0], 'from-agent', `${install} ${script}`);
+      }
+      // An older user file that links to itself counts as missing. Path.resolve raises on it before Python 3.13.
+      files([[agentFile, 'from-agent']]);
+      symlinkSync('.env', olderFile);
+      finds('from-agent');
       if (install === 'project') {
         files([[agentFile, 'from-agent'], [olderFile, 'from-older'], [projectFile, 'from-project']]);
         finds('from-project');
