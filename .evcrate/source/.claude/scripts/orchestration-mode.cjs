@@ -265,10 +265,13 @@ function assertKeys(value, allowed) {
 }
 
 function validateRoute(route) {
-  assertKeys(route, ['harness', 'model']);
+  assertKeys(route, ['harness', 'model', 'effort']);
   if (!validIdentifier(route.harness, HARNESS_PATTERN)) fail('CONFIG_INVALID');
   if (Object.hasOwn(route, 'model') && (typeof route.model !== 'string' || !route.model
     || Buffer.byteLength(route.model, 'utf8') > 256 || /[\s\u0000-\u001f\u007f-\u009f]/u.test(route.model))) fail('CONFIG_INVALID');
+  // Orca decides which levels a model accepts, so only the shape is checked; effort always names its model.
+  if (Object.hasOwn(route, 'effort') && (!Object.hasOwn(route, 'model')
+    || !validIdentifier(route.effort, HARNESS_PATTERN))) fail('CONFIG_INVALID');
   if (route.harness === 'agy') route.harness = 'antigravity';
 }
 

@@ -75,7 +75,7 @@ You need EVCrate [installed](../README.md#download-and-installation), Orca, and 
    }
    ```
 
-   `model` is optional. See the [example file](../.evcrate/orchestration.example.json) and [how routes are chosen](./system-architecture.md#coordinator-bot-routing).
+   `model` is optional, and a route with a `model` may also set `effort`. See the [example file](../.evcrate/orchestration.example.json) and [how routes are chosen](./system-architecture.md#coordinator-bot-routing). On a machine set up before `effort` existed, follow the rollout order there first: publish to every harness you have published and update the Coordinator.
 6. **Restart the bot in Orca.** `Bots`, `Status` should now show it as `current`.
 
 To let a bot implement changes in one project, create another bot in Orca and install it as `Project bot`. Then tell the Coordinator about it, as described in the [Coordinator kit](../bots/orca/coordinator/README.md#project-bots).

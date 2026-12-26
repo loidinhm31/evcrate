@@ -401,6 +401,56 @@ test('rejects malformed worker schemas, decoded duplicates and unsafe model stri
   }
 });
 
+test('returns route effort for role, class and default without changing output for routes without it', (t) => {
+  const f = createFixture(t);
+  const workspace = join(f.base, 'workspace');
+  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const run = (...args) => runSelector(['--root', workspace, ...args], options);
+  const longest = 'e'.repeat(64);
+  writeWorkspaceConfig(workspace, JSON.stringify({
+    mode: 'orca',
+    workers: {
+      default: { harness: 'omp', model: '@worker', effort: longest },
+      classes: { heavy: { harness: 'claude', model: 'provider/heavy-model', effort: 'xhigh' } },
+      roles: { 'evc-scout': { harness: 'agy', model: 'provider/scout-model', effort: 'high' } }
+    }
+  }));
+  assertSuccess(run('--role', 'evc-scout'), 'orca', { harness: 'antigravity', model: 'provider/scout-model', effort: 'high' }, 'role');
+  assertSuccess(run('--work-class', 'heavy'), 'orca', { harness: 'claude', model: 'provider/heavy-model', effort: 'xhigh' }, 'class');
+  assertSuccess(run('--role', 'evc-planner'), 'orca', { harness: 'omp', model: '@worker', effort: longest }, 'default');
+  assertSuccess(run(), 'orca');
+
+  writeWorkspaceConfig(workspace, '{"mode":"orca","workers":{"default":{"harness":"claude"},"roles":{"evc-scout":{"harness":"agy","model":"provider/model:high"}}}}');
+  assert.equal(run('--role', 'evc-scout').stdout,
+    '{"ok":true,"mode":"orca","worker":{"harness":"antigravity","model":"provider/model:high"},"source":"role"}\n');
+  assert.equal(run('--role', 'evc-planner').stdout,
+    '{"ok":true,"mode":"orca","worker":{"harness":"claude"},"source":"default"}\n');
+});
+
+test('rejects effort without a model or with a malformed value, also on unused native routes', (t) => {
+  const f = createFixture(t);
+  const workspace = join(f.base, 'workspace');
+  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const route = effort => ({ harness: 'omp', model: 'secret-model', effort });
+  const invalidRoutes = [
+    { harness: 'omp', effort: 'high' },
+    ...['', 'High', 'very high', ' high', 'high\n', 'x_high', 'e'.repeat(65), {}].map(route)
+  ];
+  const configs = [
+    ...invalidRoutes.flatMap(invalid => [
+      { default: invalid },
+      { classes: { coding: invalid } },
+      { roles: { 'evc-code-reviewer': invalid } }
+    ]).map(workers => JSON.stringify({ mode: 'native', workers })),
+    '{"mode":"orca","workers":{"default":{"harness":"omp","model":"secret-model","effort":"low","eff\\u006frt":"high"}}}'
+  ];
+  for (const content of configs) {
+    writeWorkspaceConfig(workspace, content);
+    assertFailure(runSelector(['--root', workspace], options), 'CONFIG_INVALID', [workspace, 'secret-model']);
+    assertFailure(runSelector(['--root', workspace, '--role', 'evc-scout'], options), 'CONFIG_INVALID', [workspace, 'secret-model']);
+  }
+});
+
 test('ignores unrelated environment settings, foreign CWD, ancestor, and nested configs', (t) => {
   const f = createFixture(t);
   writeWorkspaceConfig(f.foreignCwd, '{"mode":"orca"}');

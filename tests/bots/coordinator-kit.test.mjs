@@ -47,10 +47,10 @@ function handInstalled(t, memory) {
   return { env, botHome };
 }
 
-test('the kit loads as orca-coordinator 1.0.0', () => {
+test('the kit loads as orca-coordinator 1.1.0', () => {
   const { definition, files } = loadBotTemplate(kitRoot);
   assert.equal(definition.templateId, 'orca-coordinator');
-  assert.equal(definition.templateVersion, '1.0.0');
+  assert.equal(definition.templateVersion, '1.1.0');
   assert.deepEqual(definition.managed, [
     { mode: 'replace', source: SKILL, target: SKILL },
     { mode: 'managed-blocks', source: 'SOUL.md', target: 'SOUL.md', blocks: ['how-i-work', 'never'] },
@@ -59,6 +59,35 @@ test('the kit loads as orca-coordinator 1.0.0', () => {
   assert.ok(files.has(`${SKILL}/SKILL.md`));
   assert.ok(!files.has('README.md'));
   assert.deepEqual(seeds.map((seed) => seed.id), SEED_IDS);
+});
+
+test('the ability launches with the route effort and gates on its receipt', () => {
+  const ability = readText(join(kitRoot, SKILL, 'SKILL.md'));
+  for (const part of [
+    '`worker-show`, `worker-stop`',
+    'orca agent models --agent <harness> --environment local --json',
+    '[--model <model>] [--effort <level>] --worktree <placement>',
+    'orca orchestration worker-show --dispatch <id> --environment local --json --full',
+    'a missing or `null` value is a mismatch',
+    '| confirmed suffix | set, equal or not | stop before launch',
+    '| unconfirmed suffix | set | stop before launch',
+    'verified at launch only',
+    'no effort configured; ran at',
+    'effort: configured=<X|none> effective=<v|null> runtime=<v|not reported>',
+    'A new role step always gets a fresh worker.',
+    'passes the same `--model` and `--effort`',
+    'the installed selector may be older: publish EVCrate to every installed HOME target.'
+  ]) assert.ok(ability.includes(part), part);
+  assert.doesNotMatch(ability, /A receipt that splits a routed/u);
+
+  const terminal = readText(join(kitRoot, SKILL, 'references', 'terminal-workers.md'));
+  assert.match(terminal, /orca agent launch --environment local .*\[--model <model>\] \[--effort <level>\]/u);
+  assert.match(terminal, /requested, not confirmed.*only exception to "confirmed or stopped"/u);
+  const wake = terminal.split("## Receipt and wake (SKILL steps 7 and 8)")[1]?.split("\n## ")[0] ?? "";
+  assert.match(wake, /read `worker-show` again before you accept `worker_done`/u);
+  assert.match(wake, /equal to `X` is `verified`/u);
+  assert.match(wake, /different value is a mismatch.*reject the result.*keep the gate open/u);
+  assert.match(wake, /still absent keeps the status of step 7/u);
 });
 
 test('project-bot discovery ignores status entries without a project', () => {
@@ -101,7 +130,7 @@ test('a second plan at the same version changes nothing', (t) => {
   assert.equal(install(botHome).conflict, 'ALREADY_INSTALLED');
 });
 
-test('an update from 1.0.0 to a changed kit keeps owner text and needs no project', (t) => {
+test('an update from 1.1.0 to a changed kit keeps owner text and needs no project', (t) => {
   const { env, botHome } = coordinatorHome(t);
   apply(env, install(botHome));
   editText(join(botHome, 'SOUL.md'), '# Coordinator\n', '# Coordinator\n\nOwner note.\n');
@@ -109,7 +138,7 @@ test('an update from 1.0.0 to a changed kit keeps owner text and needs no projec
 
   const changed = join(env.root, 'changed-kit');
   cpSync(kitRoot, changed, { recursive: true });
-  editText(join(changed, 'template.json'), '"1.0.0"', '"1.1.0"');
+  editText(join(changed, 'template.json'), '"1.1.0"', '"1.2.0"');
   editText(join(changed, 'SOUL.md'), '## Never\n\n', '## Never\n\n- I never skip the ledger.\n');
   editText(join(changed, 'memory-seed.md'), '- [seed:', '- [seed:added-later] A later fact.\n- [seed:');
   editText(join(changed, SKILL, 'SKILL.md'), '\n# ', '\nChanged.\n\n# ');
@@ -118,7 +147,7 @@ test('an update from 1.0.0 to a changed kit keeps owner text and needs no projec
 
   const plan = update(botHome, loadBotTemplate(changed));
   assert.equal(plan.conflict, undefined);
-  assert.deepEqual([plan.fromVersion, plan.toVersion], ['1.0.0', '1.1.0']);
+  assert.deepEqual([plan.fromVersion, plan.toVersion], ['1.1.0', '1.2.0']);
   assert.deepEqual(plan.deletes, [`${SKILL}/references/workflow-map.md`]);
   apply(env, plan);
 
@@ -129,7 +158,7 @@ test('an update from 1.0.0 to a changed kit keeps owner text and needs no projec
   assert.match(soul, /- I never skip the ledger\./u);
   assert.deepEqual(memoryLines(botHome), [`- ${DATE} A later fact.`, ...seeds.map((seed) => `- ${DATE} ${seed.text}`)]);
   const manifest = readBotManifest(botHome);
-  assert.deepEqual([manifest.templateVersion, manifest.project], ['1.1.0', null]);
+  assert.deepEqual([manifest.templateVersion, manifest.project], ['1.2.0', null]);
 });
 
 test('a Coordinator installed by hand conflicts without force', (t) => {
