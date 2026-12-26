@@ -2,8 +2,13 @@
 
 ## Unreleased
 
-**Updated:** 2026-12-24
+**Updated:** 2026-12-26
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-12-26 — feat(bots): route `effort` for Orca workers; `orca-coordinator` 1.1.0
+
+- A route in `orchestration.json` may set `effort` beside `model`. The Coordinator passes it to the worker, stops on a refused or mismatched level and reports what was confirmed; without it, launches are unchanged and what ran is reported.
+- Publish every installed HOME target and update the Coordinator before adding `effort`: an older selector stops all dispatch and an older kit ignores it. Live checks ran on native Windows only. See [rules and rollout order](./system-architecture.md#coordinator-bot-routing).
 
 ### 2026-12-24 — fix(publish): a killed publish can be recovered at any step
 

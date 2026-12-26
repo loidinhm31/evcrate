@@ -4,7 +4,7 @@
 **Target Topology:** `3.0.0` (stable on `main`).
 **Status:** Core architecture for the completed advisor subsystem retirement and 7-target harness-only cutover; Phase 09 records integrated companion qualification and isolated Windows host checks, while interactive Copilot Chat qualification remains blocked.
 **Windows support:** Standalone installer lifecycle and clean-install `version --json` remain the general package boundary. Phase 09 qualifies only the isolated companion scenarios recorded below, not broad Windows runtime parity.
-**Updated:** 2026-12-12
+**Updated:** 2026-12-26
 
 **Authority:** TypeScript control plane and canonical harness resources.
 
@@ -138,25 +138,9 @@ the explicit real workspace root and the coordinator process's OS home
 directory. Malformed, unsafe or unreadable paths block delegation and never
 fall through. There is no per-target mode override.
 
-Each worker route is complete: required `harness`, optional `model`, and no
-partial inheritance. A missing model uses that harness's normal default, not
-a model from another route. `agy` is an input alias for `antigravity`.
-`workers.classes` supplies reusable routes: `coding` (implementation), `heavy`
-(debug/research/brainstorm/review/design), `small` (scout/test/Git), and explicitly
-designated `hard-blocker` reasoning. Choose the class from actual work, not the
-actor. `workers.roles` provides exact canonical `evc-*` exceptions.
-Resolution is exact role, supplied work class, then default. No role-to-class
-mapping or wildcards are inferred. A workspace config replaces the entire HOME
-config; fields are never merged.
+Each worker route is complete: required `harness`, optional `model` and `effort`, and no partial inheritance. A missing model uses that harness's normal default, not a model from another route. `agy` is an input alias for `antigravity`. `workers.classes` supplies reusable routes: `coding` (implementation), `heavy` (debug/research/brainstorm/review/design), `small` (scout/test/Git), and explicitly designated `hard-blocker` reasoning. Choose the class from actual work, not the actor. `workers.roles` provides exact canonical `evc-*` exceptions. Resolution is exact role, supplied work class, then default. No role-to-class mapping or wildcards are inferred. A workspace config replaces the entire HOME config; fields are never merged.
 
-The strict selector bounds config to 16 KiB, role routes to 64, and model IDs
-to 256 UTF-8 bytes. `--role <evc-role>` and `--work-class <class>` may be used
-independently or together, in either order after `--root <workspace>`.
-Without routing options, success retains `{ "ok": true, "mode": "..." }`;
-native mode retains that result even with routing options. Routed Orca calls
-add `worker`, the selected route or `null`, and with a route `source`: `role`,
-`class` or `default`. Selection validates config only: it does not launch
-workers or verify live harness/model availability.
+The strict selector bounds config to 16 KiB, role routes to 64, and model IDs to 256 UTF-8 bytes. `--role <evc-role>` and `--work-class <class>` may be used independently or together, in either order after `--root <workspace>`. Without routing options, success retains `{ "ok": true, "mode": "..." }`; native mode retains that result even with routing options. Routed Orca calls add `worker`, the selected route or `null`, and with a route `source`: `role`, `class` or `default`. Selection validates config only: it does not launch workers or verify live harness/model availability.
 
 Two commands create the file in the selected HOME or project scope, and neither
 changes an existing one: `orchestration set --orchestration-mode native|orca` writes
@@ -173,6 +157,18 @@ runs the first installed HOME copy (claude, antigravity, codex, omp, pi, copilot
 vscode), not a fixed `~/.claude/` path. A project with a project bot sends its
 implement role to `bot:<orcaBotName>` instead of the selector route
 ([project-bot-implementor](../bots/orca/coordinator/skills/evc-orca-coordinator/references/project-bot-implementor.md)).
+
+**Route effort.** `effort` needs `model`: write the base model id and take the level from `orca agent models --agent <harness> --environment local --json`. The selector checks only the shape (a lowercase token); Orca decides which levels a model accepts. Spell the level once: `effort` beside a model string that carries a level (`-high`, or `:xhigh` for OMP) stops before launch. A level left in the model string without `effort` is still the expected level. Route `effort`, like route `model`, applies to Orca workers, not to project-bot turns.
+
+The coordinator passes `--effort` and never retries with another level or none. It stops the step on a refused launch, and stops the worker when the receipt's requested or effective effort, or a reported runtime effort, differs. It reports `verified` (runtime matches), `verified at launch only` (no runtime effort reported), `not verified` (Claude reported none; the gate stays open) or, for an opt-in terminal worker that shows no effort, `requested, not confirmed`. A route with no level in either place runs at the harness default, which is reported and never called verified.
+
+Observed on native Windows only, one run per case ([report](../plans/261226-0837-orca-worker-effort/reports/host-behaviour-report.md)): Claude `claude-haiku-5-5` confirmed `high` and `low` through runtime, ran at `medium` without `effort`, and refused `minimal`. Antigravity `gemini-4-neon` (`high`) and OMP `openai-codex/gpt-6-luna` (`xhigh`) confirmed requested and effective values only. Terminal worker effort, other harnesses and Linux are not verified.
+
+**Rollout order.** An older selector rejects `effort` with `CONFIG_INVALID`, which stops all dispatch; a coordinator kit older than `1.1.0` ignores it silently. So:
+
+1. Back up your [settings files](./upgrade-backup-and-leftover-guidance.md#whole-file-config-replacement-no-merge), then publish to every installed HOME target.
+2. Update the idle coordinator (`evcrate bots update --name <bot-name> --dry-run`, then `--apply`) and restart it.
+3. Only then add `effort`. To roll back, remove `effort` from every config first, then restore the previous selector and kit.
 
 Paths are target-agnostic: the coordinator resolves the target harness (bot: `orca bot list` `agent`; worker: `worker.harness`; `agy` is `antigravity`) and finds the actor file and each `evc-cmd-*` command in that harness's layout, the worktree copy first, then HOME ([path matrix](../bots/orca/coordinator/skills/evc-orca-coordinator/references/harness-invocation.md#path-matrix)). A missing file or remote target stops the step; no other harness's path, the coordinator's own included, is substituted. Workers get the complete actor body in the spec, a project bot on a new chat only. The coordinator never reads a command body: it tests the file and passes its path and Execute scope in a `## Command Reference` that the target reads once. Receipts, evidence and gates: [coordination ability](../bots/orca/coordinator/skills/evc-orca-coordinator/SKILL.md).
 

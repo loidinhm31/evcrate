@@ -128,13 +128,15 @@ The bot takes routes only from `orchestration.json`: the workspace file `.evcrat
   "mode": "orca",
   "workers": {
     "roles": {
-      "evc-tester": { "harness": "<orca agent id>", "model": "<model id>" }
+      "evc-tester": { "harness": "<orca agent id>", "model": "<base model id>", "effort": "<level>" }
     }
   }
 }
 ```
 
-A role under `workers.roles` runs as its own Orca worker. Other roles run as native subagents. `"mode": "native"` turns Orca dispatch off. `model` is optional.
+A role under `workers.roles` runs as its own Orca worker. Other roles run as native subagents. `"mode": "native"` turns Orca dispatch off. `model` is optional, and so is `effort`, which needs `model`.
+
+Before you add `effort`, publish every target installed in your home folder (back up first, as in install step 3), then update this bot to kit `1.1.0` and restart it. An older selector stops all dispatch on the field, and an older kit ignores it. Level spelling, what is verified per harness and rollback are under [coordinator bot routing](../../../docs/system-architecture.md#coordinator-bot-routing).
 
 ## Project bots
 

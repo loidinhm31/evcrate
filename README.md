@@ -147,6 +147,11 @@ dispatch, run the bot in Orca with the desired worker harness installed and
 enabled. No separate qualification report or hash is needed. See
 [coordinator bot routing](docs/system-architecture.md#coordinator-bot-routing).
 
+A route may set `effort` next to `model`. Read the
+[field rules, verification limits and rollout order](docs/system-architecture.md#coordinator-bot-routing)
+before adding it: an older installed selector stops all dispatch on it, and an
+older coordinator ignores it.
+
 For per-project implementor bots, see the [project-bot kit](bots/orca/project-bot/README.md) and [Orca bot architecture](docs/orca-bot-architecture.md) (3-pattern routing, Step 2 worktree handoff, and template lifecycle).
 
 ### First-time Orca worker setup
@@ -155,17 +160,24 @@ Start from [`.evcrate/orchestration.example.json`](.evcrate/orchestration.exampl
 It is an example, not an active setting. The selector reads only `orchestration.json`.
 
 1. Build and publish **before** adding `workers` to your active config; older
-   installed selectors reject those fields or omit `source`, which the bot needs:
+   installed selectors reject those fields (`effort` included) or omit `source`,
+   which the bot needs. Publishing replaces whole settings files, so
+   [back them up](docs/upgrade-backup-and-leftover-guidance.md#whole-file-config-replacement-no-merge)
+   first:
    ```bash
    npm run build
    npm run generate:registry
    npm run generate:manifests
    node dist/cli/evcrate.js publish --apply --target claude
    ```
-2. Install the [coordinator bot kit](bots/orca/coordinator/README.md). Confirm
-   the worker harnesses you want are installed and enabled. Model IDs are
-   harness-specific; the example's explicit model is illustrative, not an
-   availability guarantee for your host.
+   Add one `--target` for every other harness you have already published: the
+   bot runs the first installed HOME copy, so an old copy left behind takes over
+   if that one is removed.
+2. Install the [coordinator bot kit](bots/orca/coordinator/README.md), or update
+   it while the bot is idle (kit `1.1.0` or newer reads `effort`), and restart the
+   bot. Confirm the worker harnesses you want are installed and enabled. Model IDs
+   and effort levels are harness-specific; the example's choices are illustrative,
+   not an availability guarantee for your host.
 3. Edit the example for your setup, then put its contents in the workspace
    `.evcrate/orchestration.json`, or `~/.evcrate/orchestration.json` for a user
    default. Back up any existing file before replacing it. For the smallest
