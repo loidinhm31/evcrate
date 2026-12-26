@@ -9,7 +9,8 @@
 - `docs/codebase-summary.md` (`bots/orca/coordinator/` row), `docs/orca-bot-architecture.md` (routing, model and effort)
 
 ## Overview
-Priority P2 · pending · Document the field, verification limits and rollout order.
+Status: completed
+Priority P2 · completed · Document the field, verification limits and rollout order.
 
 ## Key Insights
 - Users copy the example file into live config, so it must not outrun their installed selector and kit.
@@ -63,10 +64,16 @@ Priority P2 · pending · Document the field, verification limits and rollout or
 ]
 ```
 
-- [ ] <!-- evcrate-task:document-route-effort --> Document route effort
+- [x] <!-- evcrate-task:document-route-effort --> Document route effort
 
 ## Success Criteria
 A user can add `effort` safely from the docs alone.
+
+## Completion Evidence
+- Commit: 74b63422558c03b41e45d5f65e9aceb88336dcc8.
+- Windows and WSL checks each passed 13/13. Eleven route mappings were preserved and all 14 documentation links resolved within the configured cap.
+- Independent review scored 9.8/10 with low merge risk and no critical or warning findings. Both prior warnings were fixed.
+- No Phase 05 live checks, rollout or publication were performed. Phase 05 remains pending.
 
 ## Risk Assessment
 Merge conflicts with Windows support docs: serialize.
