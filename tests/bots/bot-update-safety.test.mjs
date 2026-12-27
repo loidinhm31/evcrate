@@ -127,8 +127,7 @@ test('a manifest error without a detail still has a reason and names the bot', a
 });
 
 test('a failed file inspection is never reported as current', {
-  skip: process.platform === 'win32'
-    && 'skipped on Windows: no mkfifo there, and what the mkfifo of Git makes does not fail the inspection'
+  skip: process.platform === 'win32' && 'skipped on Windows: there is no mkfifo to make a special file'
 }, async (t) => {
   const { env, botHome } = await installedBot(t);
   const skill = join(botHome, SKILL_DIR, 'SKILL.md');

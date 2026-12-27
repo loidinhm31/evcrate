@@ -15,19 +15,39 @@ import {
   writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const packageRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const helperPath = join(packageRoot, '.evcrate', 'source', '.claude', 'scripts', 'orchestration-mode.cjs');
 const ERROR_CODES = new Set(['ROOT_INVALID', 'CONFIG_UNSAFE', 'CONFIG_INVALID', 'CONFIG_UNREADABLE']);
 
-/** The variables that Windows uses instead of HOME. Creates their folders next to `home`. */
-function windowsProfile(home) {
+/**
+ * The variables that name the profile of the person, and where evcrate keeps its state. Windows ignores the
+ * case of a name, so `Temp` counts too.
+ */
+const PROFILE_NAMES = /^(?:HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|TEMP|TMP|EVCRATE_HOME|EVCRATE_STATE_HOME|XDG_\w+)$/iu;
+
+/**
+ * The profile that Windows reads from other variables than HOME, as folders of `base` that are created here.
+ * HOMEDRIVE and HOMEPATH are set, because a child that lacks them gets those of its parent.
+ */
+function windowsProfile(base, home) {
   if (process.platform !== 'win32') return {};
-  const [APPDATA, LOCALAPPDATA, TEMP] = ['appdata', 'localappdata', 'temp'].map((name) => join(dirname(home), name));
-  for (const folder of [APPDATA, LOCALAPPDATA, TEMP]) mkdirSync(folder, { recursive: true });
-  return { USERPROFILE: home, APPDATA, LOCALAPPDATA, TEMP, TMP: TEMP };
+  const [APPDATA, LOCALAPPDATA, TEMP] = ['appdata', 'localappdata', 'temp'].map((name) => join(base, name));
+  for (const folder of [home, APPDATA, LOCALAPPDATA, TEMP]) mkdirSync(folder, { recursive: true });
+  const drive = parse(home).root;
+  return {
+    HOME: home, USERPROFILE: home, HOMEDRIVE: drive.slice(0, 2), HOMEPATH: home.slice(drive.length - 1),
+    APPDATA, LOCALAPPDATA, TEMP, TMP: TEMP
+  };
+}
+
+/** The environment of this process, on Windows with the profile of a case instead of the one of the person. */
+function childEnv(base, home) {
+  if (process.platform !== 'win32') return { ...process.env };
+  const kept = Object.entries(process.env).filter(([name]) => !PROFILE_NAMES.test(name));
+  return { ...Object.fromEntries(kept), ...windowsProfile(base, home) };
 }
 
 function createFixture(t, prefix = 'evcrate-orch-mode-') {
@@ -45,7 +65,7 @@ function createFixture(t, prefix = 'evcrate-orch-mode-') {
   mkdirSync(foreignCwd, { recursive: true, mode: 0o700 });
   mkdirSync(fakeHome, { recursive: true, mode: 0o700 });
   // Made now, so that a snapshot of the case never sees them appear.
-  windowsProfile(fakeHome);
+  windowsProfile(base, fakeHome);
   return {
     base,
     foreignCwd,
@@ -91,17 +111,19 @@ function snapshotTree(root) {
 
 function runSelector(args, options = {}) {
   const {
+    base,
     cwd,
     env = {},
     scriptPath = helperPath,
     uid,
     gid
   } = options;
-  // Without its own HOME the child gets the fake home of the case, which is next to `cwd`.
-  const home = env.HOME ?? join(dirname(cwd), 'fake home');
+  assert.equal(typeof base, 'string', 'runSelector needs the folder of the case');
+  // On Windows a child without its own HOME gets the fake home of the case. Elsewhere it keeps the HOME it had.
+  const home = env.HOME ?? join(base, 'fake home');
   const spawnOptions = {
     cwd,
-    env: { ...process.env, ...windowsProfile(home), ...env },
+    env: { ...childEnv(base, home), ...env },
     encoding: 'utf8',
     timeout: 10000
   };
@@ -173,7 +195,7 @@ test('resolves checked absence, explicit native, explicit orca, escapes, whitesp
   chmodSync(join(readOnlyWs, '.evcrate'), 0o555);
   chmodSync(readOnlyWs, 0o555);
 
-  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const before = snapshotTree(f.base);
 
   assertSuccess(runSelector(['--root', noConfigDir], options), 'native');
@@ -193,7 +215,7 @@ test('workspace overrides HOME; only checked absence advances to the next defaul
   const noWorkspaceDir = join(f.base, 'workspace without .evcrate');
   mkdirSync(join(workspace, '.evcrate'), { recursive: true });
   mkdirSync(noWorkspaceDir);
-  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const run = (root = workspace) => runSelector(['--root', root], options);
 
   const homeConfig = writeWorkspaceConfig(f.fakeHome, '{"mode":"orca"}');
@@ -216,7 +238,7 @@ test('workspace overrides HOME; only checked absence advances to the next defaul
 test('resolves complete role routes before defaults without changing root-only output', (t) => {
   const f = createFixture(t);
   const workspace = join(f.base, 'workspace');
-  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const run = role => runSelector(['--root', workspace, '--role', role], options);
   writeWorkspaceConfig(workspace, JSON.stringify({
     mode: 'orca',
@@ -250,7 +272,7 @@ test('role routing obeys whole-file workspace precedence and validates unused na
   const f = createFixture(t);
   const workspace = join(f.base, 'workspace');
   mkdirSync(workspace);
-  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const run = () => runSelector(['--root', workspace, '--role', 'evc-scout'], options);
   assertSuccess(run(), 'native');
   const home = writeWorkspaceConfig(f.fakeHome, '{"mode":"orca","workers":{"default":{"harness":"claude"},"roles":{"evc-scout":{"harness":"codex","model":"provider/model"}}}}');
@@ -269,7 +291,7 @@ test('role routing obeys whole-file workspace precedence and validates unused na
 test('accepts routing limits and rejects one-past role, model and identifier bounds', (t) => {
   const f = createFixture(t);
   const workspace = join(f.base, 'workspace');
-  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const role = `evc-${'r'.repeat(60)}`;
   const harness = 'h'.repeat(64);
   const model = 'é'.repeat(128);
@@ -297,7 +319,7 @@ test('accepts routing limits and rejects one-past role, model and identifier bou
 test('resolves roles before reusable work classes before defaults without guessing a class', (t) => {
   const f = createFixture(t);
   const workspace = join(f.base, 'workspace');
-  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const run = (...args) => runSelector(['--root', workspace, ...args], options);
   writeWorkspaceConfig(workspace, JSON.stringify({
     mode: 'orca',
@@ -334,7 +356,7 @@ test('work classes use whole-file HOME precedence and reject invalid classes and
   const f = createFixture(t);
   const workspace = join(f.base, 'workspace');
   mkdirSync(workspace);
-  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const run = (...args) => runSelector(['--root', workspace, ...args], options);
   writeWorkspaceConfig(f.fakeHome, '{"mode":"orca","workers":{"classes":{"coding":{"harness":"codex"}}}}');
   assertSuccess(run('--work-class', 'coding'), 'orca', { harness: 'codex' }, 'class');
@@ -369,7 +391,7 @@ test('work classes use whole-file HOME precedence and reject invalid classes and
 test('rejects malformed worker schemas, decoded duplicates and unsafe model strings', (t) => {
   const f = createFixture(t);
   const workspace = join(f.base, 'workspace');
-  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const invalidWorkers = [
     null, [], '', { extra: {} }, { default: null }, { default: [] },
     { default: {} }, { default: { model: 'secret-model' } },
@@ -405,7 +427,7 @@ test('rejects malformed worker schemas, decoded duplicates and unsafe model stri
 test('returns route effort for role, class and default without changing output for routes without it', (t) => {
   const f = createFixture(t);
   const workspace = join(f.base, 'workspace');
-  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const run = (...args) => runSelector(['--root', workspace, ...args], options);
   const longest = 'e'.repeat(64);
   writeWorkspaceConfig(workspace, JSON.stringify({
@@ -431,7 +453,7 @@ test('returns route effort for role, class and default without changing output f
 test('rejects effort without a model or with a malformed value, also on unused native routes', (t) => {
   const f = createFixture(t);
   const workspace = join(f.base, 'workspace');
-  const options = { cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
   const route = effort => ({ harness: 'omp', model: 'secret-model', effort });
   const invalidRoutes = [
     { harness: 'omp', effort: 'high' },
@@ -477,9 +499,9 @@ test('ignores unrelated environment settings, foreign CWD, ancestor, and nested 
   };
   const before = snapshotTree(f.base);
 
-  assertSuccess(runSelector(['--root', childWs], { cwd: f.foreignCwd, env }), 'native');
-  assertSuccess(runSelector(['--root', explicitNativeWs], { cwd: f.foreignCwd, env }), 'native');
-  assertSuccess(runSelector(['--root', parentWs], { cwd: f.foreignCwd, env }), 'orca');
+  assertSuccess(runSelector(['--root', childWs], { base: f.base, cwd: f.foreignCwd, env }), 'native');
+  assertSuccess(runSelector(['--root', explicitNativeWs], { base: f.base, cwd: f.foreignCwd, env }), 'native');
+  assertSuccess(runSelector(['--root', parentWs], { base: f.base, cwd: f.foreignCwd, env }), 'orca');
 
   assert.deepEqual(snapshotTree(f.base), before);
 });
@@ -520,7 +542,7 @@ test('rejects invalid CLI arguments and invalid roots with ROOT_INVALID', (t) =>
 
   const before = snapshotTree(f.base);
   for (const args of invalidArgSets) {
-    assertFailure(runSelector(args, { cwd: f.foreignCwd }), 'ROOT_INVALID', [f.base, regularFile]);
+    assertFailure(runSelector(args, { base: f.base, cwd: f.foreignCwd }), 'ROOT_INVALID', [f.base, regularFile]);
   }
   assert.deepEqual(snapshotTree(f.base), before);
 });
@@ -571,7 +593,7 @@ test('rejects malformed, duplicate, escaped-duplicate, bad UTF-8, overlong, empt
     const ws = join(f.base, `invalid-${name}`);
     writeWorkspaceConfig(ws, content);
     const before = snapshotTree(ws);
-    const res = runSelector(['--root', ws], { cwd: f.foreignCwd });
+    const res = runSelector(['--root', ws], { base: f.base, cwd: f.foreignCwd });
     assertFailure(res, 'CONFIG_INVALID', [ws, 'trailing', 'other', 'extra']);
     assert.deepEqual(snapshotTree(ws), before);
   }
@@ -586,14 +608,14 @@ test('rejects symlink ancestors, symlink root, symlink config dir/leaf, and wron
   const childUnderReal = join(realParent, 'workspace');
   mkdirSync(childUnderReal, { recursive: true, mode: 0o700 });
   symlinkSync(realParent, linkParent, 'dir');
-  assertFailure(runSelector(['--root', join(linkParent, 'workspace')], { cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
+  assertFailure(runSelector(['--root', join(linkParent, 'workspace')], { base: f.base, cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
 
   // Symlink root pointing to valid native workspace
   const realWs = join(f.base, 'real-ws');
   const linkWs = join(f.base, 'link-ws');
   writeWorkspaceConfig(realWs, '{"mode":"native"}');
   symlinkSync(realWs, linkWs, 'dir');
-  assertFailure(runSelector(['--root', linkWs], { cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
+  assertFailure(runSelector(['--root', linkWs], { base: f.base, cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
 
   // Symlink .evcrate pointing to valid dir and broken symlink .evcrate
   const realConfigDir = join(f.base, 'shared-evcrate');
@@ -603,18 +625,18 @@ test('rejects symlink ancestors, symlink root, symlink config dir/leaf, and wron
   const symlinkDirWs = join(f.base, 'symlink-evcrate-ws');
   mkdirSync(symlinkDirWs, { mode: 0o700 });
   symlinkSync(realConfigDir, join(symlinkDirWs, '.evcrate'), 'dir');
-  assertFailure(runSelector(['--root', symlinkDirWs], { cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
+  assertFailure(runSelector(['--root', symlinkDirWs], { base: f.base, cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
 
   const brokenDirWs = join(f.base, 'broken-symlink-evcrate-ws');
   mkdirSync(brokenDirWs, { mode: 0o700 });
   symlinkSync(join(f.base, 'does-not-exist-dir'), join(brokenDirWs, '.evcrate'), 'dir');
-  assertFailure(runSelector(['--root', brokenDirWs], { cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
+  assertFailure(runSelector(['--root', brokenDirWs], { base: f.base, cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
 
   // .evcrate is a regular file instead of directory
   const fileDirWs = join(f.base, 'file-evcrate-ws');
   mkdirSync(fileDirWs, { mode: 0o700 });
   writeFileSync(join(fileDirWs, '.evcrate'), '{"mode":"native"}');
-  assertFailure(runSelector(['--root', fileDirWs], { cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
+  assertFailure(runSelector(['--root', fileDirWs], { base: f.base, cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
 
   // Symlink orchestration.json pointing to valid file and broken symlink leaf
   const targetFile = join(f.base, 'outside-mode.json');
@@ -623,17 +645,17 @@ test('rejects symlink ancestors, symlink root, symlink config dir/leaf, and wron
   const symlinkLeafWs = join(f.base, 'symlink-leaf-ws');
   mkdirSync(join(symlinkLeafWs, '.evcrate'), { recursive: true, mode: 0o700 });
   symlinkSync(targetFile, join(symlinkLeafWs, '.evcrate', 'orchestration.json'), 'file');
-  assertFailure(runSelector(['--root', symlinkLeafWs], { cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
+  assertFailure(runSelector(['--root', symlinkLeafWs], { base: f.base, cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
 
   const brokenLeafWs = join(f.base, 'broken-symlink-leaf-ws');
   mkdirSync(join(brokenLeafWs, '.evcrate'), { recursive: true, mode: 0o700 });
   symlinkSync(join(f.base, 'does-not-exist.json'), join(brokenLeafWs, '.evcrate', 'orchestration.json'), 'file');
-  assertFailure(runSelector(['--root', brokenLeafWs], { cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
+  assertFailure(runSelector(['--root', brokenLeafWs], { base: f.base, cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
 
   // Directory leaf orchestration.json
   const dirLeafWs = join(f.base, 'dir-leaf-ws');
   mkdirSync(join(dirLeafWs, '.evcrate', 'orchestration.json'), { recursive: true, mode: 0o700 });
-  assertFailure(runSelector(['--root', dirLeafWs], { cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
+  assertFailure(runSelector(['--root', dirLeafWs], { base: f.base, cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
 
   // Special file (FIFO) leaf orchestration.json
   if (process.platform !== 'win32') {
@@ -643,7 +665,7 @@ test('rejects symlink ancestors, symlink root, symlink config dir/leaf, and wron
     const mkfifoRes = spawnSync('mkfifo', [fifoPath], { encoding: 'utf8', timeout: 5000 });
     assert.equal(mkfifoRes.error, undefined);
     assert.equal(mkfifoRes.status, 0, mkfifoRes.stderr);
-    assertFailure(runSelector(['--root', fifoLeafWs], { cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
+    assertFailure(runSelector(['--root', fifoLeafWs], { base: f.base, cwd: f.foreignCwd }), 'CONFIG_UNSAFE', [f.base]);
   }
 });
 
@@ -675,7 +697,7 @@ test('rejects observed file churn during bounded descriptor read without mutatin
   `;
   const res = spawnSync(process.execPath, ['-e', script], {
     cwd: f.foreignCwd,
-    env: { ...process.env, ...windowsProfile(f.fakeHome) },
+    env: childEnv(f.base, f.fakeHome),
     encoding: 'utf8',
     timeout: 10000
   });
@@ -712,7 +734,7 @@ test('rejects unreadable root, config directory, and config file as unprivileged
   chmodSync(join(controlWs, '.evcrate'), 0o755);
   chmodSync(controlFile, 0o644);
   assertSuccess(
-    runSelector(['--root', controlWs], { cwd: f.foreignCwd, scriptPath: effectiveScript, ...childIdentity }),
+    runSelector(['--root', controlWs], { base: f.base, cwd: f.foreignCwd, scriptPath: effectiveScript, ...childIdentity }),
     'orca'
   );
 
@@ -723,7 +745,7 @@ test('rejects unreadable root, config directory, and config file as unprivileged
     f.trackPermission(ws);
     chmodSync(ws, mode);
     const res = runSelector(['--root', ws], {
-      cwd: f.foreignCwd,
+      base: f.base, cwd: f.foreignCwd,
       scriptPath: effectiveScript,
       ...childIdentity
     });
@@ -741,7 +763,7 @@ test('rejects unreadable root, config directory, and config file as unprivileged
     f.trackPermission(dotDir);
     chmodSync(dotDir, mode);
     const res = runSelector(['--root', ws], {
-      cwd: f.foreignCwd,
+      base: f.base, cwd: f.foreignCwd,
       scriptPath: effectiveScript,
       ...childIdentity
     });
@@ -759,7 +781,7 @@ test('rejects unreadable root, config directory, and config file as unprivileged
     f.trackPermission(file);
     chmodSync(file, 0o000);
     const res = runSelector(['--root', ws], {
-      cwd: f.foreignCwd,
+      base: f.base, cwd: f.foreignCwd,
       scriptPath: effectiveScript,
       ...childIdentity
     });
@@ -776,7 +798,7 @@ test('rejects unreadable root, config directory, and config file as unprivileged
   f.trackPermission(homeConfig);
   chmodSync(homeConfig, 0o000);
   const withDeniedHome = {
-    cwd: f.foreignCwd,
+    base: f.base, cwd: f.foreignCwd,
     env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome },
     scriptPath: effectiveScript,
     ...childIdentity
@@ -792,16 +814,16 @@ test('missing helper or nonzero failure is distinguishable from checked native a
   mkdirSync(ws, { mode: 0o700 });
   assert.equal(existsSync(missingHelper), false);
 
-  const missingRes = runSelector(['--root', ws], { cwd: f.foreignCwd, scriptPath: missingHelper });
+  const missingRes = runSelector(['--root', ws], { base: f.base, cwd: f.foreignCwd, scriptPath: missingHelper });
   assert.notEqual(missingRes.status, 0);
   assert.equal(missingRes.stdout, '');
 
   const okRes = runSelector(['--root', ws], {
-    cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome }
+    base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome }
   });
   assertSuccess(okRes, 'native');
 
   writeWorkspaceConfig(ws, '{invalid');
-  const badRes = runSelector(['--root', ws], { cwd: f.foreignCwd });
+  const badRes = runSelector(['--root', ws], { base: f.base, cwd: f.foreignCwd });
   assertFailure(badRes, 'CONFIG_INVALID', [ws]);
 });

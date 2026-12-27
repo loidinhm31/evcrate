@@ -14,6 +14,7 @@ import {
   runLocalBuild, writeAtomicFile, canonicalJsonBytes, readOptionalPublicationMarker
 } from '../../dist/index.js';
 import { prepareFixtureWorkspace } from './parity-verification-helpers.mjs';
+import { childEnv } from './publication-kill-helpers.mjs';
 import { wasKilled } from './publication-kill-mark.cjs';
 
 const distUrl = new URL('../../dist/index.js', import.meta.url).href;
@@ -294,22 +295,18 @@ test('project preflight rejects an unusable destination without creating publica
   }
 });
 
-/** The variables that Windows uses instead of HOME. Creates their folders next to `home`. */
-function windowsProfile(home) {
-  if (process.platform !== 'win32') return {};
-  const [APPDATA, LOCALAPPDATA, TEMP] = ['appdata', 'localappdata', 'temp'].map((name) => join(dirname(home), name));
-  for (const path of [APPDATA, LOCALAPPDATA, TEMP]) mkdirSync(path, { recursive: true });
-  return { USERPROFILE: home, APPDATA, LOCALAPPDATA, TEMP, TMP: TEMP };
-}
-/** Leaves an unfinished project publish of OMP: the process is killed right after it replaced a file. */
-function killAfterFirstFile(roots) {
+/**
+ * Leaves an unfinished project publish of OMP: the process is killed right after it replaced a file.
+ * `root` is the folder of the case.
+ */
+function killAfterFirstFile(root, roots) {
   const script = `
     const { publishApply, resolveInvocationContext } = await import(${JSON.stringify(distUrl)});
     const { killSelf } = (await import(${JSON.stringify(markUrl)})).default;
     const context = resolveInvocationContext(${JSON.stringify({ ...roots, targets: ['omp'] })});
     publishApply(context, { hooks: { afterOperation: () => { killSelf(); } } },
       { scope: 'project', selectedTargets: ['omp'] });`;
-  const env = { ...process.env, ...windowsProfile(roots.home) };
+  const env = childEnv(root, roots.home);
   const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script], { encoding: 'utf8', env });
   assert.ok(wasKilled(result), result.stderr);
 }
@@ -330,7 +327,7 @@ test('project recovery rejects replacement of the durable workspace inode', () =
   try {
     const roots = { packageRoot, cwd: packageRoot, home, projectRoot: project, stateHome: join(root, 'state') };
     const context = resolveInvocationContext({ ...roots, targets: ['omp'] });
-    killAfterFirstFile(roots);
+    killAfterFirstFile(root, roots);
     const identity = resolvePublicationProjectContext(context).projectIdentity;
     const state = join(context.stateRoot, 'project-publication', identity);
     const journal = JSON.parse(readFileSync(join(state, 'publication-journal.json'), 'utf8'));
@@ -358,7 +355,7 @@ test('project recovery rejects a journal bound to another project identity', () 
   try {
     const roots = { packageRoot, cwd: packageRoot, home, projectRoot: project, stateHome: join(root, 'state') };
     const context = resolveInvocationContext({ ...roots, targets: ['omp'] });
-    killAfterFirstFile(roots);
+    killAfterFirstFile(root, roots);
     const identity = resolvePublicationProjectContext(context).projectIdentity;
     const state = join(context.stateRoot, 'project-publication', identity);
     const journalPath = join(state, 'publication-journal.json');

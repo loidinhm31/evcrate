@@ -16,6 +16,7 @@ import {
 } from '../../dist/index.js';
 import { resolve } from 'node:path';
 import { prepareFixtureWorkspace } from './parity-verification-helpers.mjs';
+import { childEnv } from './publication-kill-helpers.mjs';
 import { renderResult } from '../../dist/cli/output.js';
 import {
   validatePublishApplyResultPayload, validatePublishDryRunResultPayload
@@ -76,8 +77,10 @@ function retiredCleanupFixture(scope) {
   const project = join(root, 'project');
   directory(home);
   directory(project);
+  // The usual place, named so that a state folder from the environment is never used.
+  const stateHome = join(home, '.local', 'state', 'evcrate');
   const context = resolveInvocationContext({
-    packageRoot, cwd: packageRoot, home, projectRoot: project, targets: ['antigravity']
+    packageRoot, cwd: packageRoot, home, projectRoot: project, stateHome, targets: ['antigravity']
   });
   const destination = scope === 'home' ? home : project;
   const identity = scope === 'home' ? null : resolvePublicationProjectContext(context).projectIdentity;
@@ -162,10 +165,16 @@ for (const scope of ['home', 'project']) {
         } } }, { scope: input.scope, selectedTargets: ['antigravity'] });
         process.exit(87);
       `, JSON.stringify({
-        context: { packageRoot, cwd: packageRoot, home: value.home, projectRoot: value.project, targets: ['antigravity'] },
+        context: {
+          packageRoot, cwd: packageRoot, home: value.home, projectRoot: value.project,
+          stateHome: value.context.stateRoot, targets: ['antigravity']
+        },
         scope, count: value.owned.length
-      // Windows is much slower at the many small file operations of a publish.
-      })], { encoding: 'utf8', timeout: process.platform === 'win32' ? 600_000 : 120_000 });
+      })], {
+        encoding: 'utf8', env: childEnv(value.root, value.home),
+        // Windows is much slower at the many small file operations of a publish.
+        timeout: process.platform === 'win32' ? 600_000 : 120_000
+      });
       assert.equal(child.status, 86, child.stderr || child.error?.message);
       for (const [path] of value.owned) assert.equal(existsSync(path), false);
       assert.equal(readFileSync(value.untracked, 'utf8'), 'Untracked vendor content\n');
@@ -243,7 +252,7 @@ for (const scope of ['home', 'project']) {
 
   test(`retired Gemini ${scope} cleanup refuses a symlink instead of deleting its referent`, {
     skip: process.platform === 'win32'
-      && 'skipped on Windows: a symlink needs Developer Mode or an elevated shell there; passes with Developer Mode'
+      && 'skipped on Windows: a symlink needs Developer Mode or an elevated shell there'
   }, () => {
     const value = retiredCleanupFixture(scope);
     try {

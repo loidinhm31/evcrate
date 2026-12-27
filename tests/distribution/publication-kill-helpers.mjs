@@ -5,7 +5,7 @@ import {
   appendFileSync, chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
   readdirSync, rmSync, writeFileSync
 } from 'node:fs';
-import { basename, dirname, join, sep } from 'node:path';
+import { basename, dirname, join, parse, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { canonicalJsonBytes, hashBytes, runLocalBuild } from '../../dist/index.js';
@@ -98,7 +98,8 @@ export async function buildPackages(targets) {
   await forEachLimited(builds, async ({ target, version }) => {
     const call = `await buildPackage(${JSON.stringify(packages[target][version])}, '${target}', '${version}');`;
     const script = `import { buildPackage } from ${JSON.stringify(import.meta.url)};\n${call}`;
-    const env = { ...process.env, ...windowsEnv(root) };
+    // Builds run at the same time, so each one gets its own profile.
+    const env = childEnv(join(root, `${target}-${version}-env`));
     const result = await runNode(['--input-type=module', '--eval', script], { cwd: root, env });
     assert.equal(result.code, 0, `build of ${target} ${version} failed: ${result.stderr}`);
   });
@@ -129,18 +130,31 @@ export function createCase(parent, target, { scope = 'project', files = {} } = {
 }
 
 /**
- * Windows reads the home and temporary folders from other variables than HOME and TMPDIR, so a child gets
- * them as folders of the case, together with the two variables that name the system itself. The folders are
- * created here, also for a child without its own HOME.
+ * The variables that name the profile of the person, and where evcrate keeps its state. Windows ignores the
+ * case of a name, so `Temp` counts too.
  */
-function windowsEnv(root, home = join(root, 'home')) {
+const PROFILE_NAMES = /^(?:HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|TEMP|TMP|EVCRATE_HOME|EVCRATE_STATE_HOME|XDG_\w+)$/iu;
+
+/**
+ * The profile that Windows reads from other variables than HOME and TMPDIR, as folders of `base` that are
+ * created here. HOMEDRIVE and HOMEPATH are set, because a child that lacks them gets those of its parent.
+ */
+function windowsProfile(base, home = join(base, 'home'), temp = join(base, 'temp')) {
   if (process.platform !== 'win32') return {};
-  const [APPDATA, LOCALAPPDATA] = ['appdata', 'localappdata'].map((name) => join(root, name));
-  for (const path of [home, APPDATA, LOCALAPPDATA]) mkdirSync(path, { recursive: true });
+  const [APPDATA, LOCALAPPDATA] = ['appdata', 'localappdata'].map((name) => join(base, name));
+  for (const folder of [home, APPDATA, LOCALAPPDATA, temp]) mkdirSync(folder, { recursive: true });
+  const drive = parse(home).root;
   return {
-    SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec,
-    USERPROFILE: home, APPDATA, LOCALAPPDATA, TEMP: root, TMP: root
+    HOME: home, USERPROFILE: home, HOMEDRIVE: drive.slice(0, 2), HOMEPATH: home.slice(drive.length - 1),
+    APPDATA, LOCALAPPDATA, TEMP: temp, TMP: temp
   };
+}
+
+/** The environment of this process, on Windows with the profile of a case instead of the one of the person. */
+export function childEnv(base, home) {
+  if (process.platform !== 'win32') return { ...process.env };
+  const kept = Object.entries(process.env).filter(([name]) => !PROFILE_NAMES.test(name));
+  return { ...Object.fromEntries(kept), ...windowsProfile(base, home) };
 }
 
 /**
@@ -155,7 +169,8 @@ async function runSteps(root, args, { cwd, env = {} }, { killAt, actionAt, actio
     cwd,
     env: {
       PATH: process.env.PATH, TMPDIR: root, EVCRATE_DISABLE_FSYNC: '1', EVCRATE_TEST_STEP_LOG: log,
-      ...windowsEnv(root, env.HOME), ...env,
+      ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec } : {}),
+      ...windowsProfile(root, env.HOME, root), ...env,
       ...(killAt === undefined ? {} : { EVCRATE_TEST_KILL_AT: String(killAt) }),
       ...(actionAt === undefined ? {} : { EVCRATE_TEST_ACTION_AT: String(actionAt) }),
       ...(actionAfter === undefined ? {} : { EVCRATE_TEST_ACTION_AFTER: String(actionAfter) }),
