@@ -1,13 +1,13 @@
 # Phase 14: Gemini batch fallback keeps terminal values
 
 ## Context Links
-- [Overview](plan.md) · [Phase 08](phase-08-env-resolver.md) · [Phase 09](phase-09-omp-pi-settings-lookup.md) · [Phase 11](phase-11-hook-folder-lookup.md) · [Phase 06](phase-06-windows-gate-and-docs.md)
+- [Overview](plan.md) · [Phase 08](phase-08-env-resolver.md) · [Phase 09](phase-09-omp-pi-settings-lookup.md) · [Phase 13](phase-13-phase-01-review-warnings.md) · [Phase 06](phase-06-windows-gate-and-docs.md)
 - `.evcrate/source/.claude/skills/ai-multimodal/scripts/gemini_batch_process.py` (canonical owner, `find_api_key`)
 - `src/adapters/pi/transforms.ts` (`PI_LOADER_EDITS`)
 - `tests/adapters/contracts.test.mjs` (`STAND_IN_PACKAGES`, `LOADER_DRIVER`)
 
 ## Overview
-Priority P2 · pending. Runs after phase 8 and before phase 11. Owner-approved fix, with a regression, for behaviour older than phase 9: a project `.env` overrides a value the user set in the terminal when the Gemini batch script uses its fallback. Every system.
+Priority P2 · pending. Runs after phase 8 and before phase 13. Owner-approved fix, with a regression, for behaviour older than phase 9: a project `.env` overrides a value the user set in the terminal when the Gemini batch script uses its fallback. Every system.
 
 ## Key Insights (measured at a1f3874c)
 - The fallback runs when `resolve_env` cannot be imported, as in a project install with no user install. It loads the `.env` files beside the install with `load_dotenv(env_file, override=True)`: install root, then skills, then skill.
@@ -102,4 +102,4 @@ A value set in the terminal is the value the script sees, whatever the project's
 `.env` files hold secrets. A project file can no longer replace a key or endpoint setting the user chose in the terminal. No new path or log line; tests use made-up values in sandboxed profiles.
 
 ## Next Steps
-[Phase 11](phase-11-hook-folder-lookup.md).
+[Phase 13](phase-13-phase-01-review-warnings.md).
