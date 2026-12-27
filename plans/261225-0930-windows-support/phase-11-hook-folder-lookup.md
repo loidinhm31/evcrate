@@ -1,12 +1,12 @@
 # Phase 11: Hook folder lookup
 
 ## Context Links
-- [Overview](plan.md) · [Phase 14](phase-14-gemini-fallback-precedence.md) · [Phase 02](phase-02-lock-owner-identity.md) · [Phase 12](phase-12-docs-validator-paths.md)
+- [Overview](plan.md) · [Phase 14](phase-14-gemini-fallback-precedence.md) · [Phase 03](phase-03-printed-commands.md) · [Phase 12](phase-12-docs-validator-paths.md)
 - `.evcrate/source/.claude/hooks/dev-rules-reminder.cjs` (canonical, unchanged)
 - `src/adapters/{copilot,omp}/hooks.ts`, `tests/adapters/dev-rules-reminder.test.mjs`
 
 ## Overview
-Priority P2 · pending. Runs after phase 2 and before phase 12. The Copilot and omp reminder hooks must look where publication puts the files, on every operating system.
+Priority P2 · pending. Runs after phase 3 and before phase 12. The Copilot and omp reminder hooks must look where publication puts the files, on every operating system.
 
 ## Key Insights (measured at c869bbb4, sandbox publications)
 - Copilot publishes workflows to `.copilot/evcrate/workflows`, at home and in a project. omp publishes them to `~/.omp/agent/evcrate/workflows` at home and `.omp/evcrate/workflows` in a project; its home skills are in `~/.omp/agent/skills`.
