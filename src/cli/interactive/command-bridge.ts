@@ -2,6 +2,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import { main } from '../main.js';
 import type { CliResult } from '../output.js';
 import type { CliRuntime } from '../types.js';
+import { commandLines } from './command-line.js';
 import type { MenuTerminal } from './menu-terminal.js';
 import { printable } from './terminal-text.js';
 
@@ -25,13 +26,14 @@ export interface CommandBridge {
 
 export const DEBUG_HINT = 'To see the cause, run the command again with --debug.';
 
-const quoted = (argument: string): string => (
-  /^[\w./:=@%+,-]+$/u.test(argument) ? argument : `'${argument.replaceAll("'", "'\\''")}'`
-);
+/** The platform whose shells the printed commands are for. */
+export const shellPlatform = (runtime: CliRuntime): NodeJS.Platform => runtime.platform ?? process.platform;
 
-/** The command line for a POSIX shell. */
-export function commandLine(argv: readonly string[]): string {
-  return ['evcrate', ...argv].map(quoted).join(' ');
+/** `lead` with the command after it, or below it when one line cannot serve every shell of the platform. */
+export function leadToCommand(lead: string, argv: readonly string[], platform: NodeJS.Platform): readonly string[] {
+  const { kind, lines } = commandLines(argv, platform);
+  if (kind === 'one') return [`${lead} ${lines[0]}`];
+  return [lead.endsWith(':') ? lead : `${lead}:`, ...lines.map((line) => `  ${line}`)];
 }
 
 /** Writes text between prompts. Control characters are replaced, so a value that holds one shows as `?`. */
@@ -44,7 +46,10 @@ export function createCommandBridge(runtime: CliRuntime, terminal: MenuTerminal)
   const stopCode = (): 130 | 143 | undefined => (
     runtime.abortSignal?.aborted ? runtime.signalCode ?? 130 : undefined
   );
-  const show = (argv: readonly string[]): void => writeLines(terminal, [`$ ${commandLine(argv)}`]);
+  const show = (argv: readonly string[]): void => {
+    const { kind, lines } = commandLines(argv, shellPlatform(runtime));
+    writeLines(terminal, kind === 'one' ? lines.map((line) => `$ ${line}`) : lines);
+  };
 
   async function execute(argv: readonly string[], commandRuntime: CliRuntime): Promise<number> {
     const stoppedBefore = stopCode();

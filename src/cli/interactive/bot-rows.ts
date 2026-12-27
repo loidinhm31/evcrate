@@ -1,8 +1,9 @@
 import type { DriftItem } from '../../bots/bot-change-plan.js';
 import type { botsStatus } from '../../bots/bot-inventory.js';
 import type { installBot, updateBots } from '../../bots/bot-operations.js';
-import { commandLine, failureText } from './command-bridge.js';
+import { failureText } from './command-bridge.js';
 import type { QueryAnswer } from './command-bridge.js';
+import { commandLines } from './command-line.js';
 import type { MultiChoice } from './list-prompts.js';
 
 export type BotStatus = ReturnType<typeof botsStatus>['payload']['bots'][number] & { readonly error?: string };
@@ -39,8 +40,16 @@ function sharesName(bot: BotStatus, bots: readonly BotStatus[]): boolean {
   return candidates.length > 1 && candidates.includes(bot);
 }
 
-function disabledReason(bot: BotStatus, bots: readonly BotStatus[]): string | undefined {
-  const inspect = `see ${commandLine(updateArguments(bot.name, '--dry-run'))}`;
+/** Where to read more about a bot. A row has room for one line only, so any other form names no exact command. */
+function inspectHint(name: string, platform: NodeJS.Platform): string {
+  const { kind, lines } = commandLines(updateArguments(name, '--dry-run'), platform);
+  return kind === 'one' ? `see ${lines[0]}` : "run bots update --dry-run with the bot's name";
+}
+
+function disabledReason(
+  bot: BotStatus, bots: readonly BotStatus[], platform: NodeJS.Platform
+): string | undefined {
+  const inspect = inspectHint(bot.name, platform);
   if (bot.state === 'orphan') return 'orphan: a copy, or its bot has moved';
   if (sharesName(bot, bots)) return 'name used twice';
   if (bot.state === 'identity-mismatch') return 'identity mismatch: another Orca bot now uses this folder';
@@ -51,9 +60,11 @@ function disabledReason(bot: BotStatus, bots: readonly BotStatus[]): string | un
 }
 
 /** One row per bot. Only outdated bots start ticked; a bot with local edits must be ticked by hand. */
-export function updateRows(bots: readonly BotStatus[]): readonly MultiChoice<BotStatus>[] {
+export function updateRows(
+  bots: readonly BotStatus[], platform: NodeJS.Platform
+): readonly MultiChoice<BotStatus>[] {
   return bots.map((bot) => {
-    const reason = disabledReason(bot, bots);
+    const reason = disabledReason(bot, bots, platform);
     const edits = bot.drift.length === 0 ? '' : `  local edits: overwrite ${bot.drift.map(driftText).join(', ')}`;
     const versions = `${bot.installedVersion ?? '-'} -> ${bot.availableVersion ?? '-'}`;
     return {

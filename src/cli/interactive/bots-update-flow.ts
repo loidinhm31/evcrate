@@ -4,11 +4,14 @@ import {
   canOverwrite, fileLines, overwriteLines, readAnswer, updateArguments, updateRows
 } from './bot-rows.js';
 import type { BotAnswer, BotStatus, FileAction } from './bot-rows.js';
-import { commandLine, DEBUG_HINT, failureText, writeLines } from './command-bridge.js';
+import { DEBUG_HINT, failureText, leadToCommand, shellPlatform, writeLines } from './command-bridge.js';
 import type { CommandBridge } from './command-bridge.js';
 import { confirm } from './line-prompts.js';
 import { selectMany } from './list-prompts.js';
 import type { AreaOutcome, MenuContext } from './main-menu.js';
+
+/** What became of each picked bot. A list has its first line beside the name and the others below it. */
+type UpdateResults = Map<string, string | readonly string[]>;
 
 interface UpdatePlan {
   readonly name: string;
@@ -62,14 +65,15 @@ async function planUpdate(
 
 /** Lets the person pick bots, shows what would change, asks, and updates them one at a time. */
 export async function updateBotsFlow(context: MenuContext): Promise<AreaOutcome> {
-  const { terminal, bridge } = context;
+  const { terminal, bridge, runtime } = context;
   const bots = await readBots(context);
   if (bots === undefined || bots.length === 0) return 'back';
   if (!bots.some((bot) => bot.state === 'outdated')) writeLines(terminal, ['No bot is outdated.']);
-  const picked = await selectMany(terminal, { message: 'Update bots', choices: updateRows(bots) });
+  const choices = updateRows(bots, shellPlatform(runtime));
+  const picked = await selectMany(terminal, { message: 'Update bots', choices });
   if (picked.kind !== 'value') return picked.kind;
 
-  const results = new Map(picked.value.map((bot) => [bot.name, 'not run']));
+  const results: UpdateResults = new Map(picked.value.map((bot) => [bot.name, 'not run']));
   const plans = new Map<BotStatus, UpdatePlan>();
   for (const bot of picked.value) {
     const plan = await planUpdate(bot, bridge, (argv) => ask(bridge, argv));
@@ -88,14 +92,19 @@ export async function updateBotsFlow(context: MenuContext): Promise<AreaOutcome>
   if (approved === 'back') writeLines(terminal, ['Nothing was changed.']);
   if (typeof approved === 'string') return approved;
   await applyPlans(context, approved, results);
-  writeLines(terminal, ['Result:', ...[...results].map(([name, result]) => `  ${name}: ${result}`)]);
-  if ([...results.values()].some((result) => result.startsWith('failed'))) writeLines(terminal, [DEBUG_HINT]);
+  const resultLines = [...results].flatMap(([name, result]) => {
+    const [first, ...below] = typeof result === 'string' ? [result] : result;
+    return [`  ${name}: ${first}`, ...below.map((line) => `  ${line}`)];
+  });
+  writeLines(terminal, ['Result:', ...resultLines]);
+  const failed = [...results.values()].some((result) => typeof result === 'string' && result.startsWith('failed'));
+  if (failed) writeLines(terminal, [DEBUG_HINT]);
   return bridge.stopCode() === undefined ? 'back' : 'interrupt';
 }
 
 /** One question for all normal updates, then one for each bot whose local edits would be replaced. */
 async function askApproval(
-  { terminal }: MenuContext, plans: ReadonlyMap<BotStatus, UpdatePlan>, results: Map<string, string>
+  { terminal }: MenuContext, plans: ReadonlyMap<BotStatus, UpdatePlan>, results: UpdateResults
 ): Promise<ReadonlyMap<BotStatus, UpdatePlan> | AreaOutcome> {
   const approved = new Map<BotStatus, UpdatePlan>();
   const normal = [...plans].filter(([, plan]) => plan.edits.length === 0);
@@ -126,7 +135,7 @@ async function askApproval(
 
 /** A failed bot does not stop the others; a signal does, and the rest stay `not run`. */
 async function applyPlans(
-  { bridge }: MenuContext, plans: ReadonlyMap<BotStatus, UpdatePlan>, results: Map<string, string>
+  { bridge, runtime }: MenuContext, plans: ReadonlyMap<BotStatus, UpdatePlan>, results: UpdateResults
 ): Promise<void> {
   for (const [bot, plan] of plans) {
     const { name } = plan;
@@ -142,7 +151,8 @@ async function applyPlans(
     }
     const answer = await ask(bridge, updateArguments(name, '--apply', ...(overwrite ? ['--force'] : [])));
     if (bridge.stopCode() !== undefined) {
-      results.set(name, `interrupted, check it with ${commandLine(['bots', 'status', `--name=${name}`])}`);
+      const check = ['bots', 'status', `--name=${name}`];
+      results.set(name, leadToCommand('interrupted, check it with', check, shellPlatform(runtime)));
       return;
     }
     if (answer.kind !== 'done') results.set(name, `failed, ${answer.reason}`);

@@ -6,7 +6,7 @@ import { orchestrationModePath } from '../orchestration-mode-seed.js';
 import { driftText, fileLines, overwriteLines } from './bot-rows.js';
 import type { BotAnswer } from './bot-rows.js';
 import { ask } from './bots-update-flow.js';
-import { commandLine, DEBUG_HINT, writeLines } from './command-bridge.js';
+import { DEBUG_HINT, leadToCommand, shellPlatform, writeLines } from './command-bridge.js';
 import { confirm } from './line-prompts.js';
 import { selectOne } from './list-prompts.js';
 import type { AreaOutcome, MenuContext } from './main-menu.js';
@@ -84,11 +84,13 @@ function canAdopt(home: BotCandidate, template: string, preview: BotAnswer): pre
 }
 
 /** Says why nothing is installed. */
-function refuse({ terminal }: MenuContext, answer: BotAnswer, argv: readonly string[]): PromptOutcome<boolean> {
+function refuse(
+  { terminal, runtime }: MenuContext, answer: BotAnswer, argv: readonly string[]
+): PromptOutcome<boolean> {
   if (answer.kind === 'conflict') {
     writeLines(terminal, [
       `Nothing was changed: ${answer.code}`, ...answer.drift.map((item) => `  ${driftText(item)}`),
-      `To look at it again: ${commandLine([...argv, '--dry-run'])}`
+      ...leadToCommand('To look at it again:', [...argv, '--dry-run'], shellPlatform(runtime))
     ]);
   } else if (answer.kind === 'failed') writeLines(terminal, [answer.reason, DEBUG_HINT]);
   return { kind: 'value', value: false };

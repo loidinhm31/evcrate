@@ -5,14 +5,17 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { main } from '../../dist/index.js';
 import { parseArguments } from '../../dist/cli/arguments.js';
-import { commandLine, createCommandBridge } from '../../dist/cli/interactive/command-bridge.js';
+import { updateRows } from '../../dist/cli/interactive/bot-rows.js';
+import { updateBotsFlow } from '../../dist/cli/interactive/bots-update-flow.js';
+import { createCommandBridge } from '../../dist/cli/interactive/command-bridge.js';
+import { commandLines } from '../../dist/cli/interactive/command-line.js';
 import { runMainMenu } from '../../dist/cli/interactive/main-menu.js';
 import { canOpenMenu } from '../../dist/cli/interactive/menu-gate.js';
 import { createMenuTerminal } from '../../dist/cli/interactive/menu-terminal.js';
 import {
   editText, fixtureTemplate, makeBotHome, makeTempHome, readText, writeText
 } from '../bots/bots-test-helpers.mjs';
-import { createFakeTerminal, createFakeTty, KEY, opened } from './interactive-test-helpers.mjs';
+import { createFakeTerminal, createFakeTty, KEY, opened, type } from './interactive-test-helpers.mjs';
 
 const packageRoot = fileURLToPath(new URL('../..', import.meta.url)).replace(/[/\\]+$/u, '');
 const { version } = JSON.parse(readText(join(packageRoot, 'package.json')));
@@ -151,7 +154,8 @@ test('run prints the command, keeps its normal output and uses the injected home
   }, terminal);
   const argv = installArgs(env, 'worker');
   assert.equal(await bridge.run(argv), 0);
-  assert.deepEqual(terminal.output, [`$ ${commandLine(argv)}\r\n`]);
+  // This runtime names no platform, so the command is written for the one the test runs on.
+  assert.deepEqual(terminal.output, [`$ ${commandLines(argv, process.platform).lines[0]}\r\n`]);
   assert.equal(printed.length, 1);
   assert.equal(printed[0][0], 1, 'the command line comes before the output');
   assert.match(printed[0][1], /^applied\nworker /u);
@@ -196,21 +200,97 @@ test('a printed command parses back to the same arguments in a shell', { skip: p
       'bots', 'install', '--template', 'orca-project-bot', `--name=${value}`, '--project-id', 'acme',
       `--project-name=${value}`, `--project-root=/tmp/${value}`, '--apply'
     ];
-    const script = `evcrate() { for argument; do printf '%s\\0' "$argument"; done; }\n${commandLine(argv)}`;
+    const command = commandLines(argv, 'linux').lines[0];
+    const script = `evcrate() { for argument; do printf '%s\\0' "$argument"; done; }\n${command}`;
     const { stdout } = spawnSync('/bin/sh', ['-c', script], { encoding: 'utf8' });
     const parsed = stdout.split('\0').slice(0, -1);
     assert.deepEqual(parsed, argv);
     assert.deepEqual(parseArguments(parsed), parseArguments(argv));
     assert.equal(parseArguments(parsed).options.name, value);
   }
-  assert.equal(commandLine(['bots', 'status', '--all']), 'evcrate bots status --all');
-  assert.equal(commandLine(['']), "evcrate ''");
 });
 
 test('a printed command cannot send escape sequences to the terminal', (t) => {
-  const terminal = createFakeTerminal();
-  createCommandBridge(setup(t).runtime, terminal).show(['bots', 'status', '--name=a\u001b[2Jb']);
-  assert.equal(terminal.screen.lines[0], "$ evcrate bots status '--name=a?[2Jb'");
+  const { runtime } = setup(t);
+  for (const [platform, expected] of [
+    ['linux', "$ evcrate bots status '--name=a?[2Jb'"],
+    ['win32', 'This command cannot be written for PowerShell or cmd.exe because a value contains a control character.']
+  ]) {
+    const terminal = createFakeTerminal([], { columns: 200 });
+    createCommandBridge({ ...runtime, platform }, terminal).show(['bots', 'status', '--name=a\u001b[2Jb']);
+    assert.deepEqual(terminal.output, [`${expected}\r\n`]);
+  }
+});
+
+// --- commands on Windows ---
+
+test('on Windows a project folder with R&D is printed as one labelled line for each shell', async (t) => {
+  const { env, runtime } = setup(t);
+  const projectRoot = join(env.root, 'R&D');
+  writeText(join(projectRoot, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  makeBotHome(env, 'worker', { soul: '# Mine\n' });
+  const line = (text) => [...type(text), ENTER];
+  const { text } = await runMenu({ ...runtime, platform: 'win32' }, [
+    ENTER, DOWN, DOWN, ENTER, ENTER, ENTER,
+    ...line(projectRoot), ...line('acme'), ...line('Acme'), ENTER, ENTER, ESC, ESC
+  ]);
+  const command = (root) => 'evcrate bots install --template=orca-project-bot --name=worker '
+    + `${root} --project-id=acme --project-name=Acme --dry-run\r\n`;
+  const powerShell = `PowerShell: ${command(`'"--project-root=${projectRoot}"'`)}`;
+  const cmd = `cmd.exe: ${command(`"--project-root=${projectRoot}"`)}`;
+  assert.ok(text.includes(`${powerShell}${cmd}`), text);
+  assert.ok(text.includes(`To look at it again:\r\n  ${powerShell}  ${cmd}`), text);
+  assert.ok(!text.includes('$ evcrate'), text);
+});
+
+const outdated = (name, fields = {}) => ({
+  name, state: 'outdated', botHome: `/bots/${name}`, orcaBotName: name, orcaBotId: 'id', templateId: 'orca-project-bot',
+  project: { id: 'acme', name: 'Acme', root: '/acme' }, installedVersion: '1.0.0', availableVersion: '1.1.0', drift: [],
+  ...fields
+});
+
+test('a bot row holds a command only when one line serves both shells of Windows', () => {
+  const reasonFor = (name, platform) => (
+    updateRows([outdated(name, { error: 'no access' })], platform)[0].disabledReason
+  );
+  for (const name of ['R&D', '$a', '%A%', 'a"b', 'a\nb']) {
+    assert.equal(reasonFor(name, 'win32'), "no access; run bots update --dry-run with the bot's name", name);
+  }
+  assert.equal(reasonFor('my bot', 'win32'), 'no access; see evcrate bots update "--name=my bot" --dry-run');
+  assert.equal(reasonFor('R&D', 'linux'), "no access; see evcrate bots update '--name=R&D' --dry-run");
+});
+
+test('an interrupted update names its command beside the bot, or on lines of its own', async (t) => {
+  const { runtime } = setup(t);
+  for (const [platform, name, expected] of [
+    ['linux', 'R&D', ["R&D: interrupted, check it with evcrate bots status '--name=R&D'"]],
+    ['win32', 'worker', ['worker: interrupted, check it with evcrate bots status --name=worker']],
+    ['win32', 'R&D', [
+      'R&D: interrupted, check it with:', `  PowerShell: evcrate bots status '"--name=R&D"'`,
+      '  cmd.exe: evcrate bots status "--name=R&D"'
+    ]],
+    ['win32', '%A%', [
+      '%A%: interrupted, check it with:',
+      '  This command cannot be written for PowerShell or cmd.exe because '
+        + 'its values contain more than one percent sign.'
+    ]]
+  ]) {
+    // A bridge without evcrate behind it, because no bot folder may have such a name yet.
+    let stopped;
+    const answer = (bots) => ({ exitCode: 0, result: { status: 'ok', payload: { bots } } });
+    const bridge = {
+      show() {}, stopCode: () => stopped,
+      async query(argv) {
+        if (argv.includes('--all')) return answer([outdated(name)]);
+        if (argv.includes('--dry-run')) return answer([{ actions: [] }]);
+        stopped = 143;
+        return { exitCode: 143 };
+      }
+    };
+    const terminal = createFakeTerminal([ENTER, ...type('y'), ENTER], { columns: 200 });
+    assert.equal(await updateBotsFlow({ terminal, bridge, runtime: { ...runtime, platform } }), 'interrupt');
+    assert.equal(terminal.output.at(-1), ['Result:', ...expected.map((text) => `  ${text}`), ''].join('\r\n'));
+  }
 });
 
 // --- menu ---
