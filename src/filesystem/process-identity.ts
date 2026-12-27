@@ -34,9 +34,15 @@ function parseWmiTime(text: string): number | null {
   return Number.isNaN(local) ? null : local - Number(offset) * 60_000;
 }
 
+/** The Windows folder. An empty or relative value would let the current folder choose which PowerShell runs. */
+function windowsRoot(): string {
+  const named = [process.env.SystemRoot, process.env.WINDIR].map((value) => value?.trim() ?? '');
+  return named.find((value) => win32.isAbsolute(value)) ?? 'C:\\Windows';
+}
+
 /** Asks Windows when a process was created. WMI also answers for protected processes; null when it does not answer. */
 function windowsCreationTime(pid: number): number | null {
-  const systemRoot = process.env.SystemRoot ?? process.env.WINDIR ?? 'C:\\Windows';
+  const systemRoot = windowsRoot();
   // PowerShell needs both folders, even when this process lost them. Modules of another PowerShell must not load.
   const inherited = Object.entries(process.env).filter(([name]) => !/^(?:SystemRoot|WINDIR|PSModulePath)$/iu.test(name));
   const result = spawnSync(win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), [

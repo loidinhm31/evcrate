@@ -89,18 +89,29 @@ test('a lock without a recorded start is kept while its ID is live', async (t) =
 });
 
 test('a lock whose ID now belongs to a protected process is taken over', { skip: WINDOWS_ONLY }, (t) => {
-  const query = (command) => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
-    encoding: 'utf8', windowsHide: true
-  }).stdout.trim();
+  const root = temporaryRoot(t);
+  // The probes get their own profile, and no modules of the PowerShell that may have started this test.
+  const env = Object.fromEntries(
+    Object.entries(childEnv(join(root, 'probe'))).filter(([name]) => !/^PSModulePath$/iu.test(name))
+  );
+  const probe = (program, args) => {
+    const file = join(process.env.SystemRoot, 'System32', program);
+    const result = spawnSync(file, args, { encoding: 'utf8', env, windowsHide: true });
+    assert.equal(result.status, 0, `${program} failed: ${result.error ?? result.stderr}`);
+    return result.stdout.trim();
+  };
   let pid = 4;
-  if (query("(Get-WmiObject Win32_Process -Filter 'ProcessId=4').CreationDate") === '') {
-    const listed = spawnSync('tasklist.exe', ['/FI', 'IMAGENAME eq lsass.exe', '/FO', 'CSV', '/NH'], {
-      encoding: 'utf8', windowsHide: true
-    }).stdout;
-    pid = Number(/^"lsass\.exe","(\d+)"/iu.exec(listed.trim())?.[1]);
+  const created = probe('WindowsPowerShell\\v1.0\\powershell.exe', [
+    '-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
+    "(Get-WmiObject Win32_Process -Filter 'ProcessId=4').CreationDate"
+  ]);
+  if (created === '') {
+    const listed = probe('tasklist.exe', ['/FI', 'IMAGENAME eq lsass.exe', '/FO', 'CSV', '/NH']);
+    pid = Number(/^"lsass\.exe","(\d+)"/iu.exec(listed)?.[1]);
   }
   assert.ok(Number.isSafeInteger(pid), 'no protected process found');
-  assertTakenOver(lockState(temporaryRoot(t), lockText(pid, '1')));
+  assert.throws(() => process.kill(pid, 0), { code: 'EPERM' }, `process ${pid} is not protected from this test`);
+  assertTakenOver(lockState(root, lockText(pid, '1')));
 });
 
 test('a new lock records the start of its process and starts no process', (t) => {
@@ -218,7 +229,13 @@ test('the Windows query uses the system PowerShell and a clean environment', asy
   const cases = {
     'SystemRoot first': [{ SystemRoot: 'D:\\Win', WINDIR: 'E:\\Other' }, 'D:\\Win'],
     'then WINDIR': [{ WINDIR: 'E:\\Other' }, 'E:\\Other'],
-    'then the default': [{}, 'C:\\Windows']
+    'then the default': [{}, 'C:\\Windows'],
+    'an empty SystemRoot is passed over': [{ SystemRoot: '', WINDIR: 'E:\\Other' }, 'E:\\Other'],
+    'a blank SystemRoot is passed over': [{ SystemRoot: '  ', WINDIR: 'E:\\Other' }, 'E:\\Other'],
+    'a relative SystemRoot is passed over': [{ SystemRoot: 'Win', WINDIR: 'E:\\Other' }, 'E:\\Other'],
+    'an empty SystemRoot alone': [{ SystemRoot: '' }, 'C:\\Windows'],
+    'no usable folder': [{ SystemRoot: '', WINDIR: 'Win' }, 'C:\\Windows'],
+    'spaces around a folder': [{ SystemRoot: ' D:\\Win ' }, 'D:\\Win']
   };
   for (const [name, [folders, root]] of Object.entries(cases)) {
     await t.test(name, (t) => {
