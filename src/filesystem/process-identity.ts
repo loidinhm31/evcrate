@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { win32 } from 'node:path';
+import { WINDOWS_DRIVE_ROOT } from '../protocol/validation.js';
 
 /** The part of a lock that names its owner. `processStart` has a different form on each system. */
 export type ProcessIdentity = { pid: number; processStart: string | null };
@@ -34,10 +35,14 @@ function parseWmiTime(text: string): number | null {
   return Number.isNaN(local) ? null : local - Number(offset) * 60_000;
 }
 
-/** The Windows folder. An empty or relative value would let the current folder choose which PowerShell runs. */
+/**
+ * The Windows folder, which decides which PowerShell runs. Only a full path on a named drive counts: the current
+ * folder or drive would complete a shorter one, and a network path leads to another computer.
+ */
 function windowsRoot(): string {
   const named = [process.env.SystemRoot, process.env.WINDIR].map((value) => value?.trim() ?? '');
-  return named.find((value) => win32.isAbsolute(value)) ?? 'C:\\Windows';
+  const usable = (value: string) => WINDOWS_DRIVE_ROOT.test(value) && !value.split(/[/\\]/u).includes('..');
+  return named.find(usable) ?? 'C:\\Windows';
 }
 
 /** Asks Windows when a process was created. WMI also answers for protected processes; null when it does not answer. */

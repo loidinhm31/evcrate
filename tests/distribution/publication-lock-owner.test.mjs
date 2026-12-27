@@ -235,8 +235,14 @@ test('the Windows query uses the system PowerShell and a clean environment', asy
     'a relative SystemRoot is passed over': [{ SystemRoot: 'Win', WINDIR: 'E:\\Other' }, 'E:\\Other'],
     'an empty SystemRoot alone': [{ SystemRoot: '' }, 'C:\\Windows'],
     'no usable folder': [{ SystemRoot: '', WINDIR: 'Win' }, 'C:\\Windows'],
-    'spaces around a folder': [{ SystemRoot: ' D:\\Win ' }, 'D:\\Win']
+    'spaces around a folder': [{ SystemRoot: ' D:\\Win ' }, 'D:\\Win'],
+    'no usable folder on a named drive': [{ SystemRoot: '\\Windows', WINDIR: '\\\\server\\share' }, 'C:\\Windows']
   };
+  for (const folder of [
+    'C:Windows', '\\Windows', '/Windows', '\\\\server\\share', '//server/share', '\\\\?\\C:\\Windows', 'C:\\Windows\\..\\evil'
+  ]) {
+    cases[`${folder} is passed over`] = [{ SystemRoot: folder, WINDIR: 'E:\\Other' }, 'E:\\Other'];
+  }
   for (const [name, [folders, root]] of Object.entries(cases)) {
     await t.test(name, (t) => {
       const query = windowsRules(t, {
