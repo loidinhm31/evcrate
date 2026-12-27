@@ -1083,7 +1083,10 @@ test('historical recovery keeps a changed destination and saves both versions', 
   }
 });
 
-test('historical marker and recovery reject symlink substitution', { skip: process.platform === 'win32' }, () => {
+test('historical marker and recovery reject symlink substitution', {
+  skip: process.platform === 'win32'
+    && 'skipped on Windows: a symlink needs Developer Mode or an elevated shell there; passes with Developer Mode'
+}, () => {
   const value = fixture('evcrate-predecessor-symlink-');
   try {
     const item = recordedJournal(value, 'home', 'codex', '.agents', ['.agents', '.codex'], 'promoting');

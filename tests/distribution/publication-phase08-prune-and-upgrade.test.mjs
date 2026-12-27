@@ -241,7 +241,10 @@ for (const scope of ['home', 'project']) {
     }
   });
 
-  test(`retired Gemini ${scope} cleanup refuses a symlink instead of deleting its referent`, { skip: process.platform === 'win32' }, () => {
+  test(`retired Gemini ${scope} cleanup refuses a symlink instead of deleting its referent`, {
+    skip: process.platform === 'win32'
+      && 'skipped on Windows: a symlink needs Developer Mode or an elevated shell there; passes with Developer Mode'
+  }, () => {
     const value = retiredCleanupFixture(scope);
     try {
       const [ownedPath] = value.owned[0];

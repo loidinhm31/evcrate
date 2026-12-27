@@ -22,11 +22,12 @@ const packageRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const helperPath = join(packageRoot, '.evcrate', 'source', '.claude', 'scripts', 'orchestration-mode.cjs');
 const ERROR_CODES = new Set(['ROOT_INVALID', 'CONFIG_UNSAFE', 'CONFIG_INVALID', 'CONFIG_UNREADABLE']);
 
-/** The folders that Windows names by other variables than HOME; a case keeps them next to its home. */
-function windowsHomeFolders(base) {
+/** The variables that Windows uses instead of HOME. Creates their folders next to `home`. */
+function windowsProfile(home) {
   if (process.platform !== 'win32') return {};
-  const temp = join(base, 'temp');
-  return { APPDATA: join(base, 'appdata'), LOCALAPPDATA: join(base, 'localappdata'), TEMP: temp, TMP: temp };
+  const [APPDATA, LOCALAPPDATA, TEMP] = ['appdata', 'localappdata', 'temp'].map((name) => join(dirname(home), name));
+  for (const folder of [APPDATA, LOCALAPPDATA, TEMP]) mkdirSync(folder, { recursive: true });
+  return { USERPROFILE: home, APPDATA, LOCALAPPDATA, TEMP, TMP: TEMP };
 }
 
 function createFixture(t, prefix = 'evcrate-orch-mode-') {
@@ -43,7 +44,8 @@ function createFixture(t, prefix = 'evcrate-orch-mode-') {
   const fakeHome = join(base, 'fake home');
   mkdirSync(foreignCwd, { recursive: true, mode: 0o700 });
   mkdirSync(fakeHome, { recursive: true, mode: 0o700 });
-  for (const folder of Object.values(windowsHomeFolders(base))) mkdirSync(folder, { recursive: true });
+  // Made now, so that a snapshot of the case never sees them appear.
+  windowsProfile(fakeHome);
   return {
     base,
     foreignCwd,
@@ -95,12 +97,11 @@ function runSelector(args, options = {}) {
     uid,
     gid
   } = options;
-  // A case that gives the child its own HOME also gives it the other folders Windows would use.
-  const windows = process.platform === 'win32' && env.HOME !== undefined
-    ? { USERPROFILE: env.HOME, ...windowsHomeFolders(dirname(env.HOME)) } : {};
+  // Without its own HOME the child gets the fake home of the case, which is next to `cwd`.
+  const home = env.HOME ?? join(dirname(cwd), 'fake home');
   const spawnOptions = {
     cwd,
-    env: { ...process.env, ...windows, ...env },
+    env: { ...process.env, ...windowsProfile(home), ...env },
     encoding: 'utf8',
     timeout: 10000
   };
@@ -674,6 +675,7 @@ test('rejects observed file churn during bounded descriptor read without mutatin
   `;
   const res = spawnSync(process.execPath, ['-e', script], {
     cwd: f.foreignCwd,
+    env: { ...process.env, ...windowsProfile(f.fakeHome) },
     encoding: 'utf8',
     timeout: 10000
   });

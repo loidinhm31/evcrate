@@ -98,7 +98,8 @@ export async function buildPackages(targets) {
   await forEachLimited(builds, async ({ target, version }) => {
     const call = `await buildPackage(${JSON.stringify(packages[target][version])}, '${target}', '${version}');`;
     const script = `import { buildPackage } from ${JSON.stringify(import.meta.url)};\n${call}`;
-    const result = await runNode(['--input-type=module', '--eval', script], { cwd: root });
+    const env = { ...process.env, ...windowsEnv(root) };
+    const result = await runNode(['--input-type=module', '--eval', script], { cwd: root, env });
     assert.equal(result.code, 0, `build of ${target} ${version} failed: ${result.stderr}`);
   });
   return packages;
@@ -129,15 +130,17 @@ export function createCase(parent, target, { scope = 'project', files = {} } = {
 
 /**
  * Windows reads the home and temporary folders from other variables than HOME and TMPDIR, so a child gets
- * them as folders of the case, together with the two variables that name the system itself.
+ * them as folders of the case, together with the two variables that name the system itself. The folders are
+ * created here, also for a child without its own HOME.
  */
-function windowsEnv(root, home) {
+function windowsEnv(root, home = join(root, 'home')) {
   if (process.platform !== 'win32') return {};
-  const env = { SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec, TEMP: root, TMP: root };
-  if (home === undefined) return env;
   const [APPDATA, LOCALAPPDATA] = ['appdata', 'localappdata'].map((name) => join(root, name));
-  for (const path of [APPDATA, LOCALAPPDATA]) mkdirSync(path, { recursive: true });
-  return { ...env, USERPROFILE: home, APPDATA, LOCALAPPDATA };
+  for (const path of [home, APPDATA, LOCALAPPDATA]) mkdirSync(path, { recursive: true });
+  return {
+    SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec,
+    USERPROFILE: home, APPDATA, LOCALAPPDATA, TEMP: root, TMP: root
+  };
 }
 
 /**

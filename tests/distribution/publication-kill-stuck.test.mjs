@@ -508,7 +508,8 @@ test('an edit while the folder is synced to disk stays in its place', { skip: NO
   assert.deepEqual(contents(item.folder), { [SAVED]: 'changed meanwhile' });
 });
 
-test('a wrong file is taken back before the folder is synced to disk', async () => {
+test('a wrong file is taken back before the folder is synced to disk', async (t) => {
+  if (NO_DIRECTORY_SYNC) t.diagnostic('order not checked on Windows: evcrate does not sync a folder there');
   const reference = saveCase();
   const { steps } = await runScript(reference.root, moveScript(reference));
   const item = saveCase();

@@ -126,7 +126,10 @@ test('a manifest error without a detail still has a reason and names the bot', a
   assert.throws(() => updateBots(env, { all: true, apply: false }), throwsCode('VALIDATION_INVALID', /bot "worker"/u));
 });
 
-test('a failed file inspection is never reported as current', { skip: process.platform === 'win32' }, async (t) => {
+test('a failed file inspection is never reported as current', {
+  skip: process.platform === 'win32'
+    && 'skipped on Windows: no mkfifo there, and what the mkfifo of Git makes does not fail the inspection'
+}, async (t) => {
   const { env, botHome } = await installedBot(t);
   const skill = join(botHome, SKILL_DIR, 'SKILL.md');
   rmSync(skill);
