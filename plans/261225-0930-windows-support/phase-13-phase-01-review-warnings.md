@@ -1,10 +1,10 @@
 # Phase 13: Phase 01 review warnings
 
 ## Context Links
-- [Overview](plan.md) · [Phase 01](phase-01-windows-test-baseline.md) · [Phase 14](phase-14-gemini-fallback-precedence.md) · [Phase 11](phase-11-hook-folder-lookup.md) · [Phase 02](phase-02-lock-owner-identity.md)
+- [Overview](plan.md) · [Phase 01](phase-01-windows-test-baseline.md) · [Phase 14](phase-14-gemini-fallback-precedence.md) · [Phase 02](phase-02-lock-owner-identity.md)
 
 ## Overview
-Priority P3 · pending. Runs after phase 14 and before phase 11. Test-only. Settles the four warnings of the phase 01 code review; its W numbers are not those of the plan reviews.
+Priority P3 · pending. Runs after phase 14 and before phase 2. Test-only. Settles the four warnings of the phase 01 code review; its W numbers are not those of the plan reviews.
 
 ## Key Insights (code review of bf183af4)
 - **W1** `publication-kill-stuck.test.mjs:511-524`, "a wrong file is taken back before the folder is synced to disk": Windows never syncs a folder, so the kill hook never runs and the ordering check passes without checking.
@@ -67,4 +67,4 @@ The kill helpers serve every publication sweep, so the whole publication suite i
 Tighter test isolation protects the owner's real harness folders.
 
 ## Next Steps
-[Phase 11](phase-11-hook-folder-lookup.md).
+[Phase 02](phase-02-lock-owner-identity.md).

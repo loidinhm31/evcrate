@@ -1,11 +1,11 @@
 # Phase 02: Lock owner identity on Windows
 
 ## Context Links
-- [Overview](plan.md) · [Phase 01](phase-01-windows-test-baseline.md)
+- [Overview](plan.md) · [Phase 01](phase-01-windows-test-baseline.md) · [Phase 13](phase-13-phase-01-review-warnings.md) · [Phase 11](phase-11-hook-folder-lookup.md)
 - `src/filesystem/locking.ts:37-55`
 
 ## Overview
-Priority P1 · pending. A lock whose process ID now belongs to another program must not block publishing and recovery.
+Priority P1 · pending. Runs after phase 13 and before phase 11. A lock whose process ID now belongs to another program must not block publishing and recovery.
 
 ## Key Insights
 - `processStartToken` returns `null` off Linux, so any live process with the recorded ID keeps the lock. Reproduced: `publish` and `recover` both exit 5 `PUBLICATION_FAILED`.
@@ -83,4 +83,4 @@ The reproduced stuck lock clears itself and the existing lock tests pass unchang
 The system PowerShell is called by absolute path; no lock content reaches the command line except a validated integer.
 
 ## Next Steps
-[Phase 03](phase-03-printed-commands.md).
+[Phase 11](phase-11-hook-folder-lookup.md).
