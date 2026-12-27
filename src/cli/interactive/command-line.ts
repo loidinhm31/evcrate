@@ -17,9 +17,12 @@ const posixQuoted = (argument: string): string => (
  * backslash. Node then reads a backslash before a closing double quote as an escape.
  */
 
-/** Safe without quotes in both shells. PowerShell splits a single-dash argument at its first dot. */
+/**
+ * Safe without quotes in both shells. PowerShell splits a single-dash argument at its first dot, and refuses a command
+ * whose last argument is a single-dash one that ends in a colon.
+ */
 const isBare = (argument: string): boolean => (
-  /^[A-Za-z0-9_.\\/:=+-]+$/u.test(argument) && !/^-(?!-).*\./u.test(argument)
+  /^[A-Za-z0-9_.\\/:=+-]+$/u.test(argument) && !/^-(?!-).*(?:\.|:$)/u.test(argument)
 );
 /** The characters PowerShell quotes an argument for. Control characters never get this far. */
 const hasWhitespace = (argument: string): boolean => /\p{Z}/u.test(argument);

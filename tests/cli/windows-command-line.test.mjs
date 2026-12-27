@@ -13,8 +13,8 @@ const WINDOWS_ONLY = process.platform === 'win32' ? false : 'cmd.exe and PowerSh
 const ONE_LINE = [
   'plain', 'two words', 'two words\\', "it's", '\u2018single\u2019', 'a(b)', 'a;b,c', '@a', '#a', '{a}', '[a]*?', '~',
   '!a!', 'R & D', 'R & D\\', 'a | b < c > d ^ e', '100%', '100 %', 'é 日本', '日本', 'a\u00a0b', 'a\u3000b\\',
-  'C:\\', 'C:\\Users\\me\\', '\\\\server\\share', 'C:/a/b', '-a.b', '-a.b c', '--a.b', '--a.b=c.d', '-a:b', '-', '--',
-  '0x10', '1kb', '1.50', '+5', '/?'
+  'C:\\', 'C:\\Users\\me\\', '\\\\server\\share', 'C:/a/b', '-a.b', '-a.b c', '--a.b', '--a.b=c.d', '-a:b', '-a:', '-',
+  '--', '0x10', '1kb', '1.50', '+5', '/?'
 ];
 /** Values that need another form in each shell. */
 const TWO_LINES = [
@@ -81,11 +81,15 @@ function assertPowerShellCarries(t, file, lists) {
   assert.deepEqual(received.map((line) => JSON.parse(line)), lists);
 }
 
-/** One long command, and an argument that is only PowerShell's own sign for "stop parsing". */
+/**
+ * Also one long command, an argument that is only PowerShell's own sign for "stop parsing", and a last argument that
+ * PowerShell refuses without quotes.
+ */
 const CARRIED = [
   ...argumentLists([...ONE_LINE, ...TWO_LINES]),
   [...ONE_LINE, ...TWO_LINES].filter((value) => !value.includes('%')),
-  ['bots', '--%', '--apply']
+  ['bots', '--%', '--apply'],
+  ['bots', '-a:']
 ];
 
 test('cmd.exe gives evcrate the arguments of every printed line', { skip: WINDOWS_ONLY }, (t) => {
@@ -116,6 +120,7 @@ test('Windows gets one line where both shells read it alike, and a labelled line
   assert.deepEqual(commandLines(['bots', 'status', '--name=my bot', '--project-root=C:\\', '-a.b'], 'win32'), {
     kind: 'one', lines: ['evcrate bots status "--name=my bot" --project-root=C:\\ "-a.b"']
   });
+  assert.deepEqual(commandLines(['bots', '-a:'], 'win32'), { kind: 'one', lines: ['evcrate bots "-a:"'] });
   assert.deepEqual(commandLines(['--project-root=C:\\R&D\\', '--project-name=a(b)\\', '--stack=a $b\\'], 'win32'), {
     kind: 'shells',
     lines: [
