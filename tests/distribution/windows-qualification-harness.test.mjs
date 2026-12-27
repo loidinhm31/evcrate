@@ -29,7 +29,8 @@ import {
   verifyPredecessorAssets,
   verifyCandidateReceipt,
   safeReleaseProcess,
-  normalizePowerShellOutput
+  normalizePowerShellOutput,
+  assertInstalledBotsStatus
 } from '../installers/windows-release-qualification.mjs';
 
 import { buildWindowsTestReleaseSet } from '../installers/fixtures/windows-release-fixture.mjs';
@@ -510,4 +511,53 @@ test('Harness Utilities: normalizePowerShellOutput preserves admission error phr
   const normalized = normalizePowerShellOutput('', wrappedStderr);
   assert.match(normalized, /Predecessor receipt must be a regular non-reparse file/u);
   assert.equal(/Predecessor receipt snapshot mismatch/u.test(normalized), false);
+});
+
+const EXPECTED_BOT = Object.freeze({
+  name: 'qual-bot',
+  orcaBotName: 'Qual Bot',
+  orcaBotId: 'qual-bot-id',
+  botHome: 'C:\\qual sandbox\\home\\.orca\\bots\\qual-bot',
+  project: { id: 'acme', name: 'Acme', root: 'C:\\qual sandbox\\acme project' },
+  templateId: 'orca-project-bot'
+});
+
+function botsStatusResult(botChanges = {}, resultChanges = {}) {
+  const bot = {
+    ...EXPECTED_BOT, installedVersion: '1.2.3', availableVersion: '1.2.3', state: 'current', drift: [], ...botChanges
+  };
+  return {
+    protocol: 'evcrate-cli', protocolVersion: 1, requestId: 'request-1', command: 'bots status', status: 'ok',
+    payload: { bots: [bot] }, ...resultChanges
+  };
+}
+
+test('Harness Bot Discovery: assertInstalledBotsStatus accepts one current project bot without drift', () => {
+  assert.doesNotThrow(() => assertInstalledBotsStatus(botsStatusResult(), EXPECTED_BOT));
+});
+
+test('Harness Bot Discovery: assertInstalledBotsStatus rejects any other bot, state or result', () => {
+  const [bot] = botsStatusResult().payload.bots;
+  const cases = [
+    ['wrong project root', botsStatusResult({ project: { ...EXPECTED_BOT.project, root: 'C:\\other' } }), /project mismatch/],
+    ['no project', botsStatusResult({ project: null }), /project mismatch/],
+    ['folder name as Orca name', botsStatusResult({ orcaBotName: 'qual-bot' }), /orcaBotName mismatch/],
+    ['bot home outside the fixture', botsStatusResult({ botHome: 'C:\\Users\\real\\.orca\\bots\\qual-bot' }), /botHome mismatch/],
+    ['other template', botsStatusResult({ templateId: 'orca-coordinator' }), /templateId mismatch/],
+    ['outdated', botsStatusResult({ state: 'outdated' }), /state mismatch/],
+    ['drifted', botsStatusResult({ state: 'drifted' }), /state mismatch/],
+    ['drift items', botsStatusResult({ drift: [{ path: 'SOUL.md' }] }), /drift mismatch/],
+    ['bot error', botsStatusResult({ error: 'unreadable' }), /error mismatch/],
+    ['no installed version', botsStatusResult({ installedVersion: null, availableVersion: null }), /no installedVersion/],
+    ['newer available version', botsStatusResult({ availableVersion: '1.2.4' }), /availableVersion mismatch/],
+    ['no bots', botsStatusResult({}, { payload: { bots: [] } }), /exactly one bot/],
+    ['second bot', botsStatusResult({}, { payload: { bots: [bot, { ...bot, name: 'other-bot' }] } }), /exactly one bot/],
+    ['missing payload', botsStatusResult({}, { payload: undefined }), /exactly one bot/],
+    ['error result', botsStatusResult({}, { status: 'error' }), /status mismatch/],
+    ['other command', botsStatusResult({}, { command: 'bots list' }), /command mismatch/],
+    ['null result', null, /protocol mismatch/]
+  ];
+  for (const [label, result, expectedError] of cases) {
+    assert.throws(() => assertInstalledBotsStatus(result, EXPECTED_BOT), expectedError, label);
+  }
 });

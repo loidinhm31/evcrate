@@ -17,6 +17,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 // ---------------------------------------------------------------------------
 // Schemas and Constants
@@ -686,6 +687,98 @@ export async function runCmdVersionSmoke(binDir, expectedVersion) {
 }
 
 // ---------------------------------------------------------------------------
+// Installed Bot Discovery (smoke mode only: older releases have no `bots`)
+// ---------------------------------------------------------------------------
+
+/** Checks a parsed `bots status --all --json` result: exactly the expected bot, current and without drift. */
+export function assertInstalledBotsStatus(parsed, expected) {
+  const check = (field, actual, wanted) => {
+    if (!isDeepStrictEqual(actual, wanted)) {
+      throw new Error(`Installed bots status ${field} mismatch: expected ${JSON.stringify(wanted)}, got ${JSON.stringify(actual)}`);
+    }
+  };
+
+  check('protocol', parsed?.protocol, 'evcrate-cli');
+  check('command', parsed.command, 'bots status');
+  check('status', parsed.status, 'ok');
+
+  const bots = parsed.payload?.bots;
+  if (!Array.isArray(bots) || bots.length !== 1) {
+    throw new Error(`Installed bots status must list exactly one bot, got ${JSON.stringify(bots)}`);
+  }
+  const [bot] = bots;
+  for (const field of ['name', 'orcaBotName', 'orcaBotId', 'botHome', 'project', 'templateId']) {
+    check(field, bot[field], expected[field]);
+  }
+  check('error', bot.error, undefined);
+  check('state', bot.state, 'current');
+  check('drift', bot.drift, []);
+  if (typeof bot.installedVersion !== 'string' || bot.installedVersion === '') {
+    throw new Error(`Installed bots status has no installedVersion: ${JSON.stringify(bot.installedVersion)}`);
+  }
+  check('availableVersion', bot.availableVersion, bot.installedVersion);
+}
+
+/** Creates one project bot in a sandbox fixture through the installed launcher, then discovers it. */
+export async function runInstalledBotsStatusSmoke(binDir, sandboxRoot) {
+  const cmdLauncher = path.join(binDir, 'evcrate.cmd');
+  const fixtureRoot = path.join(sandboxRoot, 'bots fixture');
+  const home = path.join(fixtureRoot, 'home');
+  const stateHome = path.join(fixtureRoot, 'state');
+  const projectRoot = path.join(fixtureRoot, 'acme project');
+  const botHome = path.join(home, '.orca', 'bots', 'qual-bot');
+
+  // Only the files Orca and git own. The installed CLI must write the bot manifest from its own template.
+  fs.mkdirSync(botHome, { recursive: true });
+  fs.mkdirSync(path.join(projectRoot, '.git'), { recursive: true });
+  // The Orca display name differs from the folder name, so a mix-up of the two is caught.
+  fs.writeFileSync(path.join(botHome, 'bot.json'), JSON.stringify({
+    id: 'qual-bot-id', name: 'Qual Bot', agent: 'claude', members: []
+  }), 'utf8');
+  fs.writeFileSync(path.join(projectRoot, '.git', 'HEAD'), 'ref: refs/heads/main\n', 'utf8');
+
+  // Explicit roots keep the real home and EVCrate state out of both commands.
+  const roots = `--home "${home}" --state-home "${stateHome}"`;
+  const runBots = async (label, commandLine) => {
+    const { exitCode, stdout, stderr } = await runProcess(
+      process.env.ComSpec || 'cmd.exe',
+      ['/d', '/s', '/c', `""${cmdLauncher}" ${commandLine} ${roots} --json"`],
+      // The CLI prefers templates of a checkout in its working directory; the sandbox holds none.
+      { windowsVerbatimArguments: true, cwd: sandboxRoot }
+    );
+    const output = `STDOUT: ${stdout}\nSTDERR: ${stderr}`;
+    if (exitCode !== 0) {
+      throw new Error(`Launcher ${label} failed with exit ${exitCode}:\n${output}`);
+    }
+    try {
+      return { parsed: JSON.parse(stdout.trim()), output };
+    } catch {
+      throw new Error(`Failed to parse ${label} output as JSON:\n${output}`);
+    }
+  };
+
+  const install = await runBots('bots install', 'bots install --template orca-project-bot --name qual-bot '
+    + `--project-id acme --project-name Acme --project-root "${projectRoot}" --apply`);
+  if (install.parsed?.status !== 'applied') {
+    throw new Error(`Expected bots install status "applied", got "${install.parsed?.status}":\n${install.output}`);
+  }
+
+  const status = await runBots('bots status', 'bots status --all');
+  try {
+    assertInstalledBotsStatus(status.parsed, {
+      name: 'qual-bot',
+      orcaBotName: 'Qual Bot',
+      orcaBotId: 'qual-bot-id',
+      botHome,
+      project: { id: 'acme', name: 'Acme', root: projectRoot },
+      templateId: 'orca-project-bot'
+    });
+  } catch (err) {
+    throw new Error(`${err.message}\n${status.output}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // User PATH Management (Registry-backed via PowerShell API)
 // ---------------------------------------------------------------------------
 
@@ -863,8 +956,9 @@ export async function runSmokeMode(options, sandboxRoot) {
       throw new Error(`Smoke install failed with exit ${installRes.exitCode}:\n${installRes.stderr}\n${installRes.stdout}`);
     }
 
-    // 2. Verify cmd.exe version smoke
+    // 2. Verify cmd.exe version smoke, then bot discovery; step 3 also proves the package stayed unchanged
     await runCmdVersionSmoke(binDir, options.version);
+    await runInstalledBotsStatusSmoke(binDir, sandboxRoot);
 
     // 3. Observe pointer and invariants
     const pointer = observePointer(dataDir);
