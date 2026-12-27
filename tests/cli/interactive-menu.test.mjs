@@ -154,8 +154,10 @@ test('run prints the command, keeps its normal output and uses the injected home
   }, terminal);
   const argv = installArgs(env, 'worker');
   assert.equal(await bridge.run(argv), 0);
-  // This runtime names no platform, so the command is written for the one the test runs on.
-  assert.deepEqual(terminal.output, [`$ ${commandLines(argv, process.platform).lines[0]}\r\n`]);
+  // This runtime names no platform, so the command is written for the one the test runs on. The paths in it come from
+  // the machine, and on Windows a character such as `&` in them gives a line for each shell, without the prompt sign.
+  const { kind, lines } = commandLines(argv, process.platform);
+  assert.deepEqual(terminal.output, [lines.map((line) => `${kind === 'one' ? '$ ' : ''}${line}\r\n`).join('')]);
   assert.equal(printed.length, 1);
   assert.equal(printed[0][0], 1, 'the command line comes before the output');
   assert.match(printed[0][1], /^applied\nworker /u);
@@ -224,22 +226,34 @@ test('a printed command cannot send escape sequences to the terminal', (t) => {
 
 // --- commands on Windows ---
 
-test('on Windows a project folder with R&D is printed as one labelled line for each shell', async (t) => {
+test('on Windows a project folder with R&D is printed as one labelled line for each shell', (t) => {
+  const terminal = createFakeTerminal([], { columns: 200 });
+  // A fixed path, because other characters in the temp folder of the machine could change the quoting.
+  createCommandBridge({ ...setup(t).runtime, platform: 'win32' }, terminal)
+    .show(['bots', 'install', '--project-root=C:\\work\\R&D', '--dry-run']);
+  assert.deepEqual(terminal.output, [
+    `PowerShell: evcrate bots install '"--project-root=C:\\work\\R&D"' --dry-run\r\n`
+      + 'cmd.exe: evcrate bots install "--project-root=C:\\work\\R&D" --dry-run\r\n'
+  ]);
+});
+
+test('on Windows the install menu prints a command that needs more than one line, also after a conflict', async (t) => {
   const { env, runtime } = setup(t);
   const projectRoot = join(env.root, 'R&D');
   writeText(join(projectRoot, '.git', 'HEAD'), 'ref: refs/heads/main\n');
   makeBotHome(env, 'worker', { soul: '# Mine\n' });
-  const line = (text) => [...type(text), ENTER];
+  const answer = (text) => [...type(text), ENTER];
   const { text } = await runMenu({ ...runtime, platform: 'win32' }, [
     ENTER, DOWN, DOWN, ENTER, ENTER, ENTER,
-    ...line(projectRoot), ...line('acme'), ...line('Acme'), ENTER, ENTER, ESC, ESC
+    ...answer(projectRoot), ...answer('acme'), ...answer('R&D'), ENTER, ENTER, ESC, ESC
   ]);
-  const command = (root) => 'evcrate bots install --template=orca-project-bot --name=worker '
-    + `${root} --project-id=acme --project-name=Acme --dry-run\r\n`;
-  const powerShell = `PowerShell: ${command(`'"--project-root=${projectRoot}"'`)}`;
-  const cmd = `cmd.exe: ${command(`"--project-root=${projectRoot}"`)}`;
-  assert.ok(text.includes(`${powerShell}${cmd}`), text);
-  assert.ok(text.includes(`To look at it again:\r\n  ${powerShell}  ${cmd}`), text);
+  // The project name rules out one line for both shells, whatever the temp folder is called.
+  const { lines } = commandLines([
+    'bots', 'install', '--template=orca-project-bot', '--name=worker',
+    `--project-root=${projectRoot}`, '--project-id=acme', '--project-name=R&D', '--dry-run'
+  ], 'win32');
+  assert.ok(text.includes(lines.map((line) => `${line}\r\n`).join('')), text);
+  assert.ok(text.includes(['To look at it again:', ...lines.map((line) => `  ${line}`), ''].join('\r\n')), text);
   assert.ok(!text.includes('$ evcrate'), text);
 });
 
