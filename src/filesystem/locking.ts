@@ -7,6 +7,7 @@ import { assertNoSymlinkAncestors, assertRealDirectory, assertRegularFile } from
 import { canonicalJsonBytes, readBoundedFile } from './hashing.js';
 import { MAX_PUBLICATION_STATE_BYTES } from '../protocol/publication-payloads.js';
 import { writeAtomicFile } from './atomic.js';
+import { ownProcessStart, ownerAlive } from './process-identity.js';
 
 const NEW_FILE = constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0);
 export const PUBLISH_LOCK_NAME = 'publish.lock';
@@ -32,26 +33,6 @@ function secureStateDirectory(path: string): string {
   }
   assertRealDirectory(root);
   return root;
-}
-
-function processStartToken(pid: number): string | null {
-  if (process.platform !== 'linux') return null;
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-    const end = stat.lastIndexOf(')');
-    return end < 0 ? null : (stat.slice(end + 2).trim().split(/\s+/u)[19] ?? null);
-  } catch { return null; }
-}
-
-function processAlive(metadata: LockMetadata): boolean {
-  if (!Number.isSafeInteger(metadata.pid) || metadata.pid <= 0) return true;
-  try { process.kill(metadata.pid, 0); } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
-    return true;
-  }
-  if (process.platform === 'linux' && metadata.processStart === null) return true;
-  const current = processStartToken(metadata.pid);
-  return current === null || current === metadata.processStart;
 }
 
 function readLockMetadata(path: string): LockState | false {
@@ -83,7 +64,7 @@ function readEmptyLock(path: string): (StaleLock & { mtimeMs: number }) | false 
 
 function readStaleLock(path: string): StaleLock | false {
   const owner = readLockMetadata(path);
-  if (owner !== false) return !processAlive(owner) && owner;
+  if (owner !== false) return !ownerAlive(owner) && owner;
   const empty = readEmptyLock(path);
   return empty !== false && Number.isFinite(empty.mtimeMs) && Date.now() - empty.mtimeMs > EMPTY_LOCK_STALE_MS && empty;
 }
@@ -137,7 +118,7 @@ function acquireLock(stateRoot: string, name: string): () => void {
   assertNoSymlinkAncestors(path);
   const token = randomBytes(16).toString('hex');
   const metadata = canonicalJsonBytes({
-    pid: process.pid, startedAt: Date.now(), token, processStart: processStartToken(process.pid)
+    pid: process.pid, startedAt: Date.now(), token, processStart: ownProcessStart()
   });
   let created = createLock(path, metadata);
   if (!created) {
