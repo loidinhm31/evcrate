@@ -24,7 +24,7 @@ import csv
 import shutil
 
 # Import centralized environment resolver
-sys.path.insert(0, str(Path.home() / '.copilot' / 'scripts'))
+sys.path.insert(0, str(Path.home() / '.copilot' / 'evcrate' / 'scripts'))
 try:
     from resolve_env import resolve_env
     CENTRALIZED_RESOLVER_AVAILABLE = True
@@ -88,7 +88,7 @@ def find_api_key() -> Optional[str]:
     """
     if CENTRALIZED_RESOLVER_AVAILABLE:
         # Use centralized resolver (recommended)
-        return resolve_env('GEMINI_API_KEY', skill='ai-multimodal')
+        return resolve_env('GEMINI_API_KEY', skill='evc-ai-multimodal')
 
     # Fallback: Local resolution (legacy)
     api_key = os.getenv('GEMINI_API_KEY')

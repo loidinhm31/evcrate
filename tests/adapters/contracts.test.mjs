@@ -13,6 +13,7 @@ import { projectionExpectations, registerProjectionExpectation } from '../../dis
 import { vscodeAdapter } from '../../dist/adapters/vscode/index.js';
 import { replaceKnownNames } from '../../dist/adapters/copilot/prompts.js';
 import { translateHarnessReferences } from '../../dist/adapters/omp/commands.js';
+import { renderHarness } from '../../dist/adapters/copilot/text.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync,
@@ -1030,4 +1031,119 @@ test('env resolvers read a UTF-8 project .env without python-dotenv', async (t) 
       }
     });
   }
+});
+
+// Loads a skill script without running its main part. The Gemini scripts then look up the key through
+// their own find_api_key(); check_setup.py imports the resolver only inside its functions.
+const COPILOT_DRIVER = `import runpy, sys
+script, module = sys.argv[1], sys.argv[2]
+scope = runpy.run_path(script)
+if module == 'resolve_env':
+    if script.endswith('check_setup.py'):
+        scope['check_centralized_resolver']()
+    key = scope['find_api_key']()
+    print(scope.get('CENTRALIZED_RESOLVER_AVAILABLE'))
+    print(key)
+if module in sys.modules:
+    print(sys.modules[module].__file__)
+`;
+const COPILOT_GEMINI_SCRIPTS = [
+  'evc-ai-multimodal/scripts/check_setup.py',
+  'evc-ai-multimodal/scripts/gemini_batch_process.py',
+];
+const COPILOT_SHARED_IMPORTS = [
+  ...COPILOT_GEMINI_SCRIPTS.map((script) => ['resolve_env', script]),
+  ['win_compat', 'evc-databases/scripts/db_migrate.py'],
+  ['win_compat', 'evc-databases/scripts/db_performance_check.py'],
+  ['win_compat', 'evc-devops/scripts/docker_optimize.py'],
+  ['win_compat', 'evc-xlsx/recalc.py'],
+];
+
+// A temporary install of the projected Copilot files, and a separate project for the scripts to run in.
+// The project holds .git, so the project root search stays inside it.
+function copilotInstall(folders) {
+  const stage = materialize('copilot').stage.path;
+  const home = temporaryDirectory();
+  const project = temporaryDirectory();
+  mkdirSync(join(project, '.git'));
+  const stubs = temporaryDirectory();
+  for (const [path, source] of [...Object.entries(STAND_IN_PACKAGES), ['openpyxl.py', 'load_workbook = None\n']]) {
+    mkdirSync(dirname(join(stubs, path)), { recursive: true });
+    writeFileSync(join(stubs, path), source);
+  }
+  const install = folders.includes('evcrate') ? home : project;
+  for (const folder of folders) {
+    cpSync(join(stage, '.copilot', folder), join(install, '.copilot', folder), { recursive: true });
+  }
+  const run = (script, module, processSettings = {}) => {
+    const result = spawnSync(python, ['-S', '-c', COPILOT_DRIVER, join(install, '.copilot/skills', script), module],
+      { cwd: project, env: settingsEnv(home, { PYTHONPATH: stubs, PYTHONUTF8: '1', ...processSettings }), encoding: 'utf8' });
+    assert.equal(result.status, 0, `${script}: ${result.stderr}`);
+    return { stdout: result.stdout, lines: result.stdout.trim().split(/\r?\n/u) };
+  };
+  return { stage, home, project, run };
+}
+
+test('copilot skill scripts load the published shared code', () => {
+  const { stage, home, run } = copilotInstall(['skills', 'evcrate']);
+  writeSettings(join(home, '.copilot/.env'), { GEMINI_API_KEY: 'from-copilot-global' });
+  for (const [module, script] of COPILOT_SHARED_IMPORTS) {
+    const { stdout, lines } = run(script, module);
+    assert.equal(realpathSync(lines.at(-1)), realpathSync(join(home, '.copilot/evcrate/scripts', `${module}.py`)), script);
+    if (module === 'resolve_env') assert.equal(lines.at(-2), 'from-copilot-global', script);
+    if (script.endsWith('check_setup.py')) assert.match(stdout, /Centralized resolver can be imported/u);
+  }
+  for (const path of filesUnder(stage)) {
+    if (!/\.(?:py|md)$/u.test(path)) continue;
+    assert.doesNotMatch(readFileSync(join(stage, path), 'utf8'),
+      /(?:home|Path\.home\(\))\s*\/\s*['"]\.copilot['"]\s*\/\s*['"]scripts['"]/u, path);
+  }
+});
+
+test('copilot Gemini scripts read the documented .env files through the published resolver', () => {
+  const { home, project, run } = copilotInstall(['skills', 'evcrate']);
+  // Highest first. Publication installs the skill as evc-ai-multimodal.
+  const files = [
+    ['from-project-skill', join(project, '.copilot/skills/evc-ai-multimodal/.env')],
+    ['from-project-shared', join(project, '.copilot/skills/.env')],
+    ['from-project-global', join(project, '.copilot/.env')],
+    ['from-user-skill', join(home, '.copilot/skills/evc-ai-multimodal/.env')],
+    ['from-user-shared', join(home, '.copilot/skills/.env')],
+    ['from-user-global', join(home, '.copilot/.env')],
+  ];
+  for (const script of COPILOT_GEMINI_SCRIPTS) {
+    const finds = (expected, processSettings) => {
+      const { lines } = run(script, 'resolve_env', processSettings);
+      assert.equal(lines.at(-2), expected, script);
+      if (script.endsWith('gemini_batch_process.py')) assert.equal(lines.at(-3), 'True', script);
+    };
+    const userSkill = files[3];
+    writeSettings(userSkill[1], { GEMINI_API_KEY: userSkill[0] });
+    finds(userSkill[0]);
+    for (const [value, path] of files) writeSettings(path, { GEMINI_API_KEY: value });
+    finds('from-process', { GEMINI_API_KEY: 'from-process' });
+    for (const [value, path] of files) {
+      finds(value);
+      rmSync(path);
+    }
+    finds('None');
+  }
+});
+
+test('a project-only copilot install keeps the Gemini fallback', () => {
+  const { project, run } = copilotInstall(['skills']);
+  writeSettings(join(project, '.copilot/skills/evc-ai-multimodal/.env'), { GEMINI_API_KEY: 'from-project-skill' });
+  const { lines } = run('evc-ai-multimodal/scripts/gemini_batch_process.py', 'resolve_env');
+  assert.deepEqual(lines.slice(-2), ['False', 'from-project-skill']);
+});
+
+test('copilot moves only the shared scripts HOME join under evcrate', () => {
+  for (const [source, expected] of [
+    ["Path.home() / '.claude' / 'scripts'", "Path.home() / '.copilot' / 'evcrate' / 'scripts'"],
+    ['Path.home() / ".claude" / "scripts"', 'Path.home() / ".copilot" / "evcrate" / "scripts"'],
+    ["Path.home() / '.claude' / 'hooks'", "Path.home() / '.copilot' / 'hooks'"],
+    ["Path.home() / '.claude' / 'skills'", "Path.home() / '.copilot' / 'skills'"],
+    ["Path.home() / '.claude' / 'scripts-old'", "Path.home() / '.copilot' / 'scripts-old'"],
+    ["project / '.claude' / 'scripts'", "project / '.copilot' / 'scripts'"],
+  ]) assert.equal(renderHarness(source), expected, source);
 });
