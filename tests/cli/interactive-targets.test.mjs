@@ -545,8 +545,8 @@ test('two chosen harnesses are really published to a temp home, and a second loo
   for (const target of PERSISTED_TARGETS) {
     assert.match(row(seen[0], target), new RegExp(`^[> ] \\[[ -]\\] ${target}: not installed, `, 'u'));
   }
-  const [question, shown] = [seen[1].join('\n'), /replaces your settings file (\S+)/gu];
-  assert.deepEqual([...question.matchAll(shown)].map((match) => match[1]).sort(), replaced);
+  const [question, settingsPattern] = [seen[1].join('\n'), /replaces your settings file (\S+)/gu];
+  assert.deepEqual([...question.matchAll(settingsPattern)].map((match) => match[1]).sort(), replaced);
   assertInOrder(question, ['  replaces your settings file .codex/config.toml', 'Publish 2 harness(es)?']);
   assert.deepEqual(applied(commands), [shown('publish --apply --scope home --target claude --target codex')]);
   for (const target of ['claude', 'codex']) {
