@@ -1,0 +1,8 @@
+{
+  "name": "evcrate-windows-terminal-tests",
+  "private": true,
+  "description": "Development only: the pseudo console library for tests/cli/windows-terminal.mjs. Kept out of the root package.",
+  "devDependencies": {
+    "@lydell/node-pty": "1.1.0"
+  }
+}

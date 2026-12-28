@@ -36,6 +36,7 @@ yarn-error.log*
 package-lock.json
 !examples/simple-web-testing-demo/package-lock.json
 !plugin/package-lock.json
+!tests/windows-terminal/package-lock.json
 yarn.lock
 pnpm-lock.yaml
 
