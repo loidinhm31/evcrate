@@ -1,11 +1,11 @@
 # Phase 05: Menu tests on a real Windows terminal
 
 ## Context Links
-- [Overview](plan.md) · [Phase 04](phase-04-menu-on-windows.md)
+- [Overview](plan.md) · [Phase 04](phase-04-menu-on-windows.md) · [Phase 11](phase-11-hook-folder-lookup.md)
 - `tests/cli/interactive-test-helpers.mjs`
 
 ## Overview
-Priority P2 · pending. The real-terminal tests run on Windows too.
+Priority P2 · pending. Runs after phase 4 and before phase 11. The real-terminal tests run on Windows too.
 
 ## Key Insights
 - Real-terminal tests need `/usr/bin/script` (`interactive-entry`, `interactive-prompts`, `closed-output-pipe`); 15 skip on Windows.
@@ -95,4 +95,4 @@ Create: `tests/windows-terminal/package.json`, `tests/windows-terminal/package-l
 A native binary enters development only, pinned with a lock file.
 
 ## Next Steps
-[Phase 06](phase-06-windows-gate-and-docs.md).
+[Phase 11](phase-11-hook-folder-lookup.md).

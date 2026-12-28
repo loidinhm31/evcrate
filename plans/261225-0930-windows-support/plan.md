@@ -26,10 +26,10 @@ Base: `develop` 6da42f14, revised after reviews at 20d0009a and 40ad1396. Eviden
 | 13 | [Phase 01 review warnings](phase-13-phase-01-review-warnings.md) | Windows test runs say what they skip and stay in temporary profiles |
 | 2 | [Lock owner identity](phase-02-lock-owner-identity.md) | A reused process ID does not leave the lock stuck |
 | 3 | [Printed commands](phase-03-printed-commands.md) | Printed commands run in PowerShell and cmd.exe |
-| 11 | [Hook folder lookup](phase-11-hook-folder-lookup.md) | Copilot and omp reminders find the published files, on every system |
-| 12 | [Docs validator paths](phase-12-docs-validator-paths.md) | The validator reports `/` paths on Windows too |
 | 4 | [Menu on Windows](phase-04-menu-on-windows.md) | Publish, Recover and Orca mode are enabled |
 | 5 | [Windows terminal tests](phase-05-windows-terminal-tests.md) | The menu is driven through a real Windows terminal |
+| 11 | [Hook folder lookup](phase-11-hook-folder-lookup.md) | Copilot and omp reminders find the published files, on every system |
+| 12 | [Docs validator paths](phase-12-docs-validator-paths.md) | The validator reports `/` paths on Windows too |
 | 6 | [Windows gate and docs](phase-06-windows-gate-and-docs.md) | CI runs the suites; support is documented |
 
 Phase 4 is the only one that exposes new menu behaviour; reverting its commit disables the entries again.

@@ -1,11 +1,11 @@
 # Phase 03: Printed commands for PowerShell and cmd.exe
 
 ## Context Links
-- [Overview](plan.md) · [Phase 02](phase-02-lock-owner-identity.md) · [Phase 11](phase-11-hook-folder-lookup.md)
+- [Overview](plan.md) · [Phase 02](phase-02-lock-owner-identity.md) · [Phase 04](phase-04-menu-on-windows.md)
 - `src/cli/interactive/command-bridge.ts:28-47`
 
 ## Overview
-Priority P2 · pending. Runs after phase 2 and before phase 11. A command the menu prints must give evcrate the same arguments when pasted into either shell.
+Priority P2 · pending. Runs after phase 2 and before phase 4. A command the menu prints must give evcrate the same arguments when pasted into either shell.
 
 ## Key Insights
 - `commandLine` writes POSIX quoting. cmd.exe passes the quotes to evcrate.
@@ -87,4 +87,4 @@ Round-trip tests pass in both shells and no caller formats a command itself.
 A wrong line could run another command when pasted. Values that cannot be written safely produce no command.
 
 ## Next Steps
-[Phase 11](phase-11-hook-folder-lookup.md).
+[Phase 04](phase-04-menu-on-windows.md).

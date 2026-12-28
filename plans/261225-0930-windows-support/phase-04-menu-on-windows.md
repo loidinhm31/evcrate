@@ -5,7 +5,7 @@
 - `src/cli/interactive/targets-area.ts:21-37`, `orca-mode-flow.ts:21-28`
 
 ## Overview
-Priority P2 · pending. Publish, Recover and Orca mode become usable on Windows.
+Priority P2 · pending. Runs after phase 3 and before phase 5. Publish, Recover and Orca mode become usable on Windows.
 
 ## Key Insights
 - Only `targetsWork` blocks them. Forced on in a temporary build, a Codex project publish through the menu succeeded. Recover and Orca mode were not run by hand.

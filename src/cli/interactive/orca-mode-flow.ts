@@ -1,4 +1,5 @@
-import { lstatSync } from 'node:fs';
+import { lstatSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { resolveHomeRoot } from '../../context/path-resolution.js';
 import { installedPublicationTargets } from '../../distribution/publication-installed-targets.js';
 import { ControlPlaneError } from '../../errors/control-plane-error.js';
@@ -20,11 +21,14 @@ const modeFile = ({ env, cwd, platformHome }: CliRuntime): string =>
 /** Anything at this path counts: evcrate never changes it. */
 function exists(path: string): boolean {
   try {
-    return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+    // Windows reports a path below a file as missing, so the folder is checked first. A linked folder is fine.
+    const folder = statSync(dirname(path), { throwIfNoEntry: false });
+    if (folder === undefined || folder.isDirectory()) return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
   } catch (cause) {
-    // `.evcrate` is not a folder, or it cannot be read.
+    // `.evcrate` cannot be read.
     throw new ControlPlaneError('PATH_UNSAFE', { cause });
   }
+  throw new ControlPlaneError('PATH_UNSAFE');
 }
 
 /** Why the mode file cannot be created, or undefined when it can. */

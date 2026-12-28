@@ -1,11 +1,11 @@
 # Phase 12: Docs validator paths on Windows
 
 ## Context Links
-- [Overview](plan.md) · [Phase 11](phase-11-hook-folder-lookup.md) · [Phase 04](phase-04-menu-on-windows.md)
+- [Overview](plan.md) · [Phase 11](phase-11-hook-folder-lookup.md) · [Phase 06](phase-06-windows-gate-and-docs.md)
 - `.evcrate/source/.claude/scripts/validate-docs.cjs`, `tests/integration/docs-validator.test.mjs`
 
 ## Overview
-Priority P2 · pending. Runs after phase 11 and before phase 4. The docs validator must report the same file paths on Windows as on Linux.
+Priority P2 · pending. Runs after phase 11 and before phase 6. The docs validator must report the same file paths on Windows as on Linux.
 
 ## Key Insights (measured at c869bbb4)
 - On Windows four tests in `docs-validator.test.mjs` fail (lines 82, 131, 147, 165): the report says `docs\guide.md`, the tests expect `docs/guide.md`.
@@ -65,4 +65,4 @@ Little: one line, and `/` is what Linux already prints. Rollback: revert the com
 None; only report text changes.
 
 ## Next Steps
-[Phase 04](phase-04-menu-on-windows.md).
+[Phase 06](phase-06-windows-gate-and-docs.md).

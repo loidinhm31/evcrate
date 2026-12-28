@@ -2,10 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import entry from '../../dist/index.js';
+import { commandLines } from '../../dist/cli/interactive/command-line.js';
 import { runMainMenu } from '../../dist/cli/interactive/main-menu.js';
 import {
   conflictLines, harnessRow, hasChanges, previewLines, summarizePublish, summaryText
@@ -732,6 +733,17 @@ test('the Orca mode entry is disabled while no harness is installed', async (t) 
   assert.equal(existsSync(context.modeFile), false);
 });
 
+test('a mode file in a linked .evcrate folder counts as already set', async (t) => {
+  const context = setup(t);
+  const target = join(context.env.root, 'linked');
+  writeText(join(target, 'orchestration.json'), '{}');
+  // Windows creates a junction without extra rights; other systems ignore the type.
+  symlinkSync(target, join(context.env.homeRoot, '.evcrate'), 'junction');
+  const seen = [];
+  await runMenu(context.runtime, [...TARGETS, look(seen), ...QUIT]);
+  assert.ok(seen[0].includes(`  - Orca mode (already set, edit ${context.modeFile} to change it)`), seen[0].join('\n'));
+});
+
 /** Ways in which the folder of the mode file cannot be used. */
 const UNUSABLE = {
   'is a file': (folder) => writeFileSync(folder, 'mine'),
@@ -739,13 +751,17 @@ const UNUSABLE = {
   ...(process.getuid?.() === 0 ? {} : { 'cannot be read': (folder) => mkdirSync(folder, { mode: 0o000 }) })
 };
 
+const skipUnusable = (problem) => (problem === 'cannot be read' && process.platform === 'win32'
+  ? 'Windows has no mode 000, so the folder stays readable' : false);
+
 /** Runs the menu, then makes the folder usable again: the temp home cannot be removed before that. */
 async function runWithUnusable(folder, runtime, keys) {
   try { return await runMenu(runtime, keys); } finally { chmodSync(folder, 0o700); }
 }
 
 for (const [problem, makeUnusable] of Object.entries(UNUSABLE)) {
-  test(`when .evcrate ${problem}, the Orca mode entry shows an error and a project publish still works`, async (t) => {
+  const options = { skip: skipUnusable(problem) };
+  test(`when .evcrate ${problem}, the Orca mode entry shows an error and a project publish still works`, options, async (t) => {
     const context = setup(t);
     const folder = join(context.env.homeRoot, '.evcrate');
     makeUnusable(folder);
@@ -756,12 +772,15 @@ for (const [problem, makeUnusable] of Object.entries(UNUSABLE)) {
     ]);
     assert.equal(exitCode, 0);
     assert.ok(seen[0].includes('  - Orca mode (error PATH_UNSAFE)'), seen[0].join('\n'));
-    assert.deepEqual(applied(commands), [
-      `publish --apply --scope project --project-root=${context.env.projectRoot} --target claude`
-    ]);
+    const argv = [
+      'publish', '--apply', '--scope', 'project', `--project-root=${context.env.projectRoot}`, '--target', 'claude'
+    ];
+    assert.deepEqual(
+      applied(commands).map((command) => `evcrate ${command}`), commandLines(argv, context.runtime.platform).lines
+    );
   });
 
-  test(`when .evcrate ${problem} by the time of the Orca mode question, a home publish goes on without it`, async (t) => {
+  test(`when .evcrate ${problem} by the time of the Orca mode question, a home publish goes on without it`, options, async (t) => {
     const context = setup(t);
     markInstalled(context, ['claude']);
     await installCoordinator(context);
