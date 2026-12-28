@@ -24,41 +24,88 @@ const shownText = (output) =>
  * which keeps the test process alive. The public `kill()` is no help then: it looks for the ended process, prints
  * a crash and sends a signal to its old process ID, which another process may have by now.
  */
-const stopReader = (terminal) => terminal._agent._conoutSocketWorker.dispose();
+function stopReader(terminal) {
+  try {
+    terminal._agent._conoutSocketWorker.dispose();
+  } catch (cause) {
+    throw new Error('The terminal reader cannot be stopped. That uses internals of @lydell/node-pty 1.1.0.', { cause });
+  }
+}
+
+/** Stops a program that still runs. Until the first output the library only queues `kill()`, maybe for ever. */
+function stopProgram(terminal, hasOutput) {
+  if (terminal._agent?.exitCode !== undefined) return;
+  if (hasOutput) terminal.kill();
+  else process.kill(terminal.pid);
+}
 
 /**
  * Runs a program in a Windows pseudo console of 80 by 24. Each step is `[text to wait for, keys]`; a function
- * instead of keys gets the output so far. Text is found with the escape sequences taken out, but `output` is raw.
- * `elapsed` is the time from the last step to the end, including the second the library waits for late output.
+ * instead of keys gets the output so far, and the run waits for the promise it may return. Text is found with the
+ * escape sequences taken out, but `output` is raw. `elapsed` is the time from the last step to the end, including
+ * the second the library waits for late output.
  */
 export async function runInWindowsTerminal(program, args, { env, cwd, steps = [], timeout = 60_000 }) {
   const terminal = loadLibrary().spawn(program, args, { env, cwd, cols: 80, rows: 24 });
   const waiting = [...steps];
+  const answers = [];
   let output = '';
   let seen = 0;
   let lastStepAt = performance.now();
-  terminal.onData((chunk) => {
-    output += chunk;
+  const answerSteps = (fail) => {
     if (waiting.length === 0) return;
     const shown = shownText(output);
     for (let at; waiting.length > 0 && (at = shown.indexOf(waiting[0][0], seen)) >= 0;) {
       const [text, answer] = waiting.shift();
       seen = at + text.length;
       lastStepAt = performance.now();
-      if (typeof answer === 'function') answer(output);
-      else terminal.write(answer);
+      if (typeof answer === 'function') {
+        const answered = Promise.resolve(answer(output));
+        answered.catch(fail);
+        answers.push(answered);
+      } else if (typeof answer === 'string') {
+        terminal.write(answer);
+      } else {
+        // The library queues the first write, so its own error would come where nothing can catch it.
+        throw new TypeError(`the step for "${text}" has no keys and no function`);
+      }
     }
-  });
+  };
   const code = await new Promise((resolve, reject) => {
-    const guard = setTimeout(() => {
-      terminal.kill();
-      reject(new Error(`the program was stopped before it ended:\n${output}`));
-    }, timeout);
-    terminal.onExit(({ exitCode }) => {
+    let settled = false;
+    const settle = (errors, exitCode) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(guard);
-      stopReader(terminal);
-      resolve(exitCode);
+      onData.dispose();
+      onExit.dispose();
+      const cleanups = [() => stopReader(terminal)];
+      if (errors.length > 0) cleanups.unshift(() => stopProgram(terminal, output !== ''));
+      for (const cleanup of cleanups) {
+        try {
+          cleanup();
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+      if (errors.length === 0) resolve(exitCode);
+      else reject(errors.length === 1 ? errors[0] : new AggregateError(errors, errors[0]?.message));
+    };
+    const fail = (error) => settle([error]);
+    const guard = setTimeout(() => fail(new Error(`the program was stopped before it ended:\n${output}`)), timeout);
+    const onData = terminal.onData((chunk) => {
+      output += chunk;
+      try {
+        answerSteps(fail);
+      } catch (error) {
+        fail(error);
+      }
     });
+    const onExit = terminal.onExit(({ exitCode }) => {
+      Promise.all(answers).then(() => settle([], exitCode), fail);
+    });
+    // Without a listener an error of the input pipe ends the test process.
+    terminal._agent?.inSocket?.on('error', fail);
   });
   return { code, output, stepsLeft: waiting.length, elapsed: performance.now() - lastStepAt };
 }
