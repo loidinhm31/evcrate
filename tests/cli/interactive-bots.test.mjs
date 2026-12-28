@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { main } from '../../dist/index.js';
 import { updateRows } from '../../dist/cli/interactive/bot-rows.js';
+import { commandLines } from '../../dist/cli/interactive/command-line.js';
 import { runMainMenu } from '../../dist/cli/interactive/main-menu.js';
 import {
   SKILL_DIR, editText, fixtureTemplate, makeBotHome, makeTempHome, readText, snapshot, writeText
@@ -23,11 +24,22 @@ const UPDATE = [ENTER, DOWN, ENTER];
 const INSTALL = [ENTER, DOWN, DOWN, ENTER];
 const line = (text) => [...type(text), ENTER];
 
+/** The real platform, because the paths are real. The menu supports no other one, so macOS runs the Linux tests. */
+const PLATFORM = process.platform === 'win32' ? 'win32' : 'linux';
+
+/** What the menu prints for a command: one line, or one for each shell. A value with spaces goes into `rest`. */
+function shown(words, ...rest) {
+  const { kind, lines } = commandLines([...words.split(' '), ...rest], PLATFORM);
+  return (kind === 'one' ? [`$ ${lines[0]}`] : lines).map((line) => `${line}\r\n`).join('');
+}
+/** The menu writes each command on its own, with a prompt sign, a shell label or the reason why it shows none. */
+const isCommand = (text) => /^(?:\$ |PowerShell: |This command cannot be written)/u.test(text);
+
 function setup(t) {
   const env = makeTempHome(t);
   const printed = [];
   const runtime = {
-    packageRoot, cwd: env.root, now: env.now, platformHome: join(env.root, 'platform-home'), platform: 'linux',
+    packageRoot, cwd: env.root, now: env.now, platformHome: join(env.root, 'platform-home'), platform: PLATFORM,
     env: { EVCRATE_HOME: env.homeRoot, EVCRATE_STATE_HOME: env.stateRoot },
     output: { isTTY: true, write: (value) => printed.push(value) }
   };
@@ -77,9 +89,9 @@ async function runMenu(runtime, keys) {
   const exitCode = await runMainMenu(runtime, terminal);
   const text = terminal.output.join('');
   assert.deepEqual(terminal.queue, [], 'every key was used');
-  return { exitCode, terminal, text, commands: [...text.matchAll(/\$ evcrate ([^\r\n]*)/gu)].map((match) => match[1]) };
+  return { exitCode, terminal, text, commands: terminal.output.filter(isCommand) };
 }
-const applied = (commands) => commands.filter((argv) => argv.includes('--apply'));
+const applied = (commands) => commands.filter((command) => command.includes('--apply'));
 
 /** Keeps the screen at one point, to check what a person sees there. */
 function look() {
@@ -165,7 +177,7 @@ test('Enter and one Yes update exactly the outdated bots; the edited one waits f
   assert.equal(exitCode, 0);
   assert.match(text, /No bot is outdated\./u);
   assert.match(text, new RegExp(`If you say yes:\\r\\n  update ${SKILL_DIR}/SKILL\\.md\\r\\n`, 'u'));
-  assert.deepEqual(applied(commands), ['bots update --name=helper --apply --force']);
+  assert.deepEqual(applied(commands), [shown('bots update --name=helper --apply --force')]);
   const backup = /helper: overwritten, backup in (\S+)/u.exec(text)[1];
   assert.equal(readText(join(backup, SKILL_DIR, 'SKILL.md')), 'local edit\n');
   assert.equal((await states(context)).helper, 'current');
@@ -210,7 +222,7 @@ test('a conflict in one of three bots leaves the other two updated, and the resu
   assert.equal(preview.exitCode, 0);
   assert.match(preview.text, /b is left out: DRIFT_DETECTED/u);
   assert.match(preview.text, /a: updated[^\r]*\r\n {2}b: failed, DRIFT_DETECTED[^\r]*\r\n {2}c: updated/u);
-  assert.ok(preview.commands.every((argv) => !argv.includes('--force') && !argv.includes('--all')));
+  assert.ok(preview.commands.every((command) => !command.includes('--force') && !command.includes('--all')));
   assert.deepEqual(await states(context), { a: 'current', b: 'drifted', c: 'current' });
 });
 
@@ -269,7 +281,7 @@ test('without its own Yes an edited bot stays as it is while the others update',
   assert.match(text, /a has files that differ from what EVCrate wrote:\r\n {2}skills\/\S+ modified/u);
   assert.match(text, /If you say yes:\r\n(?: {2}(?:create|update|delete|add lines to) \S+\r\n)+The local edits are replaced\./u);
   assert.match(text, /a: declined\r\n {2}b: updated/u);
-  assert.deepEqual(applied(commands), ['bots update --name=b --apply']);
+  assert.deepEqual(applied(commands), [shown('bots update --name=b --apply')]);
   assert.deepEqual(snapshot(edited), before);
 });
 
@@ -294,7 +306,7 @@ test('an edited bot whose SOUL.md markers are damaged after the list was shown i
   const damage = () => { damageMarkers(edited); before = snapshot(edited); };
   const { text, commands } = await runMenu(context.runtime, [...UPDATE, SPACE, damage, ENTER, ...QUIT]);
   assert.match(text, /a: failed, DRIFT_DETECTED: [^\r]*SOUL\.md markers-corrupted/u);
-  assert.deepEqual(commands, ['bots update --name=a --dry-run']);
+  assert.deepEqual(commands, [shown('bots update --name=a --dry-run')]);
   assert.deepEqual(snapshot(edited), before);
 });
 
@@ -305,7 +317,7 @@ test('an edited bot whose identity changes after the list was shown is dropped w
   const takeOver = () => editText(join(edited, 'bot.json'), '"id-a"', '"someone-else"');
   const { text, commands } = await runMenu(context.runtime, [...UPDATE, SPACE, takeOver, ENTER, ...QUIT]);
   assert.match(text, /a: failed, IDENTITY_MISMATCH/u);
-  assert.deepEqual(commands, ['bots update --name=a --dry-run']);
+  assert.deepEqual(commands, [shown('bots update --name=a --dry-run')]);
   assert.equal(readText(join(edited, SKILL_DIR, 'SKILL.md')), 'local edit\n');
 });
 
@@ -347,7 +359,7 @@ test('a second edit to an edited file while the overwrite question is open stops
     ]);
     assert.equal(exitCode, 0);
     assert.match(text, /a: failed, its files changed after the question; try again\r\n {2}b: updated/u, name);
-    assert.deepEqual(applied(commands), ['bots update --name=b --apply'], name);
+    assert.deepEqual(applied(commands), [shown('bots update --name=b --apply')], name);
     assert.deepEqual(snapshot(edited), before, name);
     assert.notEqual(readText(join(outdated, SKILL_DIR, 'SKILL.md')), readText(join(fixtureTemplate, SKILL_DIR, 'SKILL.md')));
   }
@@ -373,7 +385,7 @@ test('an edit that is gone again is handled as a normal update', async (t) => {
     ...UPDATE, SPACE, () => writeFileSync(skill, original), ENTER, ...YES, ...QUIT
   ]);
   assert.match(text, /a: updated/u);
-  assert.deepEqual(applied(commands), ['bots update --name=a --apply']);
+  assert.deepEqual(applied(commands), [shown('bots update --name=a --apply')]);
 });
 
 test('Update says so when there is no bot', async (t) => {
@@ -400,9 +412,10 @@ test('Install offers only free bot homes and installs the project bot after a Ye
   assert.deepEqual(snapshot(botHome), before);
   const { exitCode, text, commands } = await runMenu(runtime, [...INSTALL, ...form, ...YES, ...QUIT]);
   assert.equal(exitCode, 0);
-  const argv = 'bots install --template=orca-project-bot --name=worker '
-    + `--project-root=${env.projectRoot} --project-id=acme --project-name=Acme`;
-  assert.deepEqual(commands, [`${argv} --dry-run`, `${argv} --apply`]);
+  const project = [`--project-root=${env.projectRoot}`, '--project-id=acme', '--project-name=Acme'];
+  assert.deepEqual(commands, ['--dry-run', '--apply'].map((mode) => (
+    shown('bots install --template=orca-project-bot --name=worker', ...project, mode)
+  )));
   assert.match(text, /worker:\r\n(?: {2}\w[^\r]*\r\n)* {2}update SOUL\.md\r\n/u);
   assert.match(printed.join(''), /^applied\nworker \(Worker Bot\)/u);
   assert.equal((await states(context)).worker, 'current');
@@ -411,7 +424,8 @@ test('Install offers only free bot homes and installs the project bot after a Ye
 test('the form checks each answer and asks again', async (t) => {
   const { env, runtime } = setup(t);
   const botHome = makeBotHome(env, 'worker');
-  symlinkSync(env.root, join(env.root, 'link'));
+  // Windows creates a junction without extra rights; other systems ignore the type.
+  symlinkSync(env.root, join(env.root, 'link'), 'junction');
   // A linked worktree: `.git` is a file, so no branch can be read.
   const worktree = join(env.root, 'worktree');
   writeText(join(worktree, '.git'), 'gitdir: /somewhere\n');
@@ -454,7 +468,14 @@ test('a project bot with its own SOUL.md is a conflict and stays unchanged', asy
   const botHome = makeBotHome(env, 'worker', { soul: '# Mine\n\nMy own rules.\n' });
   const before = snapshot(botHome);
   const { text, commands } = await runMenu(runtime, [...INSTALL, ENTER, ENTER, ...acme(env), ENTER, ENTER, ...QUIT]);
-  assert.match(text, /Nothing was changed: DRIFT_DETECTED\r\n {2}SOUL\.md modified\r\nTo look at it again: evcrate bots install .*--dry-run/u);
+  const { kind, lines } = commandLines([
+    'bots', 'install', '--template=orca-project-bot', '--name=worker',
+    `--project-root=${env.projectRoot}`, '--project-id=acme', '--project-name=Acme', '--dry-run'
+  ], PLATFORM);
+  const again = kind === 'one'
+    ? [`To look at it again: ${lines[0]}`] : ['To look at it again:', ...lines.map((shell) => `  ${shell}`)];
+  const refusal = ['Nothing was changed: DRIFT_DETECTED', '  SOUL.md modified', ...again, ''].join('\r\n');
+  assert.ok(text.includes(refusal), text);
   assert.equal(commands.length, 1);
   assert.doesNotMatch(text, /My own rules|--force/u);
   assert.deepEqual(snapshot(botHome), before);
@@ -477,7 +498,7 @@ test('the Coordinator is installed by selecting and confirming only, and then ap
   const botHome = makeBotHome(context.env, 'boss');
   const { text, commands } = await runMenu(context.runtime, [...PICK_COORDINATOR, ...YES, ...QUIT]);
   const argv = 'bots install --template=orca-coordinator --name=boss';
-  assert.deepEqual(commands, [`${argv} --dry-run`, `${argv} --apply`]);
+  assert.deepEqual(commands, [shown(`${argv} --dry-run`), shown(`${argv} --apply`)]);
   assert.equal(readText(join(botHome, 'SOUL.md')), readText(join(coordinatorKit, 'SOUL.md')));
   // The home comes from EVCRATE_HOME here, so the steps must not name `~`.
   assert.deepEqual(nextSteps(text), [
@@ -490,15 +511,13 @@ test('the Coordinator is installed by selecting and confirming only, and then ap
   assert.ok(list.lines.some((row) => /\[-\] boss {2}current .*\(up to date\)/u.test(row)));
 });
 
-test('outside Linux the steps after a Coordinator install leave out what the menu cannot do there', async (t) => {
-  for (const platform of ['win32', 'darwin']) {
-    const context = setup(t);
-    makeBotHome(context.env, 'boss');
-    const { text } = await runMenu({ ...context.runtime, platform }, [...PICK_COORDINATOR, ...YES, ...QUIT]);
-    assert.deepEqual(nextSteps(text), ['  1. Restart the bot in Orca.']);
-    assert.match(text, /needs Publish and Orca mode, which this menu supports on Linux only\./u);
-    assert.doesNotMatch(text, /main menu, Targets|orchestration\.json/u);
-  }
+test('on macOS the steps after a Coordinator install leave out what the menu cannot do there', async (t) => {
+  const context = setup(t);
+  makeBotHome(context.env, 'boss');
+  const { text } = await runMenu({ ...context.runtime, platform: 'darwin' }, [...PICK_COORDINATOR, ...YES, ...QUIT]);
+  assert.deepEqual(nextSteps(text), ['  1. Restart the bot in Orca.']);
+  assert.match(text, /needs Publish and Orca mode, which this menu supports on Linux and Windows only\./u);
+  assert.doesNotMatch(text, /main menu, Targets|orchestration\.json/u);
 });
 
 /** A bot home with the ability copied in and an own SOUL.md, as before the install command existed. */
@@ -522,7 +541,7 @@ test('a Coordinator installed by hand is adopted only after the extra Yes', asyn
   assert.deepEqual(snapshot(botHome), before);
 
   const adopted = await runMenu(runtime, [...PICK_COORDINATOR, ...YES, ...QUIT]);
-  assert.deepEqual(applied(adopted.commands), ['bots install --template=orca-coordinator --name=boss --apply --force']);
+  assert.deepEqual(applied(adopted.commands), [shown('bots install --template=orca-coordinator --name=boss --apply --force')]);
   assert.match(adopted.text, /Left to do for the Coordinator/u);
   assert.equal(readText(join(botHome, 'SOUL.md')), readText(join(coordinatorKit, 'SOUL.md')));
   assert.match(readText(join(botHome, 'MEMORY.md')), /- 2026-10-01 a fact of the owner/u);
@@ -544,7 +563,7 @@ test('a hand-made Coordinator that another bot replaced after the list was shown
     const changeNow = () => { change(botHome); before = snapshot(botHome); };
     const { text, commands } = await runMenu(runtime, [...INSTALL, ENTER, DOWN, changeNow, ENTER, ...QUIT]);
     assert.match(text, /Nothing was changed: boss is no longer the Coordinator that was listed/u, name);
-    assert.deepEqual(commands, ['bots install --template=orca-coordinator --name=boss --dry-run'], name);
+    assert.deepEqual(commands, [shown('bots install --template=orca-coordinator --name=boss --dry-run')], name);
     assert.deepEqual(snapshot(botHome), before, name);
   }
 });
@@ -609,5 +628,5 @@ test('no other Coordinator conflict offers to overwrite', async (t) => {
   const finishElsewhere = () => writeText(join(botHome, manifest), readText(join(donorHome, manifest)));
   const { text, commands } = await runMenu(context.runtime, [...INSTALL, ENTER, DOWN, finishElsewhere, ENTER, ...QUIT]);
   assert.match(text, /Nothing was changed: ALREADY_INSTALLED/u);
-  assert.deepEqual(commands, ['bots install --template=orca-coordinator --name=boss --dry-run']);
+  assert.deepEqual(commands, [shown('bots install --template=orca-coordinator --name=boss --dry-run')]);
 });

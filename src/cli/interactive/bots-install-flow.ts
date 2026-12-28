@@ -24,7 +24,7 @@ function coordinatorNextSteps(context: MenuContext, homeRoot: string): readonly 
   if (!targetsWork(context)) {
     return [
       heading, '  1. Restart the bot in Orca.',
-      'To run roles as Orca workers it also needs Publish and Orca mode, which this menu supports on Linux only.'
+      'To run roles as Orca workers it also needs Publish and Orca mode, which this menu supports on Linux and Windows only.'
     ];
   }
   return [

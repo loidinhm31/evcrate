@@ -18,8 +18,10 @@ const ACTIONS: readonly TargetAction[] = [
   { label: 'Orca mode', disabledReason: orcaModeReason, run: orcaModeFlow }
 ];
 
-/** Publish, Recover and Orca mode work on Linux only. */
-export const targetsWork = ({ runtime }: MenuContext): boolean => (runtime.platform ?? process.platform) === 'linux';
+/** Publish, Recover and Orca mode work on Linux and Windows only. */
+export const targetsWork = ({ runtime }: MenuContext): boolean => (
+  ['linux', 'win32'].includes(runtime.platform ?? process.platform)
+);
 
 export const targetsArea: MenuArea = {
   label: 'Targets',
@@ -28,7 +30,7 @@ export const targetsArea: MenuArea = {
     for (;;) {
       const choices = ACTIONS.map((action) => ({
         label: action.label, value: action,
-        disabledReason: available ? action.disabledReason?.(context) : 'supported on Linux only'
+        disabledReason: available ? action.disabledReason?.(context) : 'supported on Linux and Windows only'
       }));
       const choice = await selectOne(context.terminal, { message: 'Targets', choices });
       if (choice.kind !== 'value') return choice.kind;
