@@ -74,10 +74,11 @@ function validateRoot(raw) {
   if (typeof raw !== 'string' || !raw) fail('ROOT_INVALID');
   if (/[\u0000-\u001f\u007f]/u.test(raw) || Buffer.byteLength(raw, 'utf8') > MAX_ROOT_BYTES) fail('ROOT_INVALID');
   if (process.platform === 'win32') {
-    if (!/^[a-z]:\\/iu.test(raw) || raw.includes('/')) fail('ROOT_INVALID');
-    const tail = raw.slice(3);
+    const normalized = raw.replace(/\//g, '\\');
+    if (!/^[a-z]:\\/iu.test(normalized)) fail('ROOT_INVALID');
+    const tail = normalized.slice(3);
     if (tail && tail.split('\\').some((part) => !part || part === '.' || part === '..')) fail('ROOT_INVALID');
-    return raw;
+    return normalized;
   }
   // Reject lexical dot/empty segments before filesystem walks so path resolution cannot hide symlink traversal.
   if (!raw.startsWith('/')) fail('ROOT_INVALID');
