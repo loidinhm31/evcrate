@@ -16,11 +16,20 @@ function capture(isTTY = false) {
   return { output: { isTTY, write: (value) => values.push(value) }, values };
 }
 
+// Hermetic fixture: strip host remote/WSL markers from the default env so dispatch tests
+// do not depend on the host session. Callers may still override env via extra.env.
+const REMOTE_CONTEXT_ENV_KEYS = ['SSH_CONNECTION', 'SSH_CLIENT', 'REMOTE_CONTAINERS', 'CODESPACES', 'WSL_DISTRO_NAME'];
+function hermeticEnv() {
+  const env = { ...process.env };
+  for (const key of REMOTE_CONTEXT_ENV_KEYS) delete env[key];
+  return env;
+}
+
 function runtime(captureValue, extra = {}) {
   const home = mkdtempSync(join(tmpdir(), 'evcrate-cli-home-'));
   return {
     packageRoot, cwd: packageRoot, packageVersion: '1.0.0', home,
-    requestId: () => 'dispatch-1', output: captureValue.output, ...extra
+    requestId: () => 'dispatch-1', output: captureValue.output, env: hermeticEnv(), ...extra
   };
 }
 test('conflict result statuses retain the conflict exit code', () => {

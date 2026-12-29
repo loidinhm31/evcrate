@@ -7,7 +7,19 @@ import { createHash } from 'node:crypto';
 import { parseArguments } from '../../dist/cli/arguments.js';
 import { dispatchInvocation } from '../../dist/cli/dispatch.js';
 import { resolveInvocationContext } from '../../dist/context/invocation-context.js';
-import { coordinateVscodeCompanionInstallation } from '../../dist/cli/vscode-companion-installation.js';
+import { coordinateVscodeCompanionInstallation as coordinateRaw } from '../../dist/cli/vscode-companion-installation.js';
+
+// Hermetic fixture: strip host remote/WSL markers when a call omits runtime.env so the tests
+// do not depend on the host session. Guard behavior stays active and is covered by explicit env tests.
+const REMOTE_CONTEXT_ENV_KEYS = ['SSH_CONNECTION', 'SSH_CLIENT', 'REMOTE_CONTAINERS', 'CODESPACES', 'WSL_DISTRO_NAME'];
+function hermeticEnv(overrides = {}) {
+  const env = { ...process.env };
+  for (const key of REMOTE_CONTEXT_ENV_KEYS) delete env[key];
+  return { ...env, ...overrides };
+}
+function coordinateVscodeCompanionInstallation(invocation, context, result, runtime = {}, requestId) {
+  return coordinateRaw(invocation, context, result, { ...runtime, env: runtime.env ?? hermeticEnv() }, requestId);
+}
 import { resolveVscodeEditorLaunchTarget } from '../../dist/cli/vscode-editor-launcher.js';
 import { validateCompanionInstallNotice } from '../../dist/adapters/vscode/companion-cli-contracts.js';
 
@@ -965,6 +977,90 @@ test('coordinateVscodeCompanionInstallation: fails closed on Windows wrapper tra
       assert.equal(notice.status, 'failed', noticeOutput);
       assert.ok(notice.reason.includes('could not be resolved'), noticeOutput);
     }
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('coordinateVscodeCompanionInstallation: explicit WSL_DISTRO_NAME guard refuses local install when requested', async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'evcrate-cli-comp-wsl-'));
+  try {
+    createMockPublication(tempDir);
+    const invocation = parseArguments([
+      'publish', '--apply', '--target', 'vscode', '--scope', 'project',
+      '--project-root', tempDir, '--install-vscode-companion'
+    ]);
+    const context = resolveInvocationContext({ ...invocation.options, projectRoot: tempDir });
+    const result = createFakeResourceResult();
+
+    let noticeOutput = '';
+    let runnerCalled = false;
+    const runtime = {
+      env: hermeticEnv({ WSL_DISTRO_NAME: 'Ubuntu-22.04' }),
+      vscodeCompanionConsole: {
+        writeStderr: (t) => { noticeOutput += t; }
+      },
+      processRunner: {
+        run: async () => {
+          runnerCalled = true;
+          throw new Error('unexpected process invocation under WSL guard');
+        }
+      }
+    };
+
+    const exitCode = await coordinateVscodeCompanionInstallation(invocation, context, result, runtime, 'req-wsl-1');
+    assert.equal(exitCode, 5);
+    assert.equal(runnerCalled, false);
+    const parsed = JSON.parse(noticeOutput);
+    validateCompanionInstallNotice(parsed);
+    assert.equal(parsed.status, 'manual-setup-required');
+    assert.equal(parsed.requested, true);
+    assert.equal(parsed.exitCode, 5);
+    assert.match(parsed.reason, /remote context.*WSL/iu);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('coordinateVscodeCompanionInstallation: explicit WSL_DISTRO_NAME guard skips install by default', async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'evcrate-cli-comp-wsl-skip-'));
+  try {
+    createMockPublication(tempDir);
+    const invocation = parseArguments([
+      'publish', '--apply', '--target', 'vscode', '--scope', 'project',
+      '--project-root', tempDir
+    ]);
+    const context = resolveInvocationContext({ ...invocation.options, projectRoot: tempDir });
+    const result = createFakeResourceResult();
+
+    let noticeOutput = '';
+    let runnerCalled = false;
+    const runtime = {
+      env: hermeticEnv({ WSL_DISTRO_NAME: 'Ubuntu-22.04' }),
+      vscodeCompanionConsole: {
+        isInputTTY: false,
+        isOutputTTY: false,
+        isErrorTTY: false,
+        confirm: async () => false,
+        writeStderr: (t) => { noticeOutput += t; }
+      },
+      processRunner: {
+        run: async () => {
+          runnerCalled = true;
+          throw new Error('unexpected process invocation under WSL guard');
+        }
+      }
+    };
+
+    const exitCode = await coordinateVscodeCompanionInstallation(invocation, context, result, runtime, 'req-wsl-2');
+    assert.equal(exitCode, undefined);
+    assert.equal(runnerCalled, false);
+    const parsed = JSON.parse(noticeOutput);
+    validateCompanionInstallNotice(parsed);
+    assert.equal(parsed.status, 'skipped');
+    assert.equal(parsed.requested, false);
+    assert.equal(parsed.exitCode, 0);
+    assert.match(parsed.reason, /remote context.*WSL/iu);
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
