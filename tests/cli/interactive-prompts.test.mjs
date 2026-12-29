@@ -2,13 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { getEventListeners } from 'node:events';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createMenuTerminal } from '../../dist/cli/interactive/menu-terminal.js';
 import { printable, textWidth, truncateEnd, truncateStart } from '../../dist/cli/interactive/terminal-text.js';
 import { selectMany, selectOne } from '../../dist/cli/interactive/list-prompts.js';
 import { askText, confirm } from '../../dist/cli/interactive/line-prompts.js';
 import {
-  CLOSED, KEY, createFakeTerminal, createFakeTty, inTerminal, opened, repeat, runInTerminal, runProgram, shellQuote, type
+  CLOSED, KEY, createFakeTerminal, createFakeTty, inRealTerminal, isWindows, opened, repeat,
+  runInTerminal, runInWindowsTerminal, runProgram, shellQuote, shownText, type, windowsSandboxEnv
 } from './interactive-test-helpers.mjs';
 
 const BACK = { kind: 'back' };
@@ -224,7 +228,13 @@ test('a terminal without a size uses 80 by 24', () => {
 
 // --- process exit ---
 
-const env = { ...process.env, TERM: 'xterm' };
+function promptContext(t) {
+  const base = { ...process.env, TERM: 'xterm' };
+  if (!isWindows) return { env: base, cwd: undefined };
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'evcrate-prompts-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return { env: windowsSandboxEnv(root, base), cwd: root };
+}
 
 const onePrompt = `
   import { createMenuTerminal } from ${moduleUrl('menu-terminal')};
@@ -233,9 +243,26 @@ const onePrompt = `
   console.log('outcome=' + JSON.stringify(outcome) + ' raw=' + process.stdin.isRaw);
 `;
 
-test('a process that showed one prompt exits by itself with stdin still open', async () => {
+// Windows ConPTY strips DEC autowrap (?7l/?7h) even from raw writes, so record what createMenuTerminal wrote to stderr.
+const onePromptWindows = `
+  import { createMenuTerminal } from ${moduleUrl('menu-terminal')};
+  import { confirm } from ${moduleUrl('line-prompts')};
+  let written = '';
+  const originalWrite = process.stderr.write;
+  process.stderr.write = function (...args) {
+    written += String(args[0]);
+    return originalWrite.apply(this, args);
+  };
+  const outcome = await confirm(createMenuTerminal(), 'Go?');
+  const wrapRestored = written.lastIndexOf('\\u001b[?7l') >= 0
+    && written.lastIndexOf('\\u001b[?7h') > written.lastIndexOf('\\u001b[?7l');
+  console.log('outcome=' + JSON.stringify(outcome) + ' raw=' + process.stdin.isRaw + ' wrapRestored=' + wrapRestored);
+`;
+
+test('a process that showed one prompt exits by itself with stdin still open', async (t) => {
+  const { env, cwd } = promptContext(t);
   const result = await runProgram(process.execPath, ['--input-type=module', '-e', onePrompt], {
-    env, steps: [['[y/N]', 'y\r']]
+    env, cwd, steps: [['[y/N]', 'y\r']]
   });
   assert.equal(result.code, 0, result.output);
   assert.match(result.output, /outcome=\{"kind":"value","value":true\}/u);
@@ -247,7 +274,21 @@ for (const [name, keys, expected] of [
   ['Ctrl-C', '\u0003', '{"kind":"interrupt"}'],
   ['Esc', '\u001b', '{"kind":"back"}']
 ]) {
-  test(`in a pseudo-terminal the process exits by itself after ${name}`, inTerminal, async () => {
+  test(`in a pseudo-terminal the process exits by itself after ${name}`, inRealTerminal, async (t) => {
+    const { env, cwd } = promptContext(t);
+    if (isWindows) {
+      const result = await runInWindowsTerminal(
+        process.execPath, ['--input-type=module', '-e', onePromptWindows], { env, cwd, steps: [['[y/N]', keys]] }
+      );
+      const output = shownText(result.output);
+      assert.equal(result.stepsLeft, 0, output);
+      assert.ok(output.includes(`outcome=${expected} raw=false wrapRestored=true`), output);
+      assert.equal(result.code, 0, output);
+      assert.ok(result.output.lastIndexOf('\u001b[?25h') > result.output.lastIndexOf('\u001b[?25l'));
+      // Fixed floor on Windows is ~1.5 s (500 ms lone-Esc timeout + ~1 s node-pty exit grace); match entry limit.
+      assert.ok(result.elapsed < 5_000, `took ${result.elapsed} ms`);
+      return;
+    }
     // stty runs after the process, so it reports the mode the terminal was left in.
     const command = `${shellQuote(process.execPath)} --input-type=module -e ${shellQuote(onePrompt)}; echo code=$?; stty -a`;
     const result = await runInTerminal(command, { env, steps: [['[y/N]', keys]] });
@@ -261,7 +302,8 @@ for (const [name, keys, expected] of [
   });
 }
 
-test('in a pseudo-terminal keys pressed while a command runs do not reach the next prompt', inTerminal, async () => {
+test('in a pseudo-terminal keys pressed while a command runs do not reach the next prompt', inRealTerminal, async (t) => {
+  const { env, cwd } = promptContext(t);
   const twoPrompts = `
     import { createMenuTerminal } from ${moduleUrl('menu-terminal')};
     import { confirm } from ${moduleUrl('line-prompts')};
@@ -272,13 +314,22 @@ test('in a pseudo-terminal keys pressed while a command runs do not reach the ne
     const second = await confirm(terminal, 'Second?');
     console.log('answers=' + first.value + ',' + second.value);
   `;
-  const command = `${shellQuote(process.execPath)} --input-type=module -e ${shellQuote(twoPrompts)}`;
   const steps = [['[y/N]', 'y\r'], ['busy', 'y\ry'], ['[y/N]', '\r']];
+  if (isWindows) {
+    const result = await runInWindowsTerminal(process.execPath, ['--input-type=module', '-e', twoPrompts], { env, cwd, steps });
+    const output = shownText(result.output);
+    assert.equal(result.stepsLeft, 0, output);
+    assert.equal(result.code, 0, output);
+    assert.match(output, /answers=true,false/u);
+    return;
+  }
+  const command = `${shellQuote(process.execPath)} --input-type=module -e ${shellQuote(twoPrompts)}`;
   const result = await runInTerminal(command, { env, steps });
   assert.match(result.output, /answers=true,false/u);
 });
 
-test('importing the prompt modules leaves stdin alone', () => {
+test('importing the prompt modules leaves stdin alone', (t) => {
+  const { env, cwd } = promptContext(t);
   const code = `
     let touched = false;
     const { get } = Object.getOwnPropertyDescriptor(process, 'stdin');
@@ -288,7 +339,7 @@ test('importing the prompt modules leaves stdin alone', () => {
     await import(${moduleUrl('line-prompts')});
     console.log('touched=' + touched);
   `;
-  const result = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env, cwd });
   assert.equal(result.stdout, 'touched=false\n', result.stderr);
 });
 

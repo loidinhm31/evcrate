@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 
@@ -139,10 +140,79 @@ export async function opened({ screen }) {
 
 export const shellQuote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-const hasScript = existsSync('/usr/bin/script')
+export const isWindows = process.platform === 'win32';
+const windowsTerminal = isWindows ? await import('./windows-terminal.mjs') : undefined;
+const windowsLoadError = windowsTerminal?.windowsTerminalLoadError();
+const hasScript = !isWindows && existsSync('/usr/bin/script')
   && /util-linux/u.test(spawnSync('/usr/bin/script', ['--version'], { encoding: 'utf8' }).stdout ?? '');
-/** Test options for tests that call `runInTerminal`. */
+/** Test options for tests that directly call `/usr/bin/script` (`runInTerminal`). */
 export const inTerminal = { skip: hasScript ? false : 'needs /usr/bin/script from util-linux' };
+/** Test options for tests that use `runInWindowsTerminal` on Windows and `/usr/bin/script` on Linux. */
+export const inRealTerminal = {
+  skip: isWindows
+    ? (windowsLoadError && process.env.EVCRATE_REQUIRE_WINDOWS_TERMINAL !== '1' ? windowsLoadError : false)
+    : inTerminal.skip
+};
+
+const WINDOWS_SANDBOX_ENV_KEY = /^(?:home|userprofile|appdata|localappdata|temp|tmp)$/iu;
+
+/** On Windows, points all six profile and temp variables inside `root`. Linux stays unchanged. */
+export function windowsSandboxEnv(root, baseEnv = process.env) {
+  if (!isWindows) return { ...baseEnv };
+  const dirs = {
+    home: join(root, 'home'),
+    appdata: join(root, 'appdata'),
+    localappdata: join(root, 'localappdata'),
+    tmp: join(root, 'tmp')
+  };
+  for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true });
+  // Strip case-insensitive duplicates so mixed-case caller keys (e.g. `UserProfile`, `Temp`) cannot survive.
+  const cleaned = Object.fromEntries(
+    Object.entries(baseEnv).filter(([key]) => !WINDOWS_SANDBOX_ENV_KEY.test(key))
+  );
+  return {
+    ...cleaned,
+    HOME: dirs.home,
+    USERPROFILE: dirs.home,
+    APPDATA: dirs.appdata,
+    LOCALAPPDATA: dirs.localappdata,
+    TEMP: dirs.tmp,
+    TMP: dirs.tmp
+  };
+}
+
+/**
+ * Windows ConPTY strips DEC autowrap (`?7l`/`?7h`) even from raw writes, so record what the child wrote to stderr
+ * and verify raw mode and autowrap restoration on exit.
+ */
+export function writeTerminalCheck(root) {
+  const path = join(root, 'check-terminal.cjs');
+  writeFileSync(path, `
+const fs = require('node:fs');
+let written = '';
+const originalWrite = process.stderr.write;
+process.stderr.write = function (...args) {
+  written += String(args[0]);
+  return originalWrite.apply(this, args);
+};
+process.on('exit', () => {
+  const lastOff = written.lastIndexOf('\\u001b[?7l');
+  const lastOn = written.lastIndexOf('\\u001b[?7h');
+  const wrapRestored = lastOff >= 0 && lastOn > lastOff;
+  fs.writeSync(2, 'terminal-state raw=' + process.stdin.isRaw + ' wrapRestored=' + wrapRestored + '\\n');
+});
+`);
+  return path;
+}
+
+/** Strips OSC window titles and VT control sequences from Windows pseudo console output. */
+export const shownText = (output) => (windowsTerminal ? windowsTerminal.shownText(output) : output);
+
+/** Runs a program directly in a Windows pseudo console. */
+export const runInWindowsTerminal = async (program, args, options) => {
+  if (!windowsTerminal) throw new Error('runInWindowsTerminal is only available on Windows');
+  return windowsTerminal.runInWindowsTerminal(program, args, options);
+};
 
 /**
  * Stops a child process that hangs, for example in a menu that waits for a key. It is not a speed limit: on a

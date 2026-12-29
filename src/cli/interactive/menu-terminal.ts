@@ -1,7 +1,7 @@
 import { emitKeypressEvents } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import type { Readable, Writable } from 'node:stream';
-import { setImmediate as nextTurn } from 'node:timers/promises';
+import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises';
 import { printable, truncateEnd } from './terminal-text.js';
 
 export interface MenuKey {
@@ -93,11 +93,19 @@ export function createMenuTerminal(options: MenuTerminalOptions = {}): MenuTermi
         keys.push({ name: key.name, ctrl: key.ctrl, meta: key.meta, text });
         wake?.();
       });
+      const drainQuietMs = process.platform === 'win32' && (input as { readonly isTTY?: boolean }).isTTY === true
+        ? 25
+        : 0;
+      const drainStart = drainQuietMs > 0 ? performance.now() : 0;
+      let lastByteAt = drainStart;
       let open = false;
       let quietTurns = 0;
       const onData = (chunk: Buffer | string): void => {
         if (open) decoder.emit('data', chunk);
-        else quietTurns = 0;
+        else {
+          quietTurns = 0;
+          if (drainQuietMs > 0) lastByteAt = performance.now();
+        }
       };
 
       const wasRaw = input.isRaw === true;
@@ -110,11 +118,23 @@ export function createMenuTerminal(options: MenuTerminalOptions = {}): MenuTermi
         input.on('data', onData);
         input.resume();
         // Waiting keys arrive one read per turn of the event loop. The first turn may end before any read.
-        while (quietTurns < 2 && !ended) {
-          await nextTurn();
-          quietTurns += 1;
+        // On Windows ConPTY, libuv reads buffered console input on a worker thread and can emit it several turns
+        // (~1-2 ms idle, more under load) after `resume()`, so keep draining until stdin stays briefly quiet.
+        while (!ended && !lost()) {
+          if (quietTurns < 2) {
+            await nextTurn();
+            quietTurns += 1;
+          } else if (
+            drainQuietMs > 0
+            && performance.now() - lastByteAt < drainQuietMs
+            && performance.now() - drainStart < 250
+          ) {
+            await delay(5);
+          } else {
+            break;
+          }
         }
-        if (!ended) {
+        if (!ended && !lost()) {
           open = true;
           write(HIDE_CURSOR + AUTOWRAP_OFF);
           outcome = await run(nextKey);
@@ -122,6 +142,9 @@ export function createMenuTerminal(options: MenuTerminalOptions = {}): MenuTermi
       } finally {
         input.off('data', onData);
         signal?.removeEventListener('abort', onEnd);
+        // On Windows ConPTY, pausing and leaving raw mode in the same turn as a stdin `data` event after an
+        // earlier timer-driven release (such as readline's Esc timeout) hangs Node on exit.
+        if (process.platform === 'win32') await nextTurn();
         // A flowing stdin would keep the process alive after the menu ends.
         input.pause();
         try {

@@ -4,9 +4,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { main } from '../../dist/index.js';
-import { HANG_GUARD_MS, inTerminal, runInTerminal, shellQuote } from './interactive-test-helpers.mjs';
+import { commandLines } from '../../dist/cli/interactive/command-line.js';
+import {
+  HANG_GUARD_MS, inRealTerminal, isWindows, runInTerminal, runInWindowsTerminal, shellQuote, shownText,
+  windowsSandboxEnv, writeTerminalCheck
+} from './interactive-test-helpers.mjs';
 
 const entry = fileURLToPath(new URL('../../dist/cli/evcrate.js', import.meta.url));
 const evcrate = `${shellQuote(process.execPath)} ${shellQuote(entry)}`;
@@ -21,7 +26,8 @@ function setup(t) {
   mkdirSync(home);
   const { CI: _ci, EVCRATE_DEBUG: _debug, ...inherited } = process.env;
   const env = {
-    ...inherited, TERM: 'xterm', HOME: home, EVCRATE_HOME: home, EVCRATE_STATE_HOME: join(root, 'state')
+    ...windowsSandboxEnv(root, inherited),
+    TERM: 'xterm', HOME: home, EVCRATE_HOME: home, EVCRATE_STATE_HOME: join(root, 'state')
   };
   return { root, home, env };
 }
@@ -35,8 +41,24 @@ async function usageError() {
   return errorOf(text);
 }
 
-/** `stty` runs after evcrate, so it reports the mode the terminal was left in. */
-async function runMenu(context, steps, command = evcrate) {
+/**
+ * On Linux `stty` runs after evcrate, so it reports the mode the terminal was left in. On Windows the child reports
+ * `process.stdin.isRaw === false` and autowrap restoration (`?7h` after `?7l`, stripped by ConPTY), while raw
+ * pseudo console output verifies cursor restoration (`?25h` after `?25l`).
+ */
+async function runMenu(context, steps, options = {}) {
+  if (isWindows) {
+    const preloads = [...(options.preloads ?? []), writeTerminalCheck(context.root)];
+    const args = [...preloads.flatMap((file) => ['--require', file]), entry];
+    const result = await runInWindowsTerminal(process.execPath, args, { env: context.env, cwd: context.root, steps });
+    const output = shownText(result.output);
+    assert.equal(result.stepsLeft, 0, output);
+    assert.match(output, /terminal-state raw=false wrapRestored=true\r?\n/u, output);
+    assert.ok(result.output.lastIndexOf('\u001b[?25h') > result.output.lastIndexOf('\u001b[?25l'), 'cursor is shown');
+    assert.ok(result.elapsed < 5_000, `took ${result.elapsed} ms`);
+    return { output, code: result.code };
+  }
+  const command = options.command ?? evcrate;
   const result = await runInTerminal(`${command}; echo code=$?; stty -a`, { env: context.env, cwd: context.root, steps });
   assert.equal(result.stepsLeft, 0, result.output);
   assert.match(result.output, /(?<!-)\bicanon\b/u);
@@ -44,7 +66,7 @@ async function runMenu(context, steps, command = evcrate) {
   assert.ok(result.output.lastIndexOf('\u001b[?25h') > result.output.lastIndexOf('\u001b[?25l'), 'cursor is shown');
   assert.ok(result.output.lastIndexOf('\u001b[?7h') > result.output.lastIndexOf('\u001b[?7l'), 'lines wrap');
   assert.ok(result.elapsed < 5_000, `took ${result.elapsed} ms`);
-  return result.output;
+  return { output: result.output, code: Number(/code=(\d+)/u.exec(result.output)?.[1]) };
 }
 
 for (const [name, steps, code] of [
@@ -53,26 +75,35 @@ for (const [name, steps, code] of [
   ['Ctrl-C', [[HELP, CTRL_C]], 130],
   ['Ctrl-C in the bots menu', [[HELP, ENTER], [HELP, CTRL_C]], 130]
 ]) {
-  test(`bare evcrate opens the menu in a terminal and ends by itself after ${name}`, inTerminal, async (t) => {
-    const output = await runMenu(setup(t), steps);
-    assert.match(output, /EVCrate \d+\.\d+\.\d+/u);
-    assert.match(output, new RegExp(`code=${code}\\r?\\n`, 'u'));
+  test(`bare evcrate opens the menu in a terminal and ends by itself after ${name}`, inRealTerminal, async (t) => {
+    const result = await runMenu(setup(t), steps);
+    assert.match(result.output, /EVCrate \d+\.\d+\.\d+/u);
+    if (isWindows) assert.equal(result.code, code);
+    else assert.match(result.output, new RegExp(`code=${code}\\r?\\n`, 'u'));
   });
 }
 
-test('bare evcrate shows bot status from the given home and goes back to the menu', inTerminal, async (t) => {
+test('bare evcrate shows bot status from the given home and goes back to the menu', inRealTerminal, async (t) => {
   const context = setup(t);
-  const output = await runMenu(context, [
+  const result = await runMenu(context, [
     [HELP, ENTER], [HELP, ENTER], ['No bots found.', ''], [HELP, ESC], [HELP, CTRL_C]
   ]);
-  assert.match(output, /\$ evcrate bots status --all/u);
-  assert.match(output, /code=130/u);
+  const expectedLine = `$ ${commandLines(['bots', 'status', '--all'], isWindows ? 'win32' : 'linux').lines[0]}`;
+  assert.ok(result.output.includes(expectedLine), result.output);
+  if (isWindows) assert.equal(result.code, 130);
+  else assert.match(result.output, /code=130/u);
   assert.deepEqual(readdirSync(context.home), []);
 });
 
-test('SIGTERM ends the open menu with 143 and restores the terminal', inTerminal, async (t) => {
+const inPosixTerminal = {
+  skip: isWindows ? 'Windows cannot deliver SIGTERM to a child process' : inRealTerminal.skip
+};
+
+test('SIGTERM ends the open menu with 143 and restores the terminal', inPosixTerminal, async (t) => {
   const terminate = (output) => process.kill(Number(/pid=(\d+)/u.exec(output)[1]), 'SIGTERM');
-  const output = await runMenu(setup(t), [[HELP, terminate]], `sh -c 'echo pid=$$; exec "$0" "$@"' ${evcrate}`);
+  const { output } = await runMenu(setup(t), [[HELP, terminate]], {
+    command: `sh -c 'echo pid=$$; exec "$0" "$@"' ${evcrate}`
+  });
   assert.match(output, /code=143/u);
 });
 
@@ -94,18 +125,35 @@ fs.readdirSync = (path, ...rest) => {
 process.on('exit', (code) => fs.writeSync(2, 'evcrate ended by itself with ' + code + '\\n'));
 `;
 
-test('Ctrl-C while a command runs ends the menu with 130 and restores the terminal', inTerminal, async (t) => {
+test('Ctrl-C while a command runs ends the menu with 130 and restores the terminal', inRealTerminal, async (t) => {
   const context = setup(t);
   const hold = join(context.root, 'hold-status.cjs');
   const release = join(context.root, 'release');
   writeFileSync(hold, holdStatus(context.home, release));
+  if (isWindows) {
+    // Windows ConPTY does not echo ^C while the child blocks in Atomics.wait, so wait 1 s before releasing.
+    const { output, code } = await runMenu(context, [
+      [HELP, ENTER], [HELP, ENTER],
+      ['status is running', async (_output, write) => {
+        write(CTRL_C);
+        await delay(1_000);
+        writeFileSync(release, '');
+      }]
+    ], { preloads: [hold] });
+    assert.equal(code, 130, output);
+    assert.match(output, /evcrate ended by itself with 130\r?\n/u, output);
+    const afterSignal = output.slice(output.indexOf('status is running'));
+    assert.ok(!afterSignal.includes(HELP), 'the menu does not come back');
+    assert.ok(!afterSignal.includes('No bots found.'), 'the stopped action shows no result');
+    return;
+  }
   // Ctrl-C reaches the shell as well; with a trap it goes on to report the exit code.
   const command = `trap : INT; ${shellQuote(process.execPath)} --require ${shellQuote(hold)} ${shellQuote(entry)}`;
-  const output = await runMenu(context, [
+  const { output } = await runMenu(context, [
     [HELP, ENTER], [HELP, ENTER], ['status is running', CTRL_C],
     // The terminal echoes ^C once it has sent SIGINT, so the command always ends after the signal.
     ['^C', () => writeFileSync(release, '')]
-  ], command);
+  ], { command });
   assert.match(output, /code=130\r?\n/u);
   // The shell reports 130 for a killed process too, so only this shows that evcrate handled the signal.
   assert.match(output, /evcrate ended by itself with 130\r?\n/u);
@@ -114,17 +162,43 @@ test('Ctrl-C while a command runs ends the menu with 130 and restores the termin
   assert.ok(!afterSignal.includes('No bots found.'), 'the stopped action shows no result');
 });
 
-test('bare evcrate in a terminal stays a usage error in CI and with TERM=dumb', inTerminal, async (t) => {
+test('bare evcrate in a terminal stays a usage error in CI and with TERM=dumb', inRealTerminal, async (t) => {
   const { root, env } = setup(t);
   const { code, message } = await usageError();
   for (const extra of [{ CI: '1' }, { TERM: ' Dumb ' }]) {
-    const { output } = await runInTerminal(`${evcrate}; echo code=$?`, { env: { ...env, ...extra }, cwd: root });
-    assert.equal(output.replaceAll('\r', ''), `error ${code}: ${message}\ncode=2\n`);
+    if (isWindows) {
+      const result = await runInWindowsTerminal(process.execPath, [entry], { env: { ...env, ...extra }, cwd: root });
+      assert.equal(result.code, 2, JSON.stringify(extra));
+      assert.equal(shownText(result.output).replaceAll('\r', ''), `error ${code}: ${message}\n`);
+    } else {
+      const { output } = await runInTerminal(`${evcrate}; echo code=$?`, { env: { ...env, ...extra }, cwd: root });
+      assert.equal(output.replaceAll('\r', ''), `error ${code}: ${message}\ncode=2\n`);
+    }
   }
 });
 
-test('bare evcrate with one stream redirected stays a usage error', inTerminal, async (t) => {
+test('bare evcrate with one stream redirected stays a usage error', inRealTerminal, async (t) => {
   const { root, env } = setup(t);
+  if (isWindows) {
+    const cases = [
+      ['stdin ignored', ['ignore', 'inherit', 'inherit']],
+      ['stdout ignored', ['inherit', 'ignore', 'inherit']],
+      ['stderr ignored', ['inherit', 'inherit', 'ignore']],
+      ['stdout piped', ['inherit', 'pipe', 'inherit']]
+    ];
+    for (const [label, stdio] of cases) {
+      const runner = `
+        const { spawn } = require('node:child_process');
+        const child = spawn(process.execPath, [${JSON.stringify(entry)}], { stdio: ${JSON.stringify(stdio)} });
+        if (child.stdout) child.stdout.resume();
+        child.on('close', (code) => process.exit(code ?? 1));
+      `;
+      const result = await runInWindowsTerminal(process.execPath, ['-e', runner], { env, cwd: root });
+      assert.equal(result.code, 2, `${label}: ${shownText(result.output)}`);
+      assert.ok(!shownText(result.output).includes(HELP), label);
+    }
+    return;
+  }
   for (const redirect of ['</dev/null', '>/dev/null', '2>/dev/null', '| cat; exit ${PIPESTATUS[0]}']) {
     const command = `bash -c ${shellQuote(`${evcrate} ${redirect}`)}; echo code=$?`;
     const { output } = await runInTerminal(command, { env, cwd: root });
@@ -133,9 +207,26 @@ test('bare evcrate with one stream redirected stays a usage error', inTerminal, 
   }
 });
 
-test('incomplete commands in a terminal stay usage errors', inTerminal, async (t) => {
+test('incomplete commands in a terminal stay usage errors', inRealTerminal, async (t) => {
   const { root, home, env } = setup(t);
   const { code, message } = await usageError();
+  if (isWindows) {
+    const argvList = [
+      ['--home', home], ['--debug'], ['bots'], ['bots', 'status'],
+      ['bots', 'install'], ['bots', 'update', '--all'], ['publish'], ['distribute']
+    ];
+    for (const argv of argvList) {
+      const runner = `
+        const { spawn } = require('node:child_process');
+        const child = spawn(process.execPath, [${JSON.stringify(entry)}, ...${JSON.stringify(argv)}], { stdio: ['inherit', 'inherit', 'ignore'] });
+        child.on('close', (status) => process.exit(status ?? 1));
+      `;
+      const result = await runInWindowsTerminal(process.execPath, ['-e', runner], { env, cwd: root });
+      assert.equal(result.code, 2, JSON.stringify(argv));
+      assert.equal(shownText(result.output).replaceAll('\r', ''), `error ${code}: ${message}\n`, JSON.stringify(argv));
+    }
+    return;
+  }
   const commands = [
     `--home ${shellQuote(home)}`, '--debug', 'bots', 'bots status', 'bots install', 'bots update --all', 'publish', 'distribute'
   ];
