@@ -15,7 +15,7 @@ import {
   writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, parse, resolve } from 'node:path';
+import { basename, dirname, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const packageRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -826,4 +826,93 @@ test('missing helper or nonzero failure is distinguishable from checked native a
   writeWorkspaceConfig(ws, '{invalid');
   const badRes = runSelector(['--root', ws], { base: f.base, cwd: f.foreignCwd });
   assertFailure(badRes, 'CONFIG_INVALID', [ws]);
+});
+
+test('accepts Windows drive-root paths with forward or mixed slashes while rejecting invalid segments', (t) => {
+  if (process.platform !== 'win32') return t.skip('Windows drive-root path semantics required');
+
+  const f = createFixture(t);
+  const ws = join(f.base, 'nested', 'win-root-ws');
+  const emptyWs = join(f.base, 'empty-win-ws');
+  mkdirSync(emptyWs, { recursive: true, mode: 0o700 });
+  const wsBack = ws.replace(/\//g, '\\');
+  const wsFwd = wsBack.replace(/\\/g, '/');
+  let toggle = 0;
+  const wsMixed = wsBack.replace(/\\/g, () => (toggle++ % 2 === 0 ? '/' : '\\'));
+  assert.ok(wsMixed.includes('/') && wsMixed.includes('\\'));
+
+  const fakeHomeFwd = f.fakeHome.replace(/\\/g, '/');
+  writeWorkspaceConfig(ws, JSON.stringify({
+    mode: 'orca',
+    workers: {
+      default: { harness: 'omp', model: '@worker' },
+      classes: { coding: { harness: 'codex', model: 'provider/coding-model' } },
+      roles: { 'evc-scout': { harness: 'agy', model: 'provider/scout-model', effort: 'high' } }
+    }
+  }));
+  writeWorkspaceConfig(f.fakeHome, '{"mode":"orca","workers":{"default":{"harness":"claude"}}}');
+
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: fakeHomeFwd, USERPROFILE: fakeHomeFwd } };
+  const before = snapshotTree(f.base);
+
+  for (const root of [wsFwd, wsMixed, wsBack]) {
+    assertSuccess(runSelector(['--root', root], options), 'orca');
+    assertSuccess(
+      runSelector(['--root', root, '--role', 'evc-scout'], options),
+      'orca',
+      { harness: 'antigravity', model: 'provider/scout-model', effort: 'high' },
+      'role'
+    );
+    assertSuccess(
+      runSelector(['--root', root, '--work-class', 'coding'], options),
+      'orca',
+      { harness: 'codex', model: 'provider/coding-model' },
+      'class'
+    );
+    assertSuccess(
+      runSelector(['--root', root, '--role', 'evc-planner'], options),
+      'orca',
+      { harness: 'omp', model: '@worker' },
+      'default'
+    );
+  }
+
+  // Forward-slash HOME fallback when workspace lacks .evcrate.
+  assertSuccess(
+    runSelector(['--root', emptyWs.replace(/\\/g, '/'), '--role', 'evc-planner'], options),
+    'orca',
+    { harness: 'claude' },
+    'default'
+  );
+
+  const drive = wsFwd.slice(0, 2);
+  const tailFwd = wsFwd.slice(3);
+  const wsName = basename(wsBack);
+  const invalidRoots = [
+    `${wsFwd}/`,
+    `${wsBack}\\`,
+    `${drive}//${tailFwd}`,
+    `${drive}\\/${tailFwd}`,
+    `${drive}/\\${tailFwd}`,
+    `${wsFwd}//sub`,
+    `${wsBack}\\\\sub`,
+    `${wsBack}\\/sub`,
+    `${wsFwd}/\\sub`,
+    `${wsFwd}/.`,
+    `${wsFwd}/./sub`,
+    `${wsBack}\\.\\sub`,
+    `${wsFwd}\\./sub`,
+    `${wsFwd}/..`,
+    `${wsFwd}/../${wsName}`,
+    `${wsBack}\\..\\${wsName}`,
+    `${wsFwd}\\../${wsName}`,
+    'C:relative/path',
+    '//server/share/dir',
+    '\\\\server\\share\\dir',
+    '/ws/sharing'
+  ];
+  for (const invalidRoot of invalidRoots) {
+    assertFailure(runSelector(['--root', invalidRoot], options), 'ROOT_INVALID', [f.base, wsFwd, wsBack]);
+  }
+  assert.deepEqual(snapshotTree(f.base), before);
 });
