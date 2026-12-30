@@ -29,6 +29,7 @@ function readOwnershipForScope(
   destinationRoot: string,
   projectIdentity: string | null
 ): PriorManagedOwnership {
+  assertNoSymlinkAncestors(stateRoot);
   if (hasLegacyJournal(stateRoot)) throw new ControlPlaneError('RECOVERY_FAILED');
   // Corrupt intent.json fails with RECOVERY_FAILED; valid intent.json is tolerated.
   readOptionalIntent(stateRoot, scope, destinationRoot, projectIdentity);
@@ -44,7 +45,7 @@ function readOwnershipForScope(
     } else if (marker.transaction_type === 'target-publication') {
       if (marker.scope !== undefined) throw new ControlPlaneError('RECOVERY_FAILED');
       assertSettled(marker);
-    } else if (marker.schema_version === 1) {
+    } else if (marker.schema_version === 1 && marker.status !== 'none') {
       assertSettled(marker);
     }
   }

@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { ControlPlaneError } from '../errors/control-plane-error.js';
 import { IGNORED_ARTIFACT_DIRECTORIES, hashFile } from '../filesystem/hashing.js';
 import { writeAtomicFile, syncDirectory } from '../filesystem/atomic.js';
-import { assertNoSymlinkAncestors, normalizeRelativePath } from '../filesystem/paths.js';
+import { assertNoSymlinkAncestors, containedPath, normalizeRelativePath } from '../filesystem/paths.js';
 import { isPlainObject, parseJsonDocument } from '../protocol/json.js';
 import {
   MAX_PUBLICATION_STATE_BYTES, PUBLICATION_PROJECT_TARGET_BINDINGS, PUBLICATION_TARGET_BINDINGS,
@@ -69,6 +69,7 @@ export function isExcludedManagedPath(
   if (target === 'pi' && binding === '.pi' && relativePath === 'agent/settings.json') return true;
   if (target === 'copilot' && binding === '.copilot' && relativePath === 'settings.json') return true;
   if (scope === 'home' && target === 'codex' && binding === '.codex' && relativePath === '.evcrate.json') return true;
+  if (scope === 'home' && target === 'vscode' && binding === '.evcrate-vscode' && relativePath === '.evcrate.json') return true;
   return false;
 }
 
@@ -181,6 +182,9 @@ export function validateOwnershipRecord(
   }
   if (value.build_manifest_digest !== null
     && (typeof value.build_manifest_digest !== 'string' || !HASH_PATTERN.test(value.build_manifest_digest))) {
+    fail('PUBLICATION_FAILED');
+  }
+  if ((value.build_manifest_path === null) !== (value.build_manifest_digest === null)) {
     fail('PUBLICATION_FAILED');
   }
   const managedHashes = validateManagedHashes(value.managed_hashes, expectedScope);
@@ -479,8 +483,8 @@ export function adoptIntentMatches(
   destinationRoot: string,
   scope: PublicationScope,
   projectIdentity: string | null
-): { readonly ownership: OwnershipRecord | null; readonly adoptedCount: number } {
-  if (intent === null) return { ownership: existingOwnership, adoptedCount: 0 };
+): { readonly ownership: OwnershipRecord | null; readonly adoptedCount: number; readonly hashUpdated: boolean } {
+  if (intent === null) return { ownership: existingOwnership, adoptedCount: 0, hashUpdated: false };
   const resolvedDest = resolve(destinationRoot);
   const managed: Record<string, Record<string, Record<string, string | null>>> = {};
   if (existingOwnership !== null) {
@@ -494,6 +498,7 @@ export function adoptIntentMatches(
   const selected = new Set<PersistedTarget>(existingOwnership?.selected_targets ?? []);
   const bindingOrder = new Set<string>(existingOwnership?.binding_order ?? []);
   let adoptedCount = 0;
+  let hashUpdated = false;
 
   for (const [targetName, targetRecord] of Object.entries(intent.targets)) {
     if (!PERSISTED_TARGETS.includes(targetName as PersistedTarget)) continue;
@@ -503,7 +508,8 @@ export function adoptIntentMatches(
         if (isExcludedManagedPath(targetName, scope, binding, relPath)) continue;
         let destPath: string;
         try {
-          destPath = join(resolvedDest, publicationStateDestination(binding, relPath, scope));
+          destPath = containedPath(resolvedDest, publicationStateDestination(binding, relPath, scope), true);
+          assertNoSymlinkAncestors(destPath);
         } catch { continue; }
         let stat: ReturnType<typeof lstatSync>;
         try { stat = lstatSync(destPath); } catch { continue; }
@@ -513,7 +519,9 @@ export function adoptIntentMatches(
         if (!digests.includes(currentHash)) continue;
         managed[targetName] ??= {};
         managed[targetName][binding] ??= {};
-        if (managed[targetName][binding][relPath] === undefined) adoptedCount += 1;
+        const previousHash = managed[targetName][binding][relPath];
+        if (previousHash === undefined) adoptedCount += 1;
+        else if (previousHash !== currentHash) hashUpdated = true;
         managed[targetName][binding][relPath] = currentHash;
         targetAdopted = true;
       }
@@ -525,7 +533,7 @@ export function adoptIntentMatches(
   }
 
   if (existingOwnership === null && adoptedCount === 0) {
-    return { ownership: null, adoptedCount: 0 };
+    return { ownership: null, adoptedCount: 0, hashUpdated: false };
   }
   const frozenManaged: Record<string, Readonly<Record<string, Readonly<Record<string, string | null>>>>> = {};
   for (const [targetName, bindings] of Object.entries(managed)) {
@@ -549,7 +557,7 @@ export function adoptIntentMatches(
     build_manifest_digest: existingOwnership?.build_manifest_digest ?? intent.build_manifest_digest,
     status: 'complete'
   });
-  return { ownership, adoptedCount };
+  return { ownership, adoptedCount, hashUpdated };
 }
 
 function sweepSingleDirNonRecursive(dir: string): number {
@@ -613,12 +621,25 @@ function sweepRootRecursive(root: string, maxDepth: number): number {
   return removed;
 }
 
+function resolveSafeRelativeDir(destRoot: string, relDir: string): string | null {
+  let normalized: string;
+  try { normalized = normalizeRelativePath(relDir); } catch { return null; }
+  let current = destRoot;
+  for (const segment of normalized.split('/')) {
+    current = join(current, segment);
+    let stat: ReturnType<typeof lstatSync>;
+    try { stat = lstatSync(current); } catch { return null; }
+    if (stat.isSymbolicLink() || !stat.isDirectory()) return null;
+  }
+  return current;
+}
+
 /**
  * Safe temp-file sweep for `publish --clean`:
  * - sweeps `stateRoot` non-recursively (catches killed intent.json/ownership.json temp writes);
  * - sweeps project document parent dirs derived from PUBLICATION_PROJECT_TARGET_BINDINGS non-recursively;
- * - sweeps only owned/intended harness directory roots recursively, skipping symlinks & ignored dirs
- *   (node_modules, __pycache__) with PUBLICATION_TRAVERSAL_LIMITS.maxDepth.
+ * - sweeps only owned/intended harness directory roots recursively, skipping symlinks (including intermediate
+ *   components) & ignored dirs (node_modules, __pycache__) with PUBLICATION_TRAVERSAL_LIMITS.maxDepth.
  */
 export function sweepEvcrateTempFiles(
   stateRoot: string,
@@ -626,26 +647,38 @@ export function sweepEvcrateTempFiles(
   scope: PublicationScope,
   harnessRoots: readonly string[]
 ): number {
-  let removed = sweepSingleDirNonRecursive(resolve(stateRoot));
+  let removed = 0;
+  try {
+    assertNoSymlinkAncestors(stateRoot);
+    removed = sweepSingleDirNonRecursive(resolve(stateRoot));
+  } catch { /* refuse symlinked stateRoot */ }
   const dest = resolve(destinationRoot);
+  try { assertNoSymlinkAncestors(dest); } catch { return removed; }
   if (scope === 'project') {
     const docParents = new Set<string>();
     for (const bindings of Object.values(PUBLICATION_PROJECT_TARGET_BINDINGS)) {
       for (const binding of bindings) {
         if (binding.includes('.md') || binding.endsWith('.json')) {
-          docParents.add(resolve(dirname(join(dest, binding))));
+          const parent = dirname(binding);
+          if (parent === '.') {
+            docParents.add('.');
+          } else {
+            docParents.add(parent.replaceAll('\\', '/'));
+          }
         }
       }
     }
-    for (const parent of docParents) {
-      removed += sweepSingleDirNonRecursive(parent);
+    for (const relParent of docParents) {
+      const fullParent = relParent === '.' ? dest : resolveSafeRelativeDir(dest, relParent);
+      if (fullParent === null) continue;
+      removed += sweepSingleDirNonRecursive(fullParent);
     }
   }
   const visitedRoots = new Set<string>();
   for (const relRoot of harnessRoots) {
     if (relRoot.endsWith('.md') || relRoot.endsWith('.json')) continue;
-    const full = resolve(join(dest, relRoot));
-    if (visitedRoots.has(full) || !existsSync(full)) continue;
+    const full = resolveSafeRelativeDir(dest, relRoot);
+    if (full === null || visitedRoots.has(full)) continue;
     visitedRoots.add(full);
     removed += sweepRootRecursive(full, PUBLICATION_TRAVERSAL_LIMITS.maxDepth);
   }

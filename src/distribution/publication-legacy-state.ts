@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { ControlPlaneError } from '../errors/control-plane-error.js';
-import { assertNoSymlinkAncestors, normalizeRelativePath } from '../filesystem/paths.js';
+import { assertNoSymlinkAncestors, containedPath, isContained, normalizeRelativePath } from '../filesystem/paths.js';
 import { isPlainObject, parseJsonDocument } from '../protocol/json.js';
 import {
   MAX_PUBLICATION_STATE_BYTES, PUBLICATION_TARGET_BINDINGS,
@@ -20,6 +20,25 @@ export const PUBLICATION_JOURNAL_NAME = 'publication-journal.json';
 export const LEGACY_CLEANUP_FILE = '.legacy-cleanup.json';
 const RELEASE_MARKER_NAME = 'release-marker.json';
 const HASH_PATTERN = /^[a-f0-9]{64}$/u;
+const HOME_WORKSPACE_NAME = /^release-[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+const PROJECT_WORKSPACE_NAME = /^\.evcrate-publish-[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
+
+function isValidWorkspaceName(name: string, scope: PublicationScope): boolean {
+  return scope === 'project' ? PROJECT_WORKSPACE_NAME.test(name) : HOME_WORKSPACE_NAME.test(name);
+}
+
+function validateWorkspaceCandidate(
+  expectedBase: string,
+  candidate: string,
+  scope: PublicationScope
+): string | null {
+  const base = resolve(expectedBase);
+  const resolved = resolve(candidate);
+  if (!isContained(base, resolved)) return null;
+  const rel = relative(base, resolved).replaceAll('\\', '/');
+  if (!isValidWorkspaceName(rel, scope)) return null;
+  return resolved;
+}
 
 /**
  * Cleanup is not an active binding: only Antigravity's recorded Gemini
@@ -58,8 +77,12 @@ function safeUnlink(path: string): boolean {
  * Iterative symlink-safe recursive directory removal with NO 10k-node cap.
  * Refuses symlink root; unlinks symlink children without following them.
  */
-export function removeLegacyWorkspaceTree(rootPath: string): boolean {
+export function removeLegacyWorkspaceTree(rootPath: string, expectedBase?: string, scope?: PublicationScope): boolean {
   const root = resolve(rootPath);
+  if (expectedBase !== undefined && scope !== undefined) {
+    if (validateWorkspaceCandidate(expectedBase, root, scope) === null) fail('PATH_UNSAFE');
+  }
+  assertNoSymlinkAncestors(root);
   let rootStat: ReturnType<typeof lstatSync>;
   try { rootStat = lstatSync(root); } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
@@ -256,6 +279,7 @@ export function seedOwnershipFromLegacyMarker(
 
   if (version === 1 && marker.transaction_type === undefined) {
     if (scope !== 'home') fail('PATH_UNSAFE');
+    if (marker.status === 'none') return null;
     const source = marker.status === 'in_progress' ? marker.previous_managed_paths : marker.managed_paths;
     if (!isPlainObject(source)) return null;
     const mapped = mapPythonV1Ownership(source, scope);
@@ -318,15 +342,21 @@ export interface LegacyJournalImportResult {
   readonly corrupt: boolean;
   readonly seedOwnership: OwnershipRecord | null;
   readonly adoptedCount: number;
+  readonly hashUpdated: boolean;
   readonly workspaces: readonly string[];
 }
 
 /**
  * Safely reads a legacy publication-journal.json (v1-v4) for `publish --clean`:
+ * - Refuses symlinked journal or ancestors with PATH_UNSAFE.
+ * - Requires destination_root (v2-v4 & project) and project_identity (project).
+ * - Validates workspace paths against single-segment release-<id> / .evcrate-publish-<id> under expected base;
+ *   returns workspaces: [] when corrupt: true.
  * - Decodes v1 flat previous_managed_paths via publicationFlatOwnership vs v2-v4 nested via publicationStateOwnership.
  * - NEVER blindly unions journal.managed_paths; adopts ONLY operations[] where
- *   kind==='file' && (action==='create'||action==='update') && target!=='advisor-controller' && target!=='gemini'
- *   and the on-disk regular file exists with exact intendedHash match.
+ *   kind==='file' && (action==='create'||action==='update') && target!=='advisor-controller' && target!=='gemini',
+ *   binding is active for (target, scope), relativePath normalizes safely, and contained on-disk regular file
+ *   matches intendedHash.
  */
 export function importLegacyJournalForClean(
   stateRoot: string,
@@ -336,43 +366,56 @@ export function importLegacyJournalForClean(
   baseOwnership: OwnershipRecord | null
 ): LegacyJournalImportResult {
   const journalPath = join(stateRoot, PUBLICATION_JOURNAL_NAME);
+  assertNoSymlinkAncestors(journalPath);
   let stat: ReturnType<typeof lstatSync>;
   try { stat = lstatSync(journalPath); } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return { exists: false, corrupt: false, seedOwnership: baseOwnership, adoptedCount: 0, workspaces: [] };
+      return { exists: false, corrupt: false, seedOwnership: baseOwnership, adoptedCount: 0, hashUpdated: false, workspaces: [] };
     }
-    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, workspaces: [] };
+    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, hashUpdated: false, workspaces: [] };
   }
-  if (stat.isSymbolicLink() || !stat.isFile() || Number(stat.size) > MAX_PUBLICATION_STATE_BYTES) {
-    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, workspaces: [] };
+  if (stat.isSymbolicLink()) fail('PATH_UNSAFE');
+  if (!stat.isFile() || Number(stat.size) > MAX_PUBLICATION_STATE_BYTES) {
+    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, hashUpdated: false, workspaces: [] };
   }
   let parsed: unknown;
   try {
     parsed = parseJsonDocument(readFileSync(journalPath), MAX_PUBLICATION_STATE_BYTES);
   } catch {
-    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, workspaces: [] };
+    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, hashUpdated: false, workspaces: [] };
   }
   if (!isPlainObject(parsed) || parsed.transaction_type !== 'target-publication') {
-    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, workspaces: [] };
+    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, hashUpdated: false, workspaces: [] };
   }
   const version = parsed.schema_version;
   if (version !== 1 && version !== 2 && version !== 3 && version !== 4) {
-    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, workspaces: [] };
+    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, hashUpdated: false, workspaces: [] };
   }
   const journalScope = version === 1 ? (parsed.scope === 'project' ? 'project' : 'home') : parsed.scope;
   if (journalScope !== scope) fail('PATH_UNSAFE');
+  const requireDestination = version >= 2 || scope === 'project';
+  if (requireDestination && typeof parsed.destination_root !== 'string') fail('PATH_UNSAFE');
   if (typeof parsed.destination_root === 'string' && resolve(parsed.destination_root) !== resolve(destinationRoot)) {
     fail('PATH_UNSAFE');
   }
-  if (scope === 'project' && typeof parsed.project_identity === 'string' && parsed.project_identity !== projectIdentity) {
+  if (scope === 'project' && (typeof parsed.project_identity !== 'string' || parsed.project_identity !== projectIdentity)) {
     fail('PATH_UNSAFE');
   }
 
+  const workspaceBase = scope === 'project' ? resolve(destinationRoot) : resolve(stateRoot);
   const workspaces: string[] = [];
-  if (typeof parsed.workspace_root === 'string' && parsed.workspace_root) {
-    workspaces.push(resolve(parsed.workspace_root));
-  } else if (typeof parsed.transaction_dir === 'string' && parsed.transaction_dir) {
-    workspaces.push(resolve(join(stateRoot, parsed.transaction_dir)));
+  if (parsed.workspace_root !== undefined && parsed.workspace_root !== null) {
+    if (typeof parsed.workspace_root !== 'string') fail('PATH_UNSAFE');
+    const validated = validateWorkspaceCandidate(workspaceBase, parsed.workspace_root, scope);
+    if (validated === null) fail('PATH_UNSAFE');
+    assertNoSymlinkAncestors(validated);
+    workspaces.push(validated);
+  } else if (parsed.transaction_dir !== undefined && parsed.transaction_dir !== null) {
+    if (typeof parsed.transaction_dir !== 'string') fail('PATH_UNSAFE');
+    const validated = validateWorkspaceCandidate(workspaceBase, join(workspaceBase, parsed.transaction_dir), scope);
+    if (validated === null) fail('PATH_UNSAFE');
+    assertNoSymlinkAncestors(validated);
+    workspaces.push(validated);
   }
 
   const managedHashes: Record<string, Record<string, Record<string, string | null>>> = {};
@@ -405,10 +448,11 @@ export function importLegacyJournalForClean(
       }
     }
   } catch {
-    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, workspaces };
+    return { exists: true, corrupt: true, seedOwnership: baseOwnership, adoptedCount: 0, hashUpdated: false, workspaces: [] };
   }
 
   let adoptedCount = 0;
+  let hashUpdated = false;
   const resolvedDest = resolve(destinationRoot);
   if (Array.isArray(parsed.operations)) {
     for (const op of parsed.operations) {
@@ -418,10 +462,15 @@ export function importLegacyJournalForClean(
       if (typeof op.target !== 'string' || !PERSISTED_TARGETS.includes(op.target as PersistedTarget)) continue;
       if (typeof op.binding !== 'string' || typeof op.relativePath !== 'string') continue;
       if (typeof op.intendedHash !== 'string' || !HASH_PATTERN.test(op.intendedHash)) continue;
-      if (isExcludedManagedPath(op.target, scope, op.binding, op.relativePath)) continue;
+      const allowedBindings = publicationStateBindings(op.target as PersistedTarget, scope, 'current');
+      if (!allowedBindings.includes(op.binding)) continue;
+      let normalizedRel: string;
+      try { normalizedRel = normalizeRelativePath(op.relativePath); } catch { continue; }
+      if (isExcludedManagedPath(op.target, scope, op.binding, normalizedRel)) continue;
       let destPath: string;
       try {
-        destPath = join(resolvedDest, publicationStateDestination(op.binding, op.relativePath, scope));
+        destPath = containedPath(resolvedDest, publicationStateDestination(op.binding, normalizedRel, scope), true);
+        assertNoSymlinkAncestors(destPath);
       } catch { continue; }
       let fileStat: ReturnType<typeof lstatSync>;
       try { fileStat = lstatSync(destPath); } catch { continue; }
@@ -431,8 +480,10 @@ export function importLegacyJournalForClean(
       if (currentHash !== op.intendedHash) continue;
       managedHashes[op.target] ??= {};
       managedHashes[op.target][op.binding] ??= {};
-      if (managedHashes[op.target][op.binding][op.relativePath] === undefined) adoptedCount += 1;
-      managedHashes[op.target][op.binding][op.relativePath] = currentHash;
+      const previousHash = managedHashes[op.target][op.binding][normalizedRel];
+      if (previousHash === undefined) adoptedCount += 1;
+      else if (previousHash !== currentHash) hashUpdated = true;
+      managedHashes[op.target][op.binding][normalizedRel] = currentHash;
     }
   }
 
@@ -447,30 +498,36 @@ export function importLegacyJournalForClean(
     scope, destinationRoot, projectIdentity, releaseId,
     managedHashes, legacy, manifestPath, manifestDigest
   );
-  return { exists: true, corrupt: false, seedOwnership, adoptedCount, workspaces };
+  return { exists: true, corrupt: false, seedOwnership, adoptedCount, hashUpdated, workspaces };
 }
 
 export function collectMarkerWorkspaces(
   marker: Record<string, unknown> | null, stateRoot: string, destinationRoot: string, scope: PublicationScope
 ): readonly string[] {
   if (marker === null) return [];
-  const names = new Set<string>();
+  const base = scope === 'project' ? resolve(destinationRoot) : resolve(stateRoot);
+  const valid = new Set<string>();
   const records = [marker, publicationMarkerRecord(marker, 'shared'), publicationMarkerRecord(marker, 'harness')];
   for (const record of records) {
     if (record === null) continue;
     for (const key of ['release_id', 'retained_release_id'] as const) {
       const id = record[key];
       if (typeof id === 'string' && id) {
-        names.add(scope === 'project' ? `.evcrate-publish-${id}` : `release-${id}`);
+        const name = scope === 'project' ? `.evcrate-publish-${id}` : `release-${id}`;
+        const validated = validateWorkspaceCandidate(base, join(base, name), scope);
+        if (validated !== null) valid.add(validated);
       }
     }
-    if (typeof record.workspace_name === 'string' && record.workspace_name) names.add(record.workspace_name);
+    if (typeof record.workspace_name === 'string' && record.workspace_name) {
+      const validated = validateWorkspaceCandidate(base, join(base, record.workspace_name), scope);
+      if (validated !== null) valid.add(validated);
+    }
     if (typeof record.transaction_dir === 'string' && record.transaction_dir && scope === 'home') {
-      names.add(record.transaction_dir);
+      const validated = validateWorkspaceCandidate(base, join(base, record.transaction_dir), scope);
+      if (validated !== null) valid.add(validated);
     }
   }
-  const base = scope === 'project' ? resolve(destinationRoot) : resolve(stateRoot);
-  return [...names].map((name) => join(base, name));
+  return [...valid];
 }
 
 export function deleteLegacyTransientFiles(stateRoot: string, includeReleaseMarker: boolean): number {

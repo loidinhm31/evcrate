@@ -17,12 +17,13 @@ import {
 } from './publication-legacy-state.js';
 import {
   adoptIntentMatches, countOwnedPaths, deleteIntent, fromManagedOwnership, isExcludedManagedPath,
-  mergeIntentHashes, readOptionalIntent, readOptionalOwnership, sweepEvcrateTempFiles,
+  isIntentHashMatch, mergeIntentHashes, readOptionalIntent, readOptionalOwnership, sweepEvcrateTempFiles,
   toPriorManagedOwnership, writeIntentAtomic, writeOwnershipAtomic,
   type IntentHashesMap, type IntentRecord, type IntentTargetRecord, type OwnershipRecord
 } from './publication-state.js';
 import {
-  MAX_PUBLICATION_RESULT_BYTES, PUBLICATION_CHANGES_MODES, buildTargetSummaries,
+  MAX_PUBLICATION_RESULT_BYTES, PUBLICATION_CHANGES_MODES, PUBLICATION_PROJECT_TARGET_BINDINGS,
+  PUBLICATION_TARGET_BINDINGS, buildTargetSummaries,
   publicationFlatOwnership, publicationStateLayout, publicationStateTargets,
   validatePublishApplyResultPayload,
   type ApplyPhaseRecord, type CleanRequestPayload, type CleanResultPayload, type DryRunPhaseRecord,
@@ -199,6 +200,7 @@ function assertLegacyMarkerForScope(
     return;
   }
   if (marker.schema_version === 1) {
+    if (marker.status === 'none') return;
     assertSettledRecord(marker);
   }
 }
@@ -411,7 +413,8 @@ function removeEmptyStateDirectory(dir: string): void {
 function buildIntentRecord(
   plan: PublicationPhasePlan,
   releaseId: string,
-  existingIntent: IntentRecord | null
+  existingIntent: IntentRecord | null,
+  priorIntentHashes: IntentHashesMap
 ): IntentRecord {
   const mergedTargets: Record<string, IntentTargetRecord> = { ...(existingIntent?.targets ?? {}) };
   for (const target of plan.selectedTargets) {
@@ -429,7 +432,9 @@ function buildIntentRecord(
           digests.push(op.intendedHash);
         }
         if ((op.action === 'update' || op.action === 'delete')
-          && typeof op.beforeSnapshot.hash === 'string' && !digests.includes(op.beforeSnapshot.hash)) {
+          && typeof op.beforeSnapshot.hash === 'string'
+          && isIntentHashMatch(priorIntentHashes, op.target, op.binding, op.relativePath, op.beforeSnapshot.hash)
+          && !digests.includes(op.beforeSnapshot.hash)) {
           digests.push(op.beforeSnapshot.hash);
         }
         if (digests.length === 0) continue;
@@ -493,7 +498,7 @@ function applyConvergent(
     }
   }
   if (work.length > 0) {
-    const intentRecord = buildIntentRecord(plan, releaseId, state.intent);
+    const intentRecord = buildIntentRecord(plan, releaseId, state.intent, state.intentHashes);
     writeIntentAtomic(stateRoot, intentRecord);
   }
   const touchedDirs = new Set<string>();
@@ -559,12 +564,30 @@ function applyConvergent(
     status: 'complete'
   });
   writeOwnershipAtomic(stateRoot, ownershipRecord);
-  deleteIntent(stateRoot);
+  if (state.intent !== null) {
+    const remainingTargets: Record<string, IntentTargetRecord> = {};
+    for (const [targetName, targetRecord] of Object.entries(state.intent.targets)) {
+      if (!plan.selectedTargets.includes(targetName as PublicationPlan['selectedTargets'][number])) {
+        remainingTargets[targetName] = targetRecord;
+      }
+    }
+    if (Object.keys(remainingTargets).length > 0) {
+      writeIntentAtomic(stateRoot, Object.freeze({
+        ...state.intent,
+        targets: Object.freeze(remainingTargets)
+      }));
+    } else {
+      deleteIntent(stateRoot);
+    }
+  } else if (work.length > 0) {
+    deleteIntent(stateRoot);
+  }
   if (state.marker !== null) {
     const legacyWorkspaces = collectMarkerWorkspaces(state.marker, stateRoot, plan.destinationRoot, plan.scope);
     deleteLegacyTransientFiles(stateRoot, true);
     for (const workspace of legacyWorkspaces) {
-      try { removeLegacyWorkspaceTree(workspace); } catch { /* best-effort cleanup */ }
+      try { removeLegacyWorkspaceTree(workspace, plan.scope === 'project' ? plan.destinationRoot : stateRoot, plan.scope); }
+      catch { /* best-effort cleanup */ }
     }
   } else if (existsSync(join(stateRoot, LEGACY_CLEANUP_FILE))) {
     try { unlinkSync(join(stateRoot, LEGACY_CLEANUP_FILE)); } catch { /* best-effort cleanup */ }
@@ -671,8 +694,10 @@ export function publishApply(
 }
 
 function collectSweepHarnessRoots(
+  scope: PublicationScope,
   ownership: OwnershipRecord | null,
-  intent: IntentRecord | null
+  intent: IntentRecord | null,
+  corruptTransient: boolean
 ): readonly string[] {
   const roots = new Set<string>();
   if (ownership !== null) {
@@ -688,6 +713,12 @@ function collectSweepHarnessRoots(
   if (intent !== null) {
     for (const targetRecord of Object.values(intent.targets)) {
       for (const binding of targetRecord.binding_order) roots.add(binding);
+    }
+  }
+  if (corruptTransient) {
+    const table = scope === 'home' ? PUBLICATION_TARGET_BINDINGS : PUBLICATION_PROJECT_TARGET_BINDINGS;
+    for (const bindings of Object.values(table)) {
+      for (const binding of bindings) roots.add(binding);
     }
   }
   return [...roots];
@@ -723,78 +754,76 @@ export function cleanPublication(
   return withPublishLock(stateRoot, () => {
     const existingOwnership = readOptionalOwnership(stateRoot, request.scope, destinationRoot, request.projectIdentity);
 
-    let marker: Record<string, unknown> | null = null;
-    let corruptMarker = false;
-    const rawMarkerPath = markerPath(stateRoot);
-    if (lstatSync(rawMarkerPath, { throwIfNoEntry: false }) !== undefined) {
-      try {
-        marker = readOptionalPublicationMarker(rawMarkerPath);
-        if (marker !== null) {
-          if (request.scope === 'project') {
-            assertProjectMarkerBinding(marker, destinationRoot, stateRoot, request.projectIdentity!);
-          } else if (marker.schema_version === 2 || marker.schema_version === 3) {
-            if (marker.scope !== 'home') fail('PATH_UNSAFE');
-          } else if (marker.transaction_type === 'target-publication' && marker.scope !== undefined) {
-            fail('PATH_UNSAFE');
-          }
+    // Fail closed on corrupt release-marker.json (never delete a corrupt ownership ledger).
+    const marker = readOptionalPublicationMarker(markerPath(stateRoot));
+    if (marker !== null) {
+      if (request.scope === 'project') {
+        assertProjectMarkerBinding(marker, destinationRoot, stateRoot, request.projectIdentity!);
+      } else if (marker.schema_version === 2 || marker.schema_version === 3) {
+        if (marker.scope !== 'home') fail('PATH_UNSAFE');
+        const harnessRecord = publicationMarkerRecord(marker, 'harness');
+        if (harnessRecord !== null && typeof harnessRecord.destination_root === 'string'
+          && resolve(harnessRecord.destination_root) !== resolve(destinationRoot)) {
+          fail('PATH_UNSAFE');
         }
-      } catch (error) {
-        if (error instanceof ControlPlaneError && error.code === 'PATH_UNSAFE') throw error;
-        marker = null;
-        corruptMarker = true;
+      } else if (marker.transaction_type === 'target-publication' && marker.scope !== undefined) {
+        fail('PATH_UNSAFE');
       }
     }
 
+    let corruptTransient = false;
     let intent: IntentRecord | null = null;
     try {
       intent = readOptionalIntent(stateRoot, request.scope, destinationRoot, request.projectIdentity);
     } catch (error) {
       if (error instanceof ControlPlaneError && error.code === 'PATH_UNSAFE') throw error;
       intent = null;
+      corruptTransient = true;
     }
 
     let seedOwnership = existingOwnership;
     if (seedOwnership === null && marker !== null) {
-      try {
-        seedOwnership = seedOwnershipFromLegacyMarker(marker, request.scope, destinationRoot, request.projectIdentity);
-      } catch (error) {
-        if (error instanceof ControlPlaneError && error.code === 'PATH_UNSAFE') throw error;
-        corruptMarker = true;
-        seedOwnership = null;
-      }
+      seedOwnership = seedOwnershipFromLegacyMarker(marker, request.scope, destinationRoot, request.projectIdentity);
     }
 
     const journalResult = importLegacyJournalForClean(
       stateRoot, request.scope, destinationRoot, request.projectIdentity, seedOwnership
     );
+    if (journalResult.corrupt) corruptTransient = true;
     let currentOwnership = journalResult.seedOwnership;
     let adoptedCount = journalResult.adoptedCount;
+    let hashUpdated = journalResult.hashUpdated;
 
     const intentAdopted = adoptIntentMatches(
       currentOwnership, intent, destinationRoot, request.scope, request.projectIdentity
     );
     currentOwnership = intentAdopted.ownership;
     adoptedCount += intentAdopted.adoptedCount;
+    hashUpdated = hashUpdated || intentAdopted.hashUpdated;
 
     if (currentOwnership !== null && countOwnedPaths(currentOwnership) > 0
-      && (existingOwnership === null || adoptedCount > 0)) {
+      && (existingOwnership === null || adoptedCount > 0 || hashUpdated)) {
       writeOwnershipAtomic(stateRoot, currentOwnership);
     }
 
-    let removedLegacyCount = deleteLegacyTransientFiles(stateRoot, marker !== null || corruptMarker);
+    let removedLegacyCount = deleteLegacyTransientFiles(stateRoot, marker !== null);
+    const workspaceBase = request.scope === 'project' ? destinationRoot : stateRoot;
     const workspaceSet = new Set<string>([
       ...collectMarkerWorkspaces(marker, stateRoot, destinationRoot, request.scope),
       ...journalResult.workspaces
     ]);
     for (const workspace of workspaceSet) {
       try {
-        if (removeLegacyWorkspaceTree(workspace)) removedLegacyCount += 1;
-      } catch { /* best-effort workspace removal */ }
+        if (removeLegacyWorkspaceTree(workspace, workspaceBase, request.scope)) removedLegacyCount += 1;
+      } catch (error) {
+        if (error instanceof ControlPlaneError && error.code === 'PATH_UNSAFE') throw error;
+        /* best-effort workspace removal */
+      }
     }
 
-    const harnessRoots = collectSweepHarnessRoots(currentOwnership, intent);
+    const harnessRoots = collectSweepHarnessRoots(request.scope, currentOwnership, intent, corruptTransient);
     const removedTempCount = sweepEvcrateTempFiles(stateRoot, destinationRoot, request.scope, harnessRoots);
-    const didWork = adoptedCount > 0 || removedTempCount > 0 || removedLegacyCount > 0;
+    const didWork = adoptedCount > 0 || hashUpdated || removedTempCount > 0 || removedLegacyCount > 0;
     return Object.freeze({
       scope: request.scope,
       projectIdentity: request.projectIdentity,

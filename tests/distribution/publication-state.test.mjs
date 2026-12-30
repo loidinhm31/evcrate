@@ -299,21 +299,26 @@ test('double-interrupt keeps intent hashes; corrupt transient files cleaned whil
   const ownedBefore = readOptionalOwnership(projectState, 'project', project, identity);
   assert.equal(ownedBefore.schema_version, 4);
 
-  // Simulate corrupt transient intent.json, legacy journal, and legacy release-marker.json.
+  // Simulate corrupt transient intent.json and legacy journal (cleaned) while preserving valid ownership.json.
   writeFileSync(join(projectState, INTENT_FILE_NAME), '{');
   writeFileSync(join(projectState, PUBLICATION_JOURNAL_NAME), '{');
-  writeFileSync(join(projectState, 'release-marker.json'), '{');
   assert.throws(() => publishDryRun(context, request), (err) => err?.code === 'RECOVERY_FAILED');
 
   const cleaned = cleanPublication(context, { scope: 'project', projectIdentity: identity });
   assert.equal(cleaned.action, 'cleaned');
-  assert.equal(cleaned.removedLegacyCount, 3);
+  assert.equal(cleaned.removedLegacyCount, 2);
   assert.equal(existsSync(join(projectState, INTENT_FILE_NAME)), false);
   assert.equal(existsSync(join(projectState, PUBLICATION_JOURNAL_NAME)), false);
-  assert.equal(existsSync(join(projectState, 'release-marker.json')), false);
   // Valid ownership.json preserved verbatim.
   const ownedAfter = readOptionalOwnership(projectState, 'project', project, identity);
   assert.deepEqual(ownedAfter, ownedBefore);
+
+  // H1: corrupt release-marker.json fails closed with PUBLICATION_FAILED and is NOT deleted by clean.
+  writeFileSync(join(projectState, 'release-marker.json'), '{');
+  assert.throws(() => cleanPublication(context, { scope: 'project', projectIdentity: identity }),
+    (err) => err?.code === 'PUBLICATION_FAILED');
+  assert.equal(existsSync(join(projectState, 'release-marker.json')), true);
+  rmSync(join(projectState, 'release-marker.json'));
 
   // Corrupt ownership.json fails closed with PUBLICATION_FAILED and is never deleted by clean.
   writeFileSync(join(projectState, OWNERSHIP_FILE_NAME), '{');
@@ -374,4 +379,236 @@ test('CAS_CONFLICT aborts without rollback when destination changes before write
   assert.equal(readFileSync(targetDest, 'utf8'), 'external-user-edit\n');
   assert.equal(existsSync(join(projectState, OWNERSHIP_FILE_NAME)), false);
   assert.equal(existsSync(join(project, '.omp')), true);
+});
+
+test('C1: legacy journal workspace escape and relativePath traversal fail safely without deleting victim data', (t) => {
+  const { root, context, identity, project, projectState } = makePublishContext(t, ['omp']);
+  mkdirSync(projectState, { recursive: true });
+  const victim = join(root, 'victim-user-data');
+  mkdirSync(victim, { recursive: true });
+  writeFileSync(join(victim, 'important.txt'), 'keep');
+  writeFileSync(join(projectState, PUBLICATION_JOURNAL_NAME), JSON.stringify({
+    schema_version: 4,
+    transaction_type: 'target-publication',
+    scope: 'project',
+    status: 'promoting',
+    release_id: 'evil-ws',
+    destination_root: project,
+    project_identity: identity,
+    workspace_root: victim,
+    selected_targets: ['omp'],
+    binding_order: ['.omp'],
+    previous_managed_paths: {},
+    operations: []
+  }));
+  assert.throws(() => cleanPublication(context, { scope: 'project', projectIdentity: identity }),
+    (err) => err?.code === 'PATH_UNSAFE');
+  assert.equal(existsSync(join(victim, 'important.txt')), true);
+
+  // relativePath traversal in operations[] must not escape destinationRoot or poison ownership.
+  const outsideFile = join(root, 'outside.txt');
+  const outsideDigest = hashBytes(new TextEncoder().encode('secret\n'));
+  writeFileSync(outsideFile, 'secret\n');
+  writeFileSync(join(projectState, PUBLICATION_JOURNAL_NAME), JSON.stringify({
+    schema_version: 4,
+    transaction_type: 'target-publication',
+    scope: 'project',
+    status: 'promoting',
+    release_id: 'evil-op',
+    destination_root: project,
+    project_identity: identity,
+    selected_targets: ['omp'],
+    binding_order: ['.omp'],
+    previous_managed_paths: {},
+    operations: [
+      { kind: 'file', action: 'create', target: 'omp', binding: '.omp', relativePath: '../../outside.txt', intendedHash: outsideDigest },
+      { kind: 'file', action: 'create', target: 'omp', binding: '.bad-binding', relativePath: 'a.md', intendedHash: outsideDigest }
+    ]
+  }));
+  const imported = importLegacyJournalForClean(projectState, 'project', project, identity, null);
+  assert.equal(imported.adoptedCount, 0);
+  assert.equal(imported.seedOwnership, null);
+  // Corrupt journal must return empty workspaces list.
+  writeFileSync(join(projectState, PUBLICATION_JOURNAL_NAME), JSON.stringify({
+    schema_version: 4,
+    transaction_type: 'target-publication',
+    scope: 'project',
+    status: 'promoting',
+    release_id: 'bad-targets',
+    destination_root: project,
+    project_identity: identity,
+    workspace_root: join(project, '.evcrate-publish-bad-targets'),
+    selected_targets: ['nonexistent-target'],
+    binding_order: ['.omp']
+  }));
+  const corruptImported = importLegacyJournalForClean(projectState, 'project', project, identity, null);
+  assert.equal(corruptImported.corrupt, true);
+  assert.deepEqual(corruptImported.workspaces, []);
+});
+
+test('C2: committing foreign target preserves pending intent.json for killed reject-binding target', (t) => {
+  const { root, home, state, project } = makeSandbox(t);
+  const vscodeCtx = resolveInvocationContext({
+    packageRoot: PACKAGE_ROOT, cwd: project, projectRoot: project, targets: ['vscode'],
+    env: { EVCRATE_HOME: home, EVCRATE_STATE_HOME: state }
+  });
+  const claudeCtx = resolveInvocationContext({
+    packageRoot: PACKAGE_ROOT, cwd: project, projectRoot: project, targets: ['claude'],
+    env: { EVCRATE_HOME: home, EVCRATE_STATE_HOME: state }
+  });
+  const identity = resolvePublicationProjectContext(vscodeCtx).projectIdentity;
+  const projectState = join(vscodeCtx.stateRoot, 'project-publication', identity);
+
+  let opCount = 0;
+  assert.throws(() => publishApply(vscodeCtx, {
+    hooks: {
+      beforeOperation() {
+        if (opCount === 1) throw new Error('kill vscode at op 1');
+        opCount += 1;
+      }
+    }
+  }, { scope: 'project', selectedTargets: ['vscode'] }), (err) => err?.code === 'PUBLICATION_FAILED');
+  assert.equal(existsSync(join(projectState, INTENT_FILE_NAME)), true);
+
+  // Committing unrelated claude target must keep vscode pending intent intact.
+  const claudeRes = publishApply(claudeCtx, {}, { scope: 'project', selectedTargets: ['claude'] });
+  assert.equal(claudeRes.phases[0].status, 'committed');
+  const retainedIntent = readOptionalIntent(projectState, 'project', project, identity);
+  assert.ok(retainedIntent !== null);
+  assert.ok(Object.hasOwn(retainedIntent.targets, 'vscode'));
+  assert.equal(Object.hasOwn(retainedIntent.targets, 'claude'), false);
+
+  // Retrying vscode converges without collision deadlock and removes intent.json.
+  const vscodeRes = publishApply(vscodeCtx, {}, { scope: 'project', selectedTargets: ['vscode'] });
+  assert.equal(vscodeRes.phases[0].status, 'committed');
+  assert.equal(existsSync(join(projectState, INTENT_FILE_NAME)), false);
+  assert.ok(root);
+});
+
+test('H2: killed publish before first write does not adopt unmanaged user file on non-reject target', (t) => {
+  const { context, identity, project, projectState } = makePublishContext(t, ['claude']);
+  mkdirSync(join(project, '.claude'), { recursive: true });
+  const userSettings = join(project, '.claude', 'settings.json');
+  writeFileSync(userSettings, '{"user":true}\n');
+
+  assert.throws(() => publishApply(context, {
+    hooks: {
+      beforeOperation() {
+        throw new Error('kill before op 0 writes');
+      }
+    }
+  }, { scope: 'project', selectedTargets: ['claude'] }), (err) => err?.code === 'PUBLICATION_FAILED');
+  assert.equal(readFileSync(userSettings, 'utf8'), '{"user":true}\n');
+
+  const cleaned = cleanPublication(context, { scope: 'project', projectIdentity: identity });
+  assert.equal(cleaned.adoptedCount, 0);
+  assert.equal(existsSync(join(projectState, OWNERSHIP_FILE_NAME)), false);
+});
+
+test('H3/M1/M2/M3/L2/L3: symlinked intermediate sweep skipped, corrupt intent sweeps target roots, vscode preserved, hashUpdated persisted, manifest pair validated, Python v1 none allowed', (t) => {
+  const { root, home, state, project } = makeSandbox(t);
+  const tmpName = `.evcrate-tmp-${process.pid}-fedcba9876543210.tmp`;
+
+  // H3: symlink/junction intermediate dir (.agents -> outsideAgents) must never be swept.
+  const outsideAgents = join(root, 'outside-agents');
+  mkdirSync(join(outsideAgents, 'rules'), { recursive: true });
+  writeFileSync(join(outsideAgents, 'rules', tmpName), 'external');
+  let linkedAgents = false;
+  try {
+    symlinkSync(outsideAgents, join(project, '.agents'), process.platform === 'win32' ? 'junction' : 'dir');
+    linkedAgents = true;
+  } catch { /* skip if unsupported */ }
+  const swept = sweepEvcrateTempFiles(state, project, 'project', ['.agents/skills']);
+  if (linkedAgents) {
+    assert.equal(swept, 0);
+    assert.equal(existsSync(join(outsideAgents, 'rules', tmpName)), true);
+  }
+
+  // M1: corrupt intent.json sweeps existing non-symlink target roots even without ownership.json.
+  const ctx = resolveInvocationContext({
+    packageRoot: PACKAGE_ROOT, cwd: project, projectRoot: project, targets: ['omp'],
+    env: { EVCRATE_HOME: home, EVCRATE_STATE_HOME: state }
+  });
+  const identity = resolvePublicationProjectContext(ctx).projectIdentity;
+  const projectState = join(ctx.stateRoot, 'project-publication', identity);
+  mkdirSync(projectState, { recursive: true });
+  mkdirSync(join(project, '.omp'), { recursive: true });
+  writeFileSync(join(project, '.omp', tmpName), 'orphan');
+  writeFileSync(join(projectState, INTENT_FILE_NAME), '{');
+  const m1Clean = cleanPublication(ctx, { scope: 'project', projectIdentity: identity });
+  assert.equal(m1Clean.action, 'cleaned');
+  assert.ok(m1Clean.removedTempCount >= 1);
+  assert.equal(existsSync(join(project, '.omp', tmpName)), false);
+
+  // M2: HOME vscode .evcrate-vscode/.evcrate.json is excluded from adoption.
+  mkdirSync(join(home, '.evcrate-vscode'), { recursive: true });
+  writeFileSync(join(home, '.evcrate-vscode', '.evcrate.json'), 'alpha\n');
+  const homeIntent = {
+    schema_version: 1,
+    scope: 'home',
+    project_identity: null,
+    destination_root: home,
+    release_id: 'rel-vscode-preserve',
+    build_manifest_path: '.evcrate/build-manifest.json',
+    build_manifest_digest: DIGEST_A,
+    targets: {
+      vscode: {
+        binding_order: ['.evcrate-vscode'],
+        intended_hashes: { '.evcrate-vscode': { '.evcrate.json': [DIGEST_A] } }
+      }
+    }
+  };
+  const m2Adopted = adoptIntentMatches(null, homeIntent, home, 'home', null);
+  assert.equal(m2Adopted.adoptedCount, 0);
+  assert.equal(m2Adopted.ownership, null);
+
+  // M3: interrupted update of already-owned path persists refreshed hash via hashUpdated.
+  mkdirSync(join(project, '.omp', 'agent'), { recursive: true });
+  writeFileSync(join(project, '.omp', 'agent', 'u.md'), 'beta\n');
+  const existingOwned = {
+    schema_version: 4,
+    scope: 'project',
+    project_identity: identity,
+    destination_root: project,
+    release_id: 'rel-u0',
+    selected_targets: ['omp'],
+    binding_order: ['.omp'],
+    managed_hashes: { omp: { '.omp': { 'agent/u.md': DIGEST_A } } },
+    build_manifest_path: '.evcrate/build-manifest.json',
+    build_manifest_digest: DIGEST_A,
+    status: 'complete'
+  };
+  writeOwnershipAtomic(projectState, existingOwned);
+  writeIntentAtomic(projectState, {
+    schema_version: 1,
+    scope: 'project',
+    project_identity: identity,
+    destination_root: project,
+    release_id: 'rel-u1',
+    build_manifest_path: '.evcrate/build-manifest.json',
+    build_manifest_digest: DIGEST_B,
+    targets: {
+      omp: {
+        binding_order: ['.omp'],
+        intended_hashes: { '.omp': { 'agent/u.md': [DIGEST_B, DIGEST_A] } }
+      }
+    }
+  });
+  const m3Clean = cleanPublication(ctx, { scope: 'project', projectIdentity: identity });
+  assert.equal(m3Clean.action, 'cleaned');
+  assert.equal(m3Clean.adoptedCount, 0);
+  const refreshed = readOptionalOwnership(projectState, 'project', project, identity);
+  assert.equal(refreshed.managed_hashes.omp['.omp']['agent/u.md'], DIGEST_B);
+
+  // L2: Python v1 marker with status 'none' returns null seed (not RECOVERY_FAILED).
+  assert.equal(seedOwnershipFromLegacyMarker({ schema_version: 1, status: 'none' }, 'home', home, null), null);
+
+  // L3: half-null build_manifest_path / build_manifest_digest is rejected.
+  writeFileSync(join(projectState, OWNERSHIP_FILE_NAME), JSON.stringify({
+    ...existingOwned,
+    build_manifest_path: '.evcrate/build-manifest.json',
+    build_manifest_digest: null
+  }));
+  assert.throws(() => readOptionalOwnership(projectState, 'project', project, identity),
+    (err) => err?.code === 'PUBLICATION_FAILED');
 });
