@@ -1,7 +1,7 @@
 ---
 title: "Simplify publication for scale via pre-intent convergence"
 description: "Replace rollback-heavy file-by-file publication with fast per-target verification, backward-compatible compact receipts, and pre-intent idempotent convergence (publish, or clean and republish)."
-status: pending
+status: in-progress
 priority: P1
 effort: 18h
 branch: feat/publish-convergence-plan
@@ -16,14 +16,14 @@ Owner directive (2026-12-30): **no rollback recovery — publish, or clean and r
 Supersedes `plans/261223-1745-publish-recovery/plan.md` owner decisions #1–#5 (automatic rollback-on-kill, `recovered-<id>/` copies, v1–v4 rollback). Preserves core safety: unmanaged collision refusal, ownership-based deletion, symlink rejection, pre-upgrade backup warnings, and cross-process locking. No `node:sqlite`.
 
 <!-- evcrate-progress:start -->
-Tasks: 0/14 completed; remaining: 14.
+Tasks: 4/14 completed; remaining: 10.
 <!-- evcrate-progress:end -->
 
 ## Phases
 
 | # | Phase | Status | Effort | Link |
 |---|---|---|---|---|
-| 1 | Hot-path I/O, per-target verify, baseline benchmark | Pending | 4h | [phase-01](./phase-01-hot-path-and-verification.md) |
+| 1 | Hot-path I/O, per-target verify, baseline benchmark | Completed | 4h | [phase-01](./phase-01-hot-path-and-verification.md) |
 | 2 | Compact receipts (`PROTOCOL_VERSION=1`), caps, CI split | Pending | 4h | [phase-02](./phase-02-protocol-v2-and-ceilings.md) |
 | 3 | Pre-intent convergence, `--clean`, legacy import, gates | Pending | 6h | [phase-03](./phase-03-convergence-engine-and-clean.md) |
 | 4 | 4-tier fast tests, 15k-file benchmarks, docs | Pending | 4h | [phase-04](./phase-04-fast-tests-benchmarks-and-docs.md) |

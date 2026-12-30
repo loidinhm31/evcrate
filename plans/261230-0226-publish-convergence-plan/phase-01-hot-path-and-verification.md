@@ -11,8 +11,9 @@
 ## Overview
 
 - **Priority:** P1 (universal win; establishes reproducible in-repo baseline before removing rollback)
-- **Status:** pending
+- **Status:** completed
 - **Effort:** 4h
+- **Evidence:** [phase1-comparison-summary.md](./benchmarks/phase1-comparison-summary.md) (4-cell `39eca1e6` vs `4d97463e`, `--warmup 1 --runs 3`, isolated `maxRSS`)
 - **Description:** Capture phase-instrumented baseline benchmarks, then remove compounding I/O amplification: per-file 1 MiB buffers, `Uint8Array.from` copy, `Buffer.from(bytes)` write copy (`atomic.ts:86`), array-allocating code-point sorts, repeated ancestor `lstatSync` walks above roots, aggregate $H$-target hashing, duplicate/triple reads & RAM copies, $O(F^2)$ stale-delete/leftover scans, and clean-project double planning — while keeping every `test:primitives` security and lock-sync invariant intact.
 
 ## Key Insights
@@ -145,10 +146,10 @@
 ]
 ```
 
-- [ ] <!-- evcrate-task:baseline-publish-benchmark --> Create phase-instrumented publish benchmark and record baseline
-- [ ] <!-- evcrate-task:single-pass-fs-hashing --> Reuse 64 KiB buffer, zero-copy reads/writes, zero-alloc sorts, safe symlink walks
-- [ ] <!-- evcrate-task:selected-target-verification --> Forward subsetKeys through verifyBuild while keeping aggregate key checks
-- [ ] <!-- evcrate-task:eliminate-duplicate-plan-io --> Remove duplicate reads, O(F^2) lookups, and double project planning
+- [x] <!-- evcrate-task:baseline-publish-benchmark --> Create phase-instrumented publish benchmark and record baseline
+- [x] <!-- evcrate-task:single-pass-fs-hashing --> Reuse 64 KiB buffer, zero-copy reads/writes, zero-alloc sorts, safe symlink walks
+- [x] <!-- evcrate-task:selected-target-verification --> Forward subsetKeys through verifyBuild while keeping aggregate key checks
+- [x] <!-- evcrate-task:eliminate-duplicate-plan-io --> Remove duplicate reads, O(F^2) lookups, and double project planning
 
 ## Success Criteria
 
