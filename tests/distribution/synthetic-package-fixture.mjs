@@ -109,7 +109,7 @@ function placeholderFileForTarget(sourceRoot, target, variant = 'v1') {
       writeUtf8(join(sourceRoot, '.github', 'copilot-instructions.md'), `# Copilot instructions ${marker}`);
       break;
     case 'vscode':
-      writeUtf8(join(sourceRoot, '.evcrate-vscode', 'plugin.json'), JSON.stringify({ name: 'evcrate', version: variant }) + '\n');
+      writeUtf8(join(sourceRoot, '.evcrate-vscode', 'plugin.json'), JSON.stringify({ name: 'evc', version: variant }) + '\n');
       writeUtf8(join(sourceRoot, '.evcrate-vscode', 'evcrate', 'scripts', 'vscode-session-context.cjs'), '#!/usr/bin/env node\nconsole.log("{}");\n');
       writeUtf8(join(sourceRoot, '.evcrate-vscode', 'evcrate', 'scripts', 'set-active-plan.cjs'), '#!/usr/bin/env node\n');
       writeUtf8(join(sourceRoot, '.evcrate-vscode', 'evcrate', 'examples', 'vscode-settings.example.json'), '{}\n');

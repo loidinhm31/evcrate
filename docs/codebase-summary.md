@@ -166,7 +166,8 @@ in HOME or project scope using a convergent engine (`src/distribution/publicatio
 `publication-state.ts`, `publication-legacy-state.ts`). It persists `ownership.json` v4
 and transient `intent.json` v1 (retired modules: `publication-recovery.ts`,
 `publication-file-plan.ts`, `publication-set-aside.ts`, `publication-recovery-evidence.ts`,
-`publication-cleanup.ts`; net Phase 3 delta: `-587` lines across 23 files).
+`publication-cleanup.ts`; net Phase 3 delta across `5d98a48c..7e2a5f8b`: `-4` lines
+including `+806` new test lines, initial `8f373544` alone was `-587`).
 Current HOME bindings follow the eight-entry `PUBLICATION_BINDING_ORDER`
 (`.agents/skills`, `.codex`, `.pi`, `.gemini/config`, `.omp`, `.claude`, `.copilot`,
 `.evcrate-vscode`, without `.evcrate/bin`). Default `changesMode: "summary"` emits

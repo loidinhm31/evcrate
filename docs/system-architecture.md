@@ -524,23 +524,26 @@ snapshot/digest feeds a single harness transaction in scalar `--scope home|proje
      their installation location, not project cwd. Runtime cwd is task context.
      Explicit session context retains atomic CAS v1 and bounded retention
      (7d, 256/project, 1024/user) with `set-active-plan.cjs`.
-2. **Transaction and safety**:
-   - Acquire only scope-derived harness locks and stage on the destination volume.
+2. **Convergence engine and safety**:
+   - Acquire only scope-derived harness locks and write atomic temp files (`.evcrate-tmp-<pid>-<16hex>.tmp`) directly beside each destination on the same volume.
      Reject unsafe ancestors, wrong kinds, containment escapes, overlaps,
-     unmanaged collisions, changed object/byte identities, and cross-volume promotion.
-   - Journal v4 uses `transaction_type: "target-publication"`,
-     `logical_phase: "harness"`, and exactly `records: {harness}`. Capture actual
-     workspace device/inode/parent identity before the first staged journal, then
-     persist that complete journal before destination mutation.
-   - Marker v3 has exact keys `schema_version`, `transaction_type`, `scope`,
-     `records`, with exactly `{harness}`. `readReleaseMarker` and `writeReleaseMarker`
-     (`src/filesystem/locking.ts`) support `schema_version` `1`, `2`, and `3` (`1 | 2 | 3`).
-     Carry forward only validated prior harness ownership, preserving unselected owned targets.
-   - Operations remain strict file operations with snapshot, backup, digest,
-     progress, intended/promoted consistency, and CAS checks. Optional
-     `cleanup: "retired-binding"` remains exact predecessor-owned harness-file
-     pruning, never whole-directory deletion.
-   - `progress/<n>.json` is written before file `<n>` is replaced, so a kill never leaves an unrecorded change.
+     unmanaged collisions (on reject-binding targets and migrated destinations),
+     changed object/byte identities (`CAS_CONFLICT`), and cross-volume promotion.
+   - `ownership.json` v4 is the durable ownership ledger (`managed_hashes`, optional
+     `legacy_ownership`, paired `build_manifest_path`/`build_manifest_digest`).
+     Transient `intent.json` v1 is written before destination mutation with per-target
+     `binding_order` and `intended_hashes` (at most 2 digests per path, carrying forward
+     prior-intent hashes on `update` and `delete`), excluding `sharedJson` and HOME
+     `preserve_paths` (`pi` `agent/settings.json`, `copilot` `settings.json`, HOME `codex`
+     and `vscode` `.evcrate.json`).
+   - Direct promotion batches `syncDirectory` per touched directory while keeping intentional
+     per-file `fsyncSync` durability on Linux (`src/filesystem/atomic.ts`). Deletions use
+     `unlinkSync` after `assertBefore` snapshot checks (never recursive delete). On commit,
+     `ownership.json` v4 writes atomically first, then only `plan.selectedTargets` are pruned
+     from `intent.json` (rewriting if other targets remain pending, deleting only when empty).
+   - `readReleaseMarker` and `writeReleaseMarker` (`src/filesystem/locking.ts`) stay intact
+     through `3.x` for legacy marker reads. Current HOME publication orders bindings via the
+     eight-entry `PUBLICATION_BINDING_ORDER` (without `.evcrate/bin`).
 3. **Public results and failures**:
    - Success/dry-run uses the existing resource-control v1 publication envelope (`PROTOCOL_VERSION = 1`)
      with one harness phase. Default `changesMode: "summary"` emits compact per-target counts and
@@ -559,30 +562,24 @@ snapshot/digest feeds a single harness transaction in scalar `--scope home|proje
    - **Durability note:** `src/filesystem/atomic.ts` retains intentional per-file `fsyncSync` on Linux
      for crash-safe atomic renames; directory `fsync` calls are batched per touched directory.
    - `261223-1745-publish-recovery` owner decisions #1–#5 are **superseded** by this convergence design.
-4. **Scope-isolated recovery**:
+4. **Scope-isolated cleanup and legacy migration**:
    - HOME state is `$HOME/.evcrate/publication/`; project state is
      `stateRoot/project-publication/<canonical SHA-256 project identity>`.
-     Project state storage grants no HOME publication/lock/recovery authority.
-   - Strict admitted journals v1/v2/v3 and markers v1/v2 retain original scope,
-     roots, ownership, digest, snapshot, backup, and progress admission.
-     `PREDECESSOR_BINDING_ORDER` (`.evcrate/bin`, `.gemini`, `.agents`, `.codex`, `.pi`,
-     `.gemini/config`, `.omp`, `.claude`, `.copilot`, `.evcrate-vscode`) retains historical
-     bindings for predecessor state admission and recovery, whereas current HOME publication
-     uses the eight-binding `PUBLICATION_BINDING_ORDER`. Recover an interrupted transaction
-     in its selected scope before ordinary marker conversion. Historical recovery may restore
-     transaction-authorized old bytes as data, never execute them. Ordinary publication preserves
-     old `.evcrate/bin` and user-owned data without scanning or deleting them.
-   - Python-era marker parsing is distinct from recovery: non-target-publication
-     active markers still fail closed. Separate existing
-     `.evcrate-promotion-journal.json` generic promotion recovery remains supported.
-   - Recovery can be killed and run again at any step. With a journal v2 or later that has workspace identity, it checks all
-     files before its first change; a file that changes after that check, or any other journal, can still stop it part-way.
-   - Proof that evcrate placed a file is its record plus the recorded identity. Without a record it is the published
-     content with the staged file gone from `stage/`; a created file with only that proof is moved aside, not removed.
-   - Any other file is the person's and stays, with a copy in the [`recovered` folder](./interactive-cli.md#the-recovered-folder).
-     Journals v1 or without workspace identity refuse it instead.
-   - Stop agent processes before recovery; no cross-scope search, permissive
-     parse fallback, invented provenance, or new transaction type.
+     Project state storage grants no HOME publication/lock/cleanup authority.
+   - `evcrate publish --clean` (and the `evcrate recover` alias through `3.x`, rejecting
+     non-null `releaseId`) returns `action: "none"` immediately when `stateRoot` is absent.
+     Otherwise it holds `publish.lock`, seeds `ownership.json` v4 from settled legacy
+     markers (`v1`–`v3`, including Python v1 across all 7 targets + `legacy_ownership`),
+     filters legacy `publication-journal.json` (`v1`–`v4`) strictly to `previous_managed_paths`
+     plus hash-matched `create`/`update` file operations (with containment checks on workspace
+     names and `operations[]`), adopts hash-matched `intent.json` files (without overwriting
+     user-modified files), deletes transient state and validated legacy workspaces, and sweeps
+     `.evcrate-tmp-*` files under `stateRoot`, document parents, and non-symlink harness roots.
+   - Corrupt `ownership.json` and corrupt `release-marker.json` fail closed with
+     `PUBLICATION_FAILED` without deletion. Symlinks, wrong `destination_root`, and wrong
+     `project_identity` fail closed with `PATH_UNSAFE`. See [Recover](./interactive-cli.md#recover).
+   - Separate existing `.evcrate-promotion-journal.json` generic promotion recovery retains
+     its own boundary. Stop agent processes before running `--clean`; no cross-scope search.
 
 Standalone unpack layouts differ by platform: Linux uses
 `<data-root>/snapshots/<snapshot>` plus a `<data-root>/current` symlink;

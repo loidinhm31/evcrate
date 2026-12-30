@@ -233,7 +233,15 @@ test('removeLegacyWorkspaceTree removes >10,000-node workspace without cap', (t)
   assert.equal(existsSync(ws), false);
 });
 
-const PACKAGE_ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/[/\\]+$/u, '');
+import { createSyntheticPackage } from './synthetic-package-fixture.mjs';
+
+let PACKAGE_ROOT;
+let synth;
+test.before(() => {
+  synth = createSyntheticPackage({ activeTargets: ['claude', 'omp', 'vscode'], filesPerTarget: 6 });
+  PACKAGE_ROOT = synth.packageRoot;
+});
+test.after(() => synth?.cleanup());
 const {
   cleanPublication, publishApply, publishDryRun, recoverPublication,
   resolveInvocationContext, resolvePublicationProjectContext
@@ -795,4 +803,81 @@ test('re-review M1/M2/L1: malformed journal manifest pair & empty binding_order 
   assert.throws(() => cleanPublication(ctx, { scope: 'home', projectIdentity: null }),
     (err) => err?.code === 'PATH_UNSAFE');
   assert.equal(existsSync(join(homeState, 'release-marker.json')), true);
+});
+
+test('H2: project_identity mismatch rejected on legacy journal and intent.json; malformed predecessor layouts & Codex .agents residual preserved', (t) => {
+  const { home, state, project } = makeSandbox(t);
+  const ctx = resolveInvocationContext({
+    packageRoot: PACKAGE_ROOT, cwd: project, projectRoot: project, targets: ['codex'],
+    env: { EVCRATE_HOME: home, EVCRATE_STATE_HOME: state }
+  });
+  const identity = resolvePublicationProjectContext(ctx).projectIdentity;
+  const projectState = join(ctx.stateRoot, 'project-publication', identity);
+  mkdirSync(projectState, { recursive: true });
+
+  // Legacy journal with wrong project_identity fails closed with PATH_UNSAFE.
+  writeFileSync(join(projectState, PUBLICATION_JOURNAL_NAME), JSON.stringify({
+    schema_version: 4,
+    transaction_type: 'target-publication',
+    scope: 'project',
+    status: 'promoting',
+    release_id: 'bad-id',
+    destination_root: project,
+    project_identity: '0'.repeat(64),
+    selected_targets: ['codex'],
+    binding_order: ['.codex'],
+    previous_managed_paths: {},
+    operations: []
+  }));
+  assert.throws(() => cleanPublication(ctx, { scope: 'project', projectIdentity: identity }),
+    (err) => err?.code === 'PATH_UNSAFE');
+  rmSync(join(projectState, PUBLICATION_JOURNAL_NAME));
+
+  // intent.json with wrong project_identity fails closed with PATH_UNSAFE.
+  writeFileSync(join(projectState, INTENT_FILE_NAME), JSON.stringify({
+    schema_version: 1,
+    scope: 'project',
+    project_identity: '0'.repeat(64),
+    destination_root: project,
+    release_id: 'bad-intent',
+    build_manifest_path: '.evcrate/build-manifest.json',
+    build_manifest_digest: DIGEST_A,
+    targets: { codex: { binding_order: ['.codex'], intended_hashes: {} } }
+  }));
+  assert.throws(() => readOptionalIntent(projectState, 'project', project, identity),
+    (err) => err?.code === 'PATH_UNSAFE');
+  assert.throws(() => cleanPublication(ctx, { scope: 'project', projectIdentity: identity }),
+    (err) => err?.code === 'PATH_UNSAFE');
+  rmSync(join(projectState, INTENT_FILE_NAME));
+
+  // Malformed predecessor marker with traversal path in legacy_ownership rejected.
+  assert.throws(() => seedOwnershipFromLegacyMarker({
+    schema_version: 1,
+    status: 'complete',
+    release_id: 'py-trav',
+    managed_paths: { '.gemini': ['../escape'] }
+  }, 'home', home, null), (err) => err?.code === 'PATH_UNSAFE');
+
+  // Codex .agents residual preservation leaves unrelated sibling bytes untouched.
+  const homeState = entry.publicationStateRoot(home);
+  mkdirSync(homeState, { recursive: true });
+  const sibling = join(home, '.agents', 'user-note.md');
+  mkdirSync(join(home, '.agents'), { recursive: true });
+  writeFileSync(sibling, 'keep-my-bytes\n');
+  writeOwnershipAtomic(homeState, {
+    schema_version: 4,
+    scope: 'home',
+    project_identity: null,
+    destination_root: home,
+    release_id: 'codex-res',
+    selected_targets: [],
+    binding_order: [],
+    managed_hashes: {},
+    legacy_ownership: { codex: { '.agents': ['skills/legacy.md'] } },
+    build_manifest_path: null,
+    build_manifest_digest: null,
+    status: 'complete'
+  });
+  publishApply(ctx, {}, { scope: 'home', selectedTargets: ['codex'] });
+  assert.equal(readFileSync(sibling, 'utf8'), 'keep-my-bytes\n');
 });

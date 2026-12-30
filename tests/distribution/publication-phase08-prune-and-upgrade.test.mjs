@@ -331,7 +331,16 @@ test('Phase 08: validatePublishApplyResultPayload and validatePublishDryRunResul
   assert.equal(dryRunNoLeftovers.legacyLeftovers, undefined);
   const validLeftovers = [{ target: 'omp', path: 'commands/code.md', kind: 'command' }];
   assert.deepEqual(validatePublishApplyResultPayload({ ...validBase, legacyLeftovers: validLeftovers }).legacyLeftovers, validLeftovers);
-  assert.throws(() => validatePublishApplyResultPayload({ ...validBase, legacyLeftovers: [{ target: 'omp', path: '../escape', kind: 'command' }] }));
+  assert.deepEqual(validatePublishDryRunResultPayload({ ...validDryRunBase, legacyLeftovers: validLeftovers }).legacyLeftovers, validLeftovers);
+  for (const bad of [
+    [{ target: 'omp', path: '../escape', kind: 'command' }],
+    [{ target: 'claude', path: 'commands/code.md', kind: 'command' }], // unselected target
+    [{ target: 'omp', path: 'commands/code.md', kind: 'unknown' }],
+    [{ target: 'omp', path: 'z.md', kind: 'command' }, { target: 'omp', path: 'a.md', kind: 'command' }] // unsorted
+  ]) {
+    assert.throws(() => validatePublishApplyResultPayload({ ...validBase, legacyLeftovers: bad }));
+    assert.throws(() => validatePublishDryRunResultPayload({ ...validDryRunBase, legacyLeftovers: bad }));
+  }
 });
 
 test('Phase 08 / PR #24: Predecessor Gemini cleanup in project scope preserves layout validity and allows re-publication', () => {

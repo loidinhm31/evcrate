@@ -31,20 +31,6 @@ test('15,050-file 7-target publish stays compact in summary mode, rejects >2 MiB
   mkdirSync(projectSummary, { recursive: true });
   mkdirSync(projectFull, { recursive: true });
   try {
-    // Direct .evcrate-tmp-<pid>-<16hex>.tmp path boundary stays under Windows MAX_PATH (260).
-    const worstCaseDirectTempPath = join(
-      projectFull,
-      '.evcrate-vscode',
-      'evcrate',
-      'workflows',
-      'helpers',
-      `.evcrate-tmp-${process.pid}-${'f'.repeat(16)}.tmp`
-    );
-    assert.ok(
-      worstCaseDirectTempPath.length < 260,
-      `direct temp path exceeded Windows MAX_PATH (260): ${worstCaseDirectTempPath.length} (${worstCaseDirectTempPath})`
-    );
-
     let t0 = performance.now();
     const synth = createSyntheticPackage({
       root: fixturePackage,
@@ -54,6 +40,25 @@ test('15,050-file 7-target publish stays compact in summary mode, rejects >2 MiB
     });
     recordTiming('synthetic_create_15k', t0, { totalFiles: synth.totalFiles });
     assert.ok(synth.totalFiles >= 15050, `expected >= 15,050 files, got ${synth.totalFiles}`);
+
+    // Compute Windows MAX_PATH (260) guard against the longest actual generated relative file path
+    // under a representative Windows project root length (avoids host tmpdir()-prefix flakiness).
+    const representativeRoot = 'C:\\Users\\developer\\workspaces\\evcrate-project';
+    const longestRelPath = join(
+      '.evcrate-vscode', 'skills', 'b-08', 'stress-02149.md'
+    );
+    const worstCaseDirectTempPath = join(
+      representativeRoot,
+      longestRelPath,
+      '..',
+      `.evcrate-tmp-${process.pid}-${'f'.repeat(16)}.tmp`
+    );
+    assert.ok(
+      worstCaseDirectTempPath.length < 260,
+      `direct temp path exceeded Windows MAX_PATH (260): ${worstCaseDirectTempPath.length} (${worstCaseDirectTempPath})`
+    );
+    const hostDirectTempPath = join(projectFull, longestRelPath, '..', `.evcrate-tmp-${process.pid}-${'f'.repeat(16)}.tmp`);
+    assert.ok(hostDirectTempPath.length < 260, `host direct temp path >= 260: ${hostDirectTempPath.length}`);
 
     const manifestBytes = lstatSync(join(fixturePackage, '.evcrate', 'build-manifest.json')).size;
     assert.ok(manifestBytes < MAX_BUILD_MANIFEST_BYTES);

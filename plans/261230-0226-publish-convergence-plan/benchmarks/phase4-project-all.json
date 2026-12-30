@@ -1,0 +1,126 @@
+{
+  "generatedAt": "2026-12-30T06:58:00.804Z",
+  "provenance": {
+    "gitCommit": "b522564a7975b4c8c15d1f41969e07324345dae5",
+    "gitTrackedDirty": true,
+    "gitUntrackedCount": 124,
+    "packageRoot": "C:\\Users\\loidi\\orca\\workspaces\\evcrate\\publish-convergence-plan",
+    "distEntrySha256": "b1876c64970ea688dfcdc8ce54bc27a9751bb7c1b6886fe90d389dc4f524cb9f",
+    "buildManifestSha256": "8f21a193c12527be9e6cfbe0f542ea4fb6dc6770023bf256844bf7eb3fc5a7fe"
+  },
+  "nodeVersion": "v24.21.0",
+  "platform": "win32",
+  "arch": "x64",
+  "defenderNote": "Windows Defender RealTimeProtectionEnabled=True",
+  "rssMethod": "isolated child process process.resourceUsage().maxRSS (KiB -> MiB)",
+  "updateScopeNote": "mutates 1 managed file under targets[0]",
+  "warmup": 1,
+  "runs": 3,
+  "results": [
+    {
+      "scope": "project",
+      "targets": [
+        "claude",
+        "codex",
+        "antigravity",
+        "pi",
+        "omp",
+        "copilot",
+        "vscode"
+      ],
+      "create": {
+        "wallMs": {
+          "median": 14332.04,
+          "min": 13675.24,
+          "max": 16280.8
+        },
+        "phaseMs": {
+          "verify": {
+            "median": 966.28,
+            "min": 925.77,
+            "max": 1019.76
+          },
+          "plan": {
+            "median": 3447.46,
+            "min": 3401.01,
+            "max": 3867.24
+          },
+          "apply": {
+            "median": 9807.61,
+            "min": 9296.68,
+            "max": 11380.48
+          }
+        },
+        "peakRssMb": {
+          "median": 242.65,
+          "min": 242.3,
+          "max": 244.09
+        },
+        "resultBytes": 3071,
+        "stateBytes": 684723
+      },
+      "update": {
+        "wallMs": {
+          "median": 7281.12,
+          "min": 7107.58,
+          "max": 7300.95
+        },
+        "phaseMs": {
+          "verify": {
+            "median": 897.67,
+            "min": 884.65,
+            "max": 928.7
+          },
+          "plan": {
+            "median": 6208.19,
+            "min": 6075.94,
+            "max": 6250.25
+          },
+          "apply": {
+            "median": 51.91,
+            "min": 51.58,
+            "max": 55.11
+          }
+        },
+        "peakRssMb": {
+          "median": 241.33,
+          "min": 241.02,
+          "max": 244
+        },
+        "resultBytes": 3071,
+        "stateBytes": 684723
+      },
+      "noop": {
+        "wallMs": {
+          "median": 7773.17,
+          "min": 7614.49,
+          "max": 7912.87
+        },
+        "phaseMs": {
+          "verify": {
+            "median": 908.9,
+            "min": 865.19,
+            "max": 1023.66
+          },
+          "plan": {
+            "median": 6617.2,
+            "min": 6581.95,
+            "max": 6914.11
+          },
+          "apply": {
+            "median": 24.96,
+            "min": 24.75,
+            "max": 28.63
+          }
+        },
+        "peakRssMb": {
+          "median": 238.99,
+          "min": 238.99,
+          "max": 239.17
+        },
+        "resultBytes": 3071,
+        "stateBytes": 684723
+      }
+    }
+  ]
+}

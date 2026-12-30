@@ -9,9 +9,16 @@ import { fileURLToPath } from 'node:url';
 import entry from '../../dist/index.js';
 import publication from '../../dist/distribution/publication.js';
 import { installedPublicationTargets } from '../../dist/distribution/publication-installed-targets.js';
+import { createSyntheticPackage } from './synthetic-package-fixture.mjs';
 
 const { publicationStateRoot, publishDryRun, resolveInvocationContext, resolvePublicationProjectContext } = entry;
-const packageRoot = fileURLToPath(new URL('../..', import.meta.url)).replace(/[/\\]+$/u, '');
+let packageRoot;
+let synth;
+test.before(() => {
+  synth = createSyntheticPackage({ activeTargets: ['claude'], filesPerTarget: 3 });
+  packageRoot = synth.packageRoot;
+});
+test.after(() => synth?.cleanup());
 const RELEASE = 'earlier';
 
 /** A context with a temp home, state folder and project, and the state root of each scope. */

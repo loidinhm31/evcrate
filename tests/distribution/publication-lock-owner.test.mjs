@@ -9,9 +9,10 @@ import { withPublishLock } from '../../dist/index.js';
 import { ownerAlive } from '../../dist/filesystem/process-identity.js';
 import { makeTempDir } from './parity-verification-helpers.mjs';
 import {
-  assertNoLeftovers, assertPersonFiles, assertSucceeded, buildPackages, childEnv, createCase, journalPath, publish,
-  recover
+  assertNoLeftovers, assertPersonFiles, assertSucceeded, childEnv, createCase, publish,
+  recover, stateDirOf
 } from './publication-kill-helpers.mjs';
+import { createSyntheticPackage } from './synthetic-package-fixture.mjs';
 
 const windows = process.platform === 'win32';
 const linux = process.platform === 'linux';
@@ -145,15 +146,16 @@ test('a process without SystemRoot and WINDIR still takes over the lock', { skip
 });
 
 test('publish and recover pass a lock left for an unrelated live process', { skip: COMPARES_STARTS }, async (t) => {
-  const packages = await buildPackages(['claude']);
-  t.after(() => rmSync(packages.root, { recursive: true, force: true }));
+  const pkgV1 = createSyntheticPackage({ activeTargets: ['claude'], filesPerTarget: 4, variant: 'v1' });
+  const pkgV2 = createSyntheticPackage({ activeTargets: ['claude'], filesPerTarget: 4, variant: 'v2' });
+  t.after(() => { pkgV1.cleanup(); pkgV2.cleanup(); });
   const root = temporaryRoot(t);
   const child = await idleChild(t, root);
   const item = createCase(root, 'claude', { scope: 'home' });
-  assertSucceeded(await publish(item, packages.claude.v1), 'first publish');
-  const lock = join(dirname(journalPath(item)), 'publish.lock');
+  assertSucceeded(await publish(item, pkgV1.packageRoot), 'first publish');
+  const lock = join(stateDirOf(item), 'publish.lock');
   for (const [what, run] of Object.entries({
-    recover: () => recover(item, packages.claude.v1), publish: () => publish(item, packages.claude.v2)
+    recover: () => recover(item, pkgV1.packageRoot), publish: () => publish(item, pkgV2.packageRoot)
   })) {
     writeFileSync(lock, lockText(child.pid, earlierStart(child)));
     assertSucceeded(await run(), what);
