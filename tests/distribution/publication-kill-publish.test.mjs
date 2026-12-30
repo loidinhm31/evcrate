@@ -125,8 +125,7 @@ test('a kill at the merged Pi settings file can be recovered', { concurrency: CH
     const first = await publish(reference, packages.pi.v2);
     assertSucceeded(first, 'first publish');
     const after = readTree(reference);
-    const change = first.output.payload.phases[0].changes.find(({ path }) => path.endsWith('settings.json'));
-    assert.equal(change?.action, action);
+    assert.equal(first.output.payload.phases[0].summaries[0].counts[action], 1);
     const merged = JSON.parse(readFileSync(join(reference.project, PI_SETTINGS), 'utf8'));
     assert.equal(merged.theme, action === 'merge-update' ? 'dark' : undefined);
 

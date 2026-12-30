@@ -4,6 +4,8 @@ export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 
 export const MAX_JSON_BYTES = 64 * 1024;
+const NUMBER_PATTERN = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/uy;
+const FLOATING_PATTERN = /[.eE]/u;
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -105,12 +107,13 @@ class JsonReader {
     throw new SyntaxError('Unterminated JSON string');
   }
   private number(path: readonly (string | number)[]): number {
-    const match = this.text.slice(this.offset).match(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/u);
+    NUMBER_PATTERN.lastIndex = this.offset;
+    const match = NUMBER_PATTERN.exec(this.text);
     if (!match) throw new SyntaxError('JSON value is invalid');
     this.offset += match[0].length;
     const result = Number(match[0]);
     if (!Number.isFinite(result)) throw new RangeError('JSON number is not finite');
-    this.numbers.set(JSON.stringify(path), { floating: /[.eE]/u.test(match[0]), raw: match[0] });
+    this.numbers.set(JSON.stringify(path), { floating: FLOATING_PATTERN.test(match[0]), raw: match[0] });
     return result;
   }
   private skipWhitespace(): void {

@@ -79,7 +79,9 @@ function compatibilityRequest(
   }
   if (action === 'publish' || action === 'all') {
     const publish: PublishRequestPayload = {
-      scope: invocation.options.scope, selectedTargets: [...context.selectedTargetIds]
+      scope: invocation.options.scope,
+      selectedTargets: [...context.selectedTargetIds],
+      ...(invocation.options.changesMode === undefined ? {} : { changesMode: invocation.options.changesMode })
     };
     return publish;
   }
@@ -114,6 +116,13 @@ function compatibilityResult(
         protocol: 'evcrate-resource-control', protocolVersion: PROTOCOL_VERSION, requestId,
         operation, status: 'recovered', payload,
         recovery: { kind: 'none', identity: 'none' }
+      });
+    }
+    if (payload.action === 'cleaned') {
+      return validateResourceResult({
+        protocol: 'evcrate-resource-control', protocolVersion: PROTOCOL_VERSION, requestId,
+        operation, status: 'recovered', payload,
+        recovery: { kind: 'required', identity: 'cleaned' }
       });
     }
     const releaseId = payload.phases[0]?.releaseId;

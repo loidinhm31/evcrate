@@ -409,7 +409,7 @@ test('project apply rejects an oversized result before transaction mutation', as
     assert.deepEqual(resolveCurrentPublicationBuild(context).manifest, build.manifest);
     const identity = resolvePublicationProjectContext(context).projectIdentity;
     assert.throws(
-      () => publishApply(context, {}, { scope: 'project', selectedTargets: ['omp'] }),
+      () => publishApply(context, {}, { scope: 'project', selectedTargets: ['omp'], changesMode: 'full' }),
       (error) => error?.code === 'PUBLICATION_FAILED'
     );
     assert.equal(existsSync(join(home, '.evcrate', 'bin')), false);
@@ -465,7 +465,7 @@ test('post-first-promotion CAS conflict retains promoting journal, and recovery 
     writeFileSync(unrelatedSentinel, 'user-data\n', { mode: 0o600 });
 
     const state = publicationStateRoot(home);
-    const plan = publishDryRun(context);
+    const plan = publishDryRun(context, { scope: 'home', selectedTargets: ['omp'], changesMode: 'full' });
     const changes = plan.phases.flatMap(({ changes: phaseChanges }) => phaseChanges);
     assert.ok(changes.length > 2, 'publication plan must have multiple operations');
     const op1 = changes[1];

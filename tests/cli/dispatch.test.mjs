@@ -301,3 +301,105 @@ test('dispatch preserves committed publication stdout and overrides exitCode to 
     rmSync(selectedHome, { recursive: true, force: true });
   }
 });
+
+test('publish.clean validates identity before handler access and renders TTY output', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'evcrate-cli-clean-'));
+  const home = join(root, 'home');
+  try {
+    const context = resolveInvocationContext({
+      packageRoot, home, projectId: 'project-1', projectRoot: packageRoot, targets: ['omp']
+    });
+    const target = context.selectedTargets[0];
+    const reqContext = {
+      canonicalSourceRoot: context.canonicalSourceRoot,
+      targetManifestPath: target.manifestPath,
+      generatedRoot: target.generatedRoots[0],
+      homeRoot: target.homeBindings[0].homeRoot,
+      stateRoot: context.stateRoot,
+      projectId: 'project-1',
+      projectRoot: context.projectRoot,
+      target: target.id
+    };
+
+    // 1. Wrong projectIdentity rejected before handler runs.
+    const badReq = createResourceRequest('clean-bad', 'publish.clean', reqContext, {
+      scope: 'project', projectIdentity: 'd'.repeat(64)
+    });
+    const badPath = join(root, 'bad.json');
+    writeFileSync(badPath, JSON.stringify(badReq));
+    let called = false;
+    const badOut = capture(false);
+    assert.equal(await main([
+      '--request-file', badPath, '--home', home, '--project-id', 'project-1',
+      '--project-root', packageRoot, '--target', 'omp', '--json'
+    ], runtime(badOut, {
+      home,
+      publicationHandler: {
+        clean() { called = true; return { scope: 'project', projectIdentity: 'd'.repeat(64), action: 'none', adoptedCount: 0, removedTempCount: 0, removedLegacyCount: 0 }; }
+      }
+    })), 2);
+    assert.equal(called, false);
+    assert.equal(JSON.parse(badOut.values[0]).error.code, 'PROTOCOL_INVALID');
+
+    // 2. Absent handler.clean throws CAPABILITY_UNSUPPORTED until Phase 3.
+    const okReq = createResourceRequest('clean-ok', 'publish.clean', reqContext, {
+      scope: 'home', projectIdentity: null
+    });
+    const okPath = join(root, 'ok.json');
+    writeFileSync(okPath, JSON.stringify(okReq));
+    const missingOut = capture(false);
+    const missingCode = await main([
+      '--request-file', okPath, '--home', home, '--project-id', 'project-1',
+      '--project-root', packageRoot, '--target', 'omp', '--json'
+    ], runtime(missingOut, { home, publicationHandler: {} }));
+    assert.notEqual(missingCode, 0);
+    assert.equal(JSON.parse(missingOut.values[0]).error.code, 'CAPABILITY_UNSUPPORTED');
+
+    // 3. Valid clean renders TTY 'cleaned' and 'nothing to clean'.
+    const ttyCleaned = capture(true);
+    assert.equal(await main([
+      '--request-file', okPath, '--home', home, '--project-id', 'project-1',
+      '--project-root', packageRoot, '--target', 'omp'
+    ], runtime(ttyCleaned, {
+      home,
+      publicationHandler: {
+        clean: () => ({ scope: 'home', projectIdentity: null, action: 'cleaned', adoptedCount: 1, removedTempCount: 2, removedLegacyCount: 0 })
+      }
+    })), 0);
+    assert.equal(ttyCleaned.values[0].trim(), 'cleaned');
+
+    const ttyNone = capture(true);
+    assert.equal(await main([
+      '--request-file', okPath, '--home', home, '--project-id', 'project-1',
+      '--project-root', packageRoot, '--target', 'omp'
+    ], runtime(ttyNone, {
+      home,
+      publicationHandler: {
+        clean: () => ({ scope: 'home', projectIdentity: null, action: 'none', adoptedCount: 0, removedTempCount: 0, removedLegacyCount: 0 })
+      }
+    })), 0);
+    assert.equal(ttyNone.values[0].trim(), 'nothing to clean');
+
+    // 4. recover action: 'cleaned' emits recovery { kind: 'required', identity: 'cleaned' }.
+    const recReq = createResourceRequest('rec-cleaned', 'recover', reqContext, {
+      scope: 'home', projectIdentity: null, releaseId: null
+    });
+    const recPath = join(root, 'rec.json');
+    writeFileSync(recPath, JSON.stringify(recReq));
+    const recOut = capture(false);
+    assert.equal(await main([
+      '--request-file', recPath, '--home', home, '--project-id', 'project-1',
+      '--project-root', packageRoot, '--target', 'omp', '--json'
+    ], runtime(recOut, {
+      home,
+      publicationHandler: {
+        recover: () => ({ scope: 'home', projectIdentity: null, action: 'cleaned', phases: [] })
+      }
+    })), 0);
+    const recParsed = JSON.parse(recOut.values[0]);
+    assert.equal(recParsed.status, 'recovered');
+    assert.deepEqual(recParsed.recovery, { kind: 'required', identity: 'cleaned' });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

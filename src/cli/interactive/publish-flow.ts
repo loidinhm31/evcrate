@@ -94,7 +94,7 @@ function listNotes(
   const summaries = harnesses.filter((harness): harness is HarnessSummary => !('failure' in harness));
   const installed = summaries.filter((summary) => summary.installed);
   const upToDate = summaries.length === harnesses.length && installed.length > 0
-    && installed.every((summary) => !hasChanges(summary) && summary.conflicts.length === 0);
+    && installed.every((summary) => !hasChanges(summary) && summary.conflictsTotal === 0);
   return [
     ...summaries.flatMap(conflictLines),
     ...(upToDate ? ['Every installed harness is up to date.'] : []),
@@ -117,7 +117,8 @@ async function previewSelection(
   const summaries = summarizePublish(preview.payload, installed);
   writeLines(terminal, summaries.flatMap(previewLines));
   const conflicts = summaries.flatMap(conflictLines);
-  if (conflicts.length === 0) return { value: true };
+  const conflictCount = summaries.reduce((sum, summary) => sum + summary.conflictsTotal, 0);
+  if (conflictCount === 0) return { value: true };
   writeLines(terminal, [...conflicts, 'Nothing was published.']);
   return { end: 'back' };
 }

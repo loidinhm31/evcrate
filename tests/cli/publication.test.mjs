@@ -119,8 +119,15 @@ test('real authority apply matches the typed plan on repeat', async () => {
     assert.equal(await main(['publish', '--dry-run', '--target', 'omp', '--home', home, '--json'],
       runtime(home, repeated)), 0);
     const payload = JSON.parse(repeated.values[0]).payload;
-    assert.ok(payload.phases.flatMap(({ changes }) => changes)
-      .every(({ action }) => action === 'noop' || action === 'preserve'));
+    const summary = payload.phases[0].summaries[0];
+    assert.equal(payload.phases[0].changesMode, 'summary');
+    assert.equal('changes' in payload.phases[0], false);
+    assert.equal(summary.counts.create, 0);
+    assert.equal(summary.counts.update, 0);
+    assert.equal(summary.counts.delete, 0);
+    assert.equal(summary.counts.conflict, 0);
+    assert.equal(summary.counts['merge-create'], 0);
+    assert.equal(summary.counts['merge-update'], 0);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

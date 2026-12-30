@@ -1,7 +1,10 @@
 import { ControlPlaneError } from '../errors/control-plane-error.js';
 import { normalizeTarget, PROTOCOL_VERSION } from '../protocol/validation.js';
 import type { PersistedTarget } from '../protocol/validation.js';
-import { validatePublicationScope, type PublicationScope } from '../protocol/publication-payloads.js';
+import {
+  PUBLICATION_CHANGES_MODES, validatePublicationScope,
+  type PublicationChangesMode, type PublicationScope
+} from '../protocol/publication-payloads.js';
 import { validateCompanionCliOptions } from '../adapters/vscode/companion-cli-contracts.js';
 import { ContractValidationError } from '../adapters/vscode/companion-package-contracts.js';
 import type { ControlPlaneErrorCode } from '../errors/control-plane-error.js';
@@ -30,6 +33,7 @@ export interface CliOptions {
   readonly projectId?: string;
   readonly projectRoot?: string;
   readonly scope: PublicationScope;
+  readonly changesMode?: PublicationChangesMode;
   readonly orchestrationMode?: 'native' | 'orca';
   readonly targets: readonly PersistedTarget[];
   readonly registerVscodeSettings?: boolean;
@@ -72,7 +76,7 @@ export interface CliInvocation {
 }
 
 const VALUE_OPTIONS = new Set([
-  '--source', '--home', '--state-home', '--project-id', '--project-root', '--scope', '--target',
+  '--source', '--home', '--state-home', '--project-id', '--project-root', '--scope', '--changes', '--target',
   '--id', '--kind', '--import-source', '--destination', '--provenance', '--approve-capability',
   '--preview-token', '--mutation', '--expected-revision', '--expiry', '--limit', '--cursor', '--request-file', '--protocol-version', '--timeout',
   '--vscode-editor', '--vscode-profile', '--orchestration-mode',
@@ -236,6 +240,15 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
   const acceptsScope = command.kind === 'publish' || command.kind === 'recover' || command.kind === 'orchestration'
     || (command.kind === 'distribute' && ['publish', 'all', 'recover'].includes(command.action));
   if (values.scope !== undefined && !acceptsScope) fail('USAGE_INVALID');
+  const rawChangesMode = values.changes;
+  let changesMode: PublicationChangesMode | undefined;
+  if (rawChangesMode !== undefined) {
+    const acceptsChanges = command.kind === 'publish'
+      || (command.kind === 'distribute' && ['publish', 'all'].includes(command.action));
+    if (!acceptsChanges) fail('USAGE_INVALID');
+    if (!PUBLICATION_CHANGES_MODES.includes(rawChangesMode as PublicationChangesMode)) fail('VALIDATION_INVALID');
+    changesMode = rawChangesMode as PublicationChangesMode;
+  }
   const orchestrationMode = values.orchestrationmode;
   if (orchestrationMode !== undefined) {
     const acceptsMode = command.kind === 'orchestration' || (command.kind === 'publish' && command.action === 'apply');
@@ -279,6 +292,7 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
     projectId: values.projectid,
     projectRoot: values.projectroot,
     scope,
+    ...(changesMode === undefined ? {} : { changesMode }),
     ...(orchestrationMode === undefined ? {} : { orchestrationMode }),
     targets: Object.freeze([...targets]),
     registerVscodeSettings,

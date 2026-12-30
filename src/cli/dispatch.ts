@@ -6,12 +6,13 @@ import { createResourceRequest, createResourceRecoveryResult, createResourceResu
   validateResourceRequest, validateResourceResult } from '../protocol/resource-control.js';
 import { PROTOCOL_VERSION } from '../protocol/validation.js';
 import {
-  PUBLICATION_BINDING_ORDER, validatePublishApplyResultPayload, validatePublishDryRunResultPayload,
-  validateRecoverResultPayload, publicationStateLayout
+  PUBLICATION_BINDING_ORDER, validateCleanResultPayload, validatePublishApplyResultPayload,
+  validatePublishDryRunResultPayload, validateRecoverResultPayload, publicationStateLayout
 } from '../protocol/publication-payloads.js';
 import type {
-  ApplyPhaseRecord, DryRunPhaseRecord, PublicationRequestPayload, PublicationScope, PublishRequestPayload,
-  PublishApplyResultPayload, PublishDryRunResultPayload, RecoverRequestPayload, RecoverResultPayload
+  ApplyPhaseRecord, CleanRequestPayload, DryRunPhaseRecord, PublicationRequestPayload, PublicationScope,
+  PublishRequestPayload, PublishApplyResultPayload, PublishDryRunResultPayload, RecoverRequestPayload,
+  RecoverResultPayload
 } from '../protocol/publication-payloads.js';
 import { projectIdentity } from '../scopes/identity.js';
 import type { ResourceContext, ResourceRequest, ResourceResult } from '../protocol/resource-control.js';
@@ -226,12 +227,21 @@ function assertPhaseCorrelation(
   const bindings = new Map<string, Set<string>>(
     expectedHarnessTargets.map((targetId) => [targetId, new Set(targetBindingNames(context, targetId, scope))])
   );
-  for (const change of phase.changes) {
+  for (const change of phase.changes ?? []) {
     const targetBindings = bindings.get(change.target);
     if (!targetBindings) throw new ControlPlaneError('PROTOCOL_INVALID');
     const matches = [...targetBindings].filter((binding) =>
       change.path === binding || change.path.startsWith(`${binding}/`));
     if (matches.length !== 1) throw new ControlPlaneError('PROTOCOL_INVALID');
+  }
+  for (const summary of phase.summaries ?? []) {
+    const targetBindings = bindings.get(summary.target);
+    if (!targetBindings) throw new ControlPlaneError('PROTOCOL_INVALID');
+    for (const path of [...summary.conflicts, ...summary.deletions, ...summary.replacedSettings]) {
+      const matches = [...targetBindings].filter((binding) =>
+        path === binding || path.startsWith(`${binding}/`));
+      if (matches.length !== 1) throw new ControlPlaneError('PROTOCOL_INVALID');
+    }
   }
 }
 function assertPublicationCorrelation(
@@ -247,6 +257,13 @@ function assertPublicationCorrelation(
     assertPhaseCorrelation(context, request.scope, phase, request.selectedTargets);
   }
 }
+function assertCleanRequestCorrelation(
+  context: InvocationContext, request: CleanRequestPayload
+): string | null {
+  const expectedIdentity = request.scope === 'home' ? null : projectIdentity(context.projectRoot);
+  if (request.projectIdentity !== expectedIdentity) throw new ControlPlaneError('PROTOCOL_INVALID');
+  return expectedIdentity;
+}
 function assertRecoveryRequestCorrelation(
   context: InvocationContext, request: RecoverRequestPayload
 ): string | null {
@@ -261,7 +278,7 @@ function assertRecoveryCorrelation(
   if (payload.scope !== request.scope || payload.projectIdentity !== expectedIdentity) {
     throw new ControlPlaneError('PROTOCOL_INVALID');
   }
-  if (payload.action === 'none') {
+  if (payload.action === 'none' || payload.action === 'cleaned') {
     if (request.releaseId !== null || payload.phases.length !== 0) throw new ControlPlaneError('PROTOCOL_INVALID');
     return;
   }
@@ -321,6 +338,17 @@ async function publicationResult(
     assertPublicationCorrelation(context, publicationRequest, payload);
     return createResourceResult(request, payload as unknown as JsonValue, 'published');
   }
+  if (request.operation === 'publish.clean') {
+    const cleanRequest = request.payload as unknown as CleanRequestPayload;
+    const expectedIdentity = assertCleanRequestCorrelation(context, cleanRequest);
+    if (!handler?.clean) throw new ControlPlaneError('CAPABILITY_UNSUPPORTED');
+    const raw = await handler.clean(context, cleanRequest);
+    const payload = validateCleanResultPayload(raw);
+    if (payload.scope !== cleanRequest.scope || payload.projectIdentity !== expectedIdentity) {
+      throw new ControlPlaneError('PROTOCOL_INVALID');
+    }
+    return createResourceResult(request, payload as unknown as JsonValue, 'ok');
+  }
   const recoveryRequest = request.payload as unknown as RecoverRequestPayload;
   assertRecoveryRequestCorrelation(context, recoveryRequest);
   const raw = handler
@@ -330,6 +358,9 @@ async function publicationResult(
   assertRecoveryCorrelation(context, recoveryRequest, payload);
   if (payload.action === 'none') {
     return createResourceRecoveryResult(request, payload as unknown as JsonValue, { kind: 'none', identity: 'none' });
+  }
+  if (payload.action === 'cleaned') {
+    return createResourceRecoveryResult(request, payload as unknown as JsonValue, { kind: 'required', identity: 'cleaned' });
   }
   const releaseId = payload.phases[0]?.releaseId;
   if (releaseId === undefined) throw new ControlPlaneError('PROTOCOL_INVALID');
@@ -355,8 +386,9 @@ async function dispatchRequest(
       return { result, exitCode: 0 };
     }
     if (resourceRequest.operation === 'publish.dry-run' || resourceRequest.operation === 'publish.apply'
-      || resourceRequest.operation === 'recover' || resourceRequest.operation === 'distribute.publish'
-      || resourceRequest.operation === 'distribute.all' || resourceRequest.operation === 'distribute.recover') {
+      || resourceRequest.operation === 'publish.clean' || resourceRequest.operation === 'recover'
+      || resourceRequest.operation === 'distribute.publish' || resourceRequest.operation === 'distribute.all'
+      || resourceRequest.operation === 'distribute.recover') {
       try {
         const result = await publicationResult(resourceRequest, invocation, context, runtime);
         return { result, exitCode: exitCodeForResult(result) };
@@ -418,7 +450,9 @@ export async function dispatchInvocation(
       case 'publish': {
         const operation = invocation.command.action === 'dry-run' ? 'publish.dry-run' : 'publish.apply';
         const requestValue = createResourceRequest(requestId, operation, resourceContext(context), {
-          scope: invocation.options.scope, selectedTargets: [...context.selectedTargetIds]
+          scope: invocation.options.scope,
+          selectedTargets: [...context.selectedTargetIds],
+          ...(invocation.options.changesMode === undefined ? {} : { changesMode: invocation.options.changesMode })
         });
         return dispatchRequest(requestValue as unknown as JsonValue, invocation, context, runtime);
       }

@@ -1195,7 +1195,7 @@ test('current publication consumes predecessor ownership without pruning leftove
         return [path, readFileSync(path), stat.dev, stat.ino, stat.mode];
       });
       const before = readFileSync(markerPath);
-      const preview = publishDryRun(context, { scope, selectedTargets: ['codex'] });
+      const preview = publishDryRun(context, { scope, selectedTargets: ['codex'], changesMode: 'full' });
       const change = preview.phases[0].changes.find(({ path }) => path === `.agents/skills/${skill.relativePath}`);
       assert.equal(change.action, 'update', 'old recorded skills authorize their current leaf, not an unmanaged collision');
       assert.deepEqual(readFileSync(markerPath), before, 'dry-run must preserve historical record bytes');

@@ -7,7 +7,8 @@ import {
   validateResourceRequestPayload, validateResourceResultPayload, validateScopeRequestPayload,
   validateScopeResultPayload, validateScopeRevisionVector, validatePublishRequestPayload,
   validatePublishDryRunResultPayload, validatePublishApplyResultPayload, validateRecoverRequestPayload,
-  validateRecoverResultPayload, publicationStateLayout
+  validateRecoverResultPayload, publicationStateLayout,
+  buildTargetSummaries, MAX_PUBLICATION_BINDINGS, MAX_PUBLICATION_CHANGES, MAX_PUBLICATION_STATE_BYTES
 } from '../../dist/protocol/index.js';
 import { ControlPlaneError, exitCodeForError, serializeControlPlaneError } from '../../dist/errors/index.js';
 
@@ -288,5 +289,105 @@ test('publicationStateLayout validates current and predecessor historical HOME l
 
   // 5. Unshared HOME layout rejects .evcrate/bin
   assert.throws(() => publicationStateLayout(['.evcrate/bin', '.agents/skills', '.codex'], ['codex'], 'home', false));
+});
+
+test('Phase 2 compact summaries, publish.clean routing, cleaned recovery, and lifted caps', () => {
+  const digestA = 'a'.repeat(64);
+  const digestB = 'b'.repeat(64);
+  assert.equal(MAX_PUBLICATION_BINDINGS, 256);
+  assert.equal(MAX_PUBLICATION_CHANGES, 100_000);
+  assert.equal(MAX_PUBLICATION_STATE_BYTES, 64 * 1024 * 1024);
+  assert.ok(RESOURCE_OPERATIONS.includes('publish.clean'));
+
+  // Code-point sorting in targetDigest + REPLACED_SETTINGS filtered on action === 'update' only.
+  const summaries = buildTargetSummaries(['claude', 'omp'], 'home', [
+    { target: 'claude', path: '.claude/settings.json', action: 'merge-update', beforeHash: digestA, intendedHash: digestB },
+    { target: 'claude', path: '.claude/.evcrate.json', action: 'update', beforeHash: digestA, intendedHash: digestB },
+    { target: 'claude', path: `.claude/${String.fromCodePoint(0x10000)}.md`, action: 'create', beforeHash: null, intendedHash: digestA },
+    { target: 'claude', path: `.claude/${String.fromCodePoint(0xe000)}.md`, action: 'create', beforeHash: null, intendedHash: digestA }
+  ]);
+  assert.equal(summaries.length, 2);
+  assert.deepEqual(summaries[0].replacedSettings, ['.claude/.evcrate.json']);
+  assert.equal(summaries[0].replacedSettingsTotal, 1);
+  assert.equal(summaries[1].target, 'omp');
+  assert.match(summaries[1].targetDigest, /^[a-f0-9]{64}$/u);
+
+  // Summary mode omits changes[]; full mode includes both; legacy v1 omits changesMode/summaries.
+  const summaryPayload = validatePublishDryRunResultPayload({
+    scope: 'home', projectIdentity: null, buildManifestPath: '.evcrate/build-manifest.json', buildManifestDigest: digestA,
+    phases: [{
+      phase: 'harness', scope: 'home', selectedTargets: ['claude', 'omp'],
+      bindingOrder: ['.omp', '.claude'], changesMode: 'summary', summaries
+    }]
+  });
+  assert.equal(summaryPayload.phases[0].changesMode, 'summary');
+  assert.equal('changes' in summaryPayload.phases[0], false);
+
+  const fullPayload = validatePublishDryRunResultPayload({
+    scope: 'home', projectIdentity: null, buildManifestPath: '.evcrate/build-manifest.json', buildManifestDigest: digestA,
+    phases: [{
+      phase: 'harness', scope: 'home', selectedTargets: ['claude', 'omp'],
+      bindingOrder: ['.omp', '.claude'], changesMode: 'full', summaries,
+      changes: [{ target: 'claude', path: '.claude/.evcrate.json', action: 'update', beforeHash: digestA, intendedHash: digestB }]
+    }]
+  });
+  assert.equal(fullPayload.phases[0].changesMode, 'full');
+  assert.equal(fullPayload.phases[0].changes.length, 1);
+
+  // Reject mismatched preview array length (conflictsTotal: 3 with conflicts: []).
+  assert.throws(() => validatePublishDryRunResultPayload({
+    scope: 'home', projectIdentity: null, buildManifestPath: '.evcrate/build-manifest.json', buildManifestDigest: digestA,
+    phases: [{
+      phase: 'harness', scope: 'home', selectedTargets: ['omp'], bindingOrder: ['.omp'], changesMode: 'summary',
+      summaries: [{
+        ...summaries[1],
+        counts: { ...summaries[1].counts, conflict: 3 },
+        conflictsTotal: 3,
+        conflicts: []
+      }]
+    }]
+  }));
+
+  // Reject total count sum across summaries[] exceeding MAX_PUBLICATION_CHANGES.
+  assert.throws(() => validatePublishDryRunResultPayload({
+    scope: 'home', projectIdentity: null, buildManifestPath: '.evcrate/build-manifest.json', buildManifestDigest: digestA,
+    phases: [{
+      phase: 'harness', scope: 'home', selectedTargets: ['claude', 'omp'], bindingOrder: ['.omp', '.claude'],
+      changesMode: 'summary',
+      summaries: [
+        { ...summaries[0], counts: { ...summaries[0].counts, create: MAX_PUBLICATION_CHANGES } },
+        { ...summaries[1], counts: { ...summaries[1].counts, create: 1 } }
+      ]
+    }]
+  }));
+
+  // publish.clean request/result routed via validateResourceRequest / validateResourceResult.
+  const cleanReq = createResourceRequest('req-clean', 'publish.clean', context, { scope: 'home', projectIdentity: null });
+  assert.equal(cleanReq.operation, 'publish.clean');
+  const cleanRes = validateResourceResult({
+    protocol: 'evcrate-resource-control', protocolVersion: 1, requestId: 'req-clean',
+    operation: 'publish.clean', status: 'ok',
+    payload: { scope: 'home', projectIdentity: null, action: 'cleaned', adoptedCount: 2, removedTempCount: 1, removedLegacyCount: 3 }
+  });
+  assert.equal(cleanRes.payload.action, 'cleaned');
+
+  // publish.dry-run request accepts optional changesMode.
+  assert.equal(validatePublishRequestPayload({ scope: 'home', selectedTargets: ['omp'], changesMode: 'full' }).changesMode, 'full');
+  assert.throws(() => validatePublishRequestPayload({ scope: 'home', selectedTargets: ['omp'], changesMode: 'invalid' }));
+
+  // action: 'cleaned' requires empty phases[] and recovery { kind: 'required', identity: 'cleaned' }.
+  const cleanedRecover = validateRecoverResultPayload({ scope: 'home', projectIdentity: null, action: 'cleaned', phases: [] });
+  assert.equal(cleanedRecover.action, 'cleaned');
+  assert.throws(() => validateRecoverResultPayload({
+    scope: 'home', projectIdentity: null, action: 'cleaned',
+    phases: [{ phase: 'harness', scope: 'home', releaseId: 'rel-1', action: 'finalized', selectedTargets: ['omp'], bindingOrder: ['.omp'] }]
+  }));
+
+  // Binding limit boundary: 256 allowed, 257 rejected.
+  assert.throws(() => publicationStateLayout(Array.from({ length: MAX_PUBLICATION_BINDINGS + 1 }, (_, i) => `b${i}`), ['omp'], 'home', false));
+
+  // JsonReader sticky number parsing handles ints, floats, exponents, and preserves precision.
+  const parsed = parseJsonDocument('{"a":0,"b":-12,"c":3.14,"d":1e-5,"e":9007199254740993}');
+  assert.equal(canonicalJson(parsed), '{"a":0,"b":-12,"c":3.14,"d":1e-05,"e":9007199254740993}');
 });
 

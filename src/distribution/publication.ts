@@ -17,11 +17,12 @@ import {
   readOptionalPublicationMarker, publicationMarkerRecord, type PublicationNodeSnapshot
 } from './publication-inventory.js';
 import {
-  MAX_PUBLICATION_RESULT_BYTES, MAX_PUBLICATION_STATE_BYTES,
+  MAX_PUBLICATION_RESULT_BYTES, MAX_PUBLICATION_STATE_BYTES, buildTargetSummaries,
   validatePublishApplyResultPayload, publicationStateTargets, publicationStateLayout, publicationFlatOwnership,
-  type ApplyPhaseRecord, type DryRunPhaseRecord, type PublishApplyResultPayload,
-  type PublishDryRunResultPayload, type PublicationScope, type PublishRequestPayload,
-  type RecoverRequestPayload, type RecoverResultPayload, type RecoveryPhaseRecord
+  type ApplyPhaseRecord, type CleanRequestPayload, type CleanResultPayload, type DryRunPhaseRecord,
+  type PublishApplyResultPayload, type PublishDryRunResultPayload, type PublicationChangesMode,
+  type PublicationScope, type PublishRequestPayload, type RecoverRequestPayload, type RecoverResultPayload,
+  type RecoveryPhaseRecord
 } from '../protocol/publication-payloads.js';
 import { canonicalBytes } from '../protocol/json.js';
 import { canonicalJsonBytes, hashBytes } from '../filesystem/hashing.js';
@@ -422,17 +423,35 @@ function assertRecoverRequest(context: InvocationContext, request: RecoverReques
     if (identity !== request.projectIdentity) throw new ControlPlaneError('PROTOCOL_INVALID');
   }
 }
-function dryRunPhase(plan: PublicationPlan, phase: 'harness'): DryRunPhaseRecord {
+function buildPhaseRecord(
+  phase: 'harness',
+  scope: PublicationScope,
+  selectedTargets: DryRunPhaseRecord['selectedTargets'],
+  bindingOrder: DryRunPhaseRecord['bindingOrder'],
+  changeList: NonNullable<DryRunPhaseRecord['changes']>,
+  changesMode: PublicationChangesMode
+): DryRunPhaseRecord {
+  const summaries = buildTargetSummaries(selectedTargets, scope, changeList);
+  if (changesMode === 'full') {
+    return Object.freeze({
+      phase, scope, selectedTargets, bindingOrder, changesMode: 'full', summaries, changes: changeList
+    });
+  }
   return Object.freeze({
-    phase, scope: 'home', selectedTargets: plan.selectedTargets,
-    bindingOrder: plan.bindingOrder, changes: plan.changes
+    phase, scope, selectedTargets, bindingOrder, changesMode: 'summary', summaries
   });
+}
+function dryRunPhase(
+  plan: PublicationPlan, phase: 'harness', changesMode: PublicationChangesMode = 'summary'
+): DryRunPhaseRecord {
+  return buildPhaseRecord(phase, 'home', plan.selectedTargets, plan.bindingOrder, plan.changes, changesMode);
 }
 function dryRunPayload(
   plan: PublicationPlan,
   options?: {
     readonly destinationRoot?: string;
     readonly previousMarker?: Record<string, unknown> | null;
+    readonly changesMode?: PublicationChangesMode;
   }
 ): PublishDryRunResultPayload {
   const previousOwnership = options?.previousMarker !== undefined
@@ -449,15 +468,16 @@ function dryRunPayload(
   return Object.freeze({
     scope: 'home', projectIdentity: null,
     buildManifestPath: plan.buildManifestPath, buildManifestDigest: plan.buildManifestDigest,
-    phases: [dryRunPhase(plan, 'harness')] as const,
+    phases: [dryRunPhase(plan, 'harness', options?.changesMode ?? 'summary')] as const,
     legacyLeftovers
   });
 }
 function applyPhase(
-  plan: PublicationPlan, phase: 'harness', releaseId: string, retainedReleaseId: string | null
+  plan: PublicationPlan, phase: 'harness', releaseId: string, retainedReleaseId: string | null,
+  changesMode: PublicationChangesMode = 'summary'
 ): ApplyPhaseRecord {
   return Object.freeze({
-    ...dryRunPhase(plan, phase), status: 'committed' as const, releaseId, retainedReleaseId
+    ...dryRunPhase(plan, phase, changesMode), status: 'committed' as const, releaseId, retainedReleaseId
   });
 }
 function applyPayload(
@@ -465,6 +485,7 @@ function applyPayload(
   options?: {
     readonly destinationRoot?: string;
     readonly previousMarker?: Record<string, unknown> | null;
+    readonly changesMode?: PublicationChangesMode;
   }
 ): PublishApplyResultPayload {
   const previousOwnership = options?.previousMarker !== undefined
@@ -481,7 +502,7 @@ function applyPayload(
   return Object.freeze({
     scope: 'home', projectIdentity: null,
     buildManifestPath: plan.buildManifestPath, buildManifestDigest: plan.buildManifestDigest,
-    phases: [applyPhase(plan, 'harness', releaseId, retainedReleaseId)] as const,
+    phases: [applyPhase(plan, 'harness', releaseId, retainedReleaseId, options?.changesMode ?? 'summary')] as const,
     legacyLeftovers
   });
 }
@@ -507,8 +528,10 @@ function recoveryPayload(result: PublicationRecoveryOutcome, request: RecoverReq
   }
   return Object.freeze({ scope: request.scope, projectIdentity: request.projectIdentity, action: 'recovered', phases: Object.freeze(phases) });
 }
-function assertApplyResultBudget(plan: PublicationPlan, releaseId: string): void {
-  const candidate = applyPayload(plan, releaseId, releaseId);
+function assertApplyResultBudget(
+  plan: PublicationPlan, releaseId: string, changesMode: PublicationChangesMode = 'summary'
+): void {
+  const candidate = applyPayload(plan, releaseId, releaseId, { changesMode });
   try {
     validatePublishApplyResultPayload(candidate);
     if (canonicalBytes(candidate).byteLength > MAX_PUBLICATION_RESULT_BYTES - 4096) fail('PUBLICATION_FAILED');
@@ -517,10 +540,10 @@ function assertApplyResultBudget(plan: PublicationPlan, releaseId: string): void
   }
 }
 function assertProjectApplyResultBudget(
-  harness: PublicationPhasePlan
+  harness: PublicationPhasePlan, changesMode: PublicationChangesMode = 'summary'
 ): void {
   const candidate = projectApplyPayload(
-    harness, { releaseId: 'harness-budget', retainedReleaseId: null }, null, false
+    harness, { releaseId: 'harness-budget', retainedReleaseId: null }, null, false, changesMode
   );
   try {
     validatePublishApplyResultPayload(candidate);
@@ -760,11 +783,10 @@ function writeRelease(stateRoot: string, value: Record<string, unknown>): void {
   };
   writeAtomicFile(markerPath(stateRoot), stateBytes(marker));
 }
-function scopedDryRunPhase(plan: PublicationPhasePlan): DryRunPhaseRecord {
-  return Object.freeze({
-    phase: plan.phase, scope: plan.scope, selectedTargets: plan.selectedTargets,
-    bindingOrder: plan.bindingOrder, changes: plan.changes
-  });
+function scopedDryRunPhase(
+  plan: PublicationPhasePlan, changesMode: PublicationChangesMode = 'summary'
+): DryRunPhaseRecord {
+  return buildPhaseRecord(plan.phase, plan.scope, plan.selectedTargets, plan.bindingOrder, plan.changes, changesMode);
 }
 export function projectStateRoot(context: InvocationContext, identity: string): string {
   return join(resolve(context.stateRoot), 'project-publication', identity);
@@ -795,7 +817,8 @@ export function assertProjectMarkerBinding(
 
 function projectDryRunPayload(
   harness: PublicationPhasePlan,
-  previousMarker: Record<string, unknown> | null = null
+  previousMarker: Record<string, unknown> | null = null,
+  changesMode: PublicationChangesMode = 'summary'
 ): PublishDryRunResultPayload {
   const previousOwnership = projectPriorOwnership(previousMarker);
   const legacyLeftovers = detectLegacyLeftovers({
@@ -808,7 +831,7 @@ function projectDryRunPayload(
   return Object.freeze({
     scope: 'project', projectIdentity: harness.projectIdentity,
     buildManifestPath: harness.buildManifestPath, buildManifestDigest: harness.buildManifestDigest,
-    phases: [scopedDryRunPhase(harness)] as const,
+    phases: [scopedDryRunPhase(harness, changesMode)] as const,
     legacyLeftovers
   });
 }
@@ -816,7 +839,8 @@ function projectApplyPayload(
   harness: PublicationPhasePlan,
   harnessResult: { readonly releaseId: string; readonly retainedReleaseId: string | null },
   previousMarker: Record<string, unknown> | null = null,
-  scanLeftovers = true
+  scanLeftovers = true,
+  changesMode: PublicationChangesMode = 'summary'
 ): PublishApplyResultPayload {
   const previousOwnership = projectPriorOwnership(previousMarker);
   const legacyLeftovers = scanLeftovers
@@ -832,7 +856,7 @@ function projectApplyPayload(
     scope: 'project', projectIdentity: harness.projectIdentity,
     buildManifestPath: harness.buildManifestPath, buildManifestDigest: harness.buildManifestDigest,
     phases: [
-      Object.freeze({ ...scopedDryRunPhase(harness), status: 'committed' as const,
+      Object.freeze({ ...scopedDryRunPhase(harness, changesMode), status: 'committed' as const,
         releaseId: harnessResult.releaseId, retainedReleaseId: null })
     ] as const,
     legacyLeftovers
@@ -869,7 +893,7 @@ export function publishDryRun(
     const plans = createPublicationPlanSet(context, {
       scope: 'project', priorManagedOwnership: projectPriorOwnership(projectMarker)
     });
-    return projectDryRunPayload(plans.harness, projectMarker);
+    return projectDryRunPayload(plans.harness, projectMarker, request.changesMode ?? 'summary');
   }
   const stateRoot = publicationStateRoot(context.homeRoot); assertNoSymlinkAncestors(context.homeRoot);
   if (readPublicationJournal(stateRoot)) fail('RECOVERY_FAILED');
@@ -887,7 +911,7 @@ export function publishDryRun(
     fail('RECOVERY_FAILED');
   }
   const plan = homePublicationPlan(context, stateRoot, marker);
-  return dryRunPayload(plan, { destinationRoot: context.homeRoot, previousMarker: marker });
+  return dryRunPayload(plan, { destinationRoot: context.homeRoot, previousMarker: marker, changesMode: request.changesMode ?? 'summary' });
 }
 function removeEmptyStateDirectory(dir: string): void {
   try {
@@ -933,11 +957,12 @@ export function publishApply(
           plans.harness, 'harness', 'project', randomUUID().replaceAll('-', ''),
           projectContext.canonicalRoot, projectState, identity
         );
-        assertProjectApplyResultBudget(plans.harness);
+        const changesMode = request.changesMode ?? 'summary';
+        assertProjectApplyResultBudget(plans.harness, changesMode);
         try {
           const result = timed(options, 'apply', () => applyTransaction(plans.harness, descriptor, projectMarker, options));
           committed = true;
-          return projectApplyPayload(plans.harness, result, projectMarker);
+          return projectApplyPayload(plans.harness, result, projectMarker, true, changesMode);
         } catch (error) {
           if (readPublicationJournal(projectState)) {
             try {
@@ -972,13 +997,16 @@ export function publishApply(
     }));
     const plan = timed(options, 'plan', () => homePublicationPlan(context, stateRoot, previousMarker, build));
     const releaseId = randomUUID().replaceAll('-', '');
-    assertApplyResultBudget(plan, releaseId);
+    const changesMode = request.changesMode ?? 'summary';
+    assertApplyResultBudget(plan, releaseId, changesMode);
     const descriptor = createTransactionDescriptor(
       plan, 'harness', 'home', releaseId, context.homeRoot, stateRoot, null
     );
     preflightTransaction(descriptor, plan);
     const result = timed(options, 'apply', () => applyTransaction(plan, descriptor, previousMarker, options));
-    return applyPayload(plan, releaseId, result.retainedReleaseId, { destinationRoot: context.homeRoot, previousMarker });
+    return applyPayload(plan, releaseId, result.retainedReleaseId, {
+      destinationRoot: context.homeRoot, previousMarker, changesMode
+    });
   });
 }
 export function recoverPublication(
@@ -1027,6 +1055,9 @@ export interface PublicationHandler {
   recover(
     context: InvocationContext, request?: RecoverRequestPayload
   ): RecoverResultPayload | Promise<RecoverResultPayload>;
+  clean?(
+    context: InvocationContext, request?: CleanRequestPayload
+  ): CleanResultPayload | Promise<CleanResultPayload>;
 }
 export const defaultPublicationHandler: PublicationHandler = Object.freeze({
   publishDryRun,

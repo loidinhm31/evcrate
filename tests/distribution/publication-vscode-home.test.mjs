@@ -30,7 +30,7 @@ test('VS Code target HOME publication is isolated, idempotent, and retention-bou
     chmodSync(policy, 0o600);
 
     const state = publicationStateRoot(home);
-    const preview = publishDryRun(context);
+    const preview = publishDryRun(context, { scope: 'home', selectedTargets: ['vscode'], changesMode: 'full' });
 
     assert.equal(preview.scope, 'home');
     assert.deepEqual(preview.phases[0].selectedTargets, ['vscode']);
@@ -86,7 +86,7 @@ test('VS Code publication rejects unmanaged collision when reject_unmanaged_coll
     const collidingFile = join(vscodeRoot, 'plugin.json');
     writeFileSync(collidingFile, '{"unmanagedCollision": true}\n', { mode: 0o600 });
 
-    const preview = publishDryRun(context);
+    const preview = publishDryRun(context, { scope: 'home', selectedTargets: ['vscode'], changesMode: 'full' });
     const harnessPhase = preview.phases[0];
     const collisionOp = harnessPhase.changes.find((c) => c.path === '.evcrate-vscode/plugin.json');
     assert.ok(collisionOp, 'must plan an operation for .evcrate-vscode/plugin.json');

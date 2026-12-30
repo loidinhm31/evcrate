@@ -13,7 +13,7 @@ export const RESOURCE_OPERATIONS = Object.freeze([
   'version', 'resources.list', 'resources.get', 'imports.preview', 'imports.apply',
   'scopes.list', 'scopes.get', 'scopes.assign', 'scopes.remove', 'scopes.enable',
   'scopes.disable', 'changes.preview', 'changes.apply',
-  'publish.dry-run', 'publish.apply', 'recover', 'distribute.build', 'distribute.check',
+  'publish.dry-run', 'publish.apply', 'publish.clean', 'recover', 'distribute.build', 'distribute.check',
   'distribute.publish', 'distribute.all', 'distribute.recover'
 ] as const);
 export type ResourceOperation = typeof RESOURCE_OPERATIONS[number];
@@ -172,7 +172,7 @@ function validateResultError(value: unknown): ResourceError {
 }
 
 function publicationResultSize(operation: ResourceOperation): number {
-  return ['publish.dry-run', 'publish.apply', 'recover', 'distribute.publish', 'distribute.all', 'distribute.recover'].includes(operation)
+  return ['publish.dry-run', 'publish.apply', 'publish.clean', 'recover', 'distribute.publish', 'distribute.all', 'distribute.recover'].includes(operation)
     ? MAX_PUBLICATION_RESULT_BYTES : MAX_JSON_BYTES;
 }
 function assertResourceSize(value: unknown, maxBytes = MAX_JSON_BYTES): void {

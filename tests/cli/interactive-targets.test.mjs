@@ -173,7 +173,9 @@ test('each change action is counted once, and only an update of a settings file 
   const [summary, ...others] = summarizePublish(payloadOf(plan, 'home', ['claude']), ['claude']);
   assert.deepEqual(others, []);
   assert.deepEqual(summary, {
-    target: 'claude', installed: true, add: 2, update: 2, deletions: ['.claude/d'], conflicts: ['.claude/g'],
+    target: 'claude', installed: true, add: 2, update: 2,
+    deletions: ['.claude/d'], deletionsTotal: 1,
+    conflicts: ['.claude/g'], conflictsTotal: 1,
     replacedSettings: ['.claude/settings.json'], leftovers: ['skills/old']
   });
   assert.equal(summaryText(summary), 'claude: installed, 2 to add, 2 to update, 1 to delete, 1 in conflict');
@@ -233,7 +235,7 @@ async function dryRunChanges({ runtime, env }, scope) {
   const printed = [];
   const output = { isTTY: false, write: (value) => printed.push(value) };
   const options = scope === 'home' ? [] : [`--project-root=${env.projectRoot}`];
-  const exitCode = await main(['publish', '--dry-run', '--scope', scope, ...options, '--json'], { ...runtime, output });
+  const exitCode = await main(['publish', '--dry-run', '--changes=full', '--scope', scope, ...options, '--json'], { ...runtime, output });
   assert.equal(exitCode, 0, printed.join(''));
   return JSON.parse(printed.join('')).payload.phases[0].changes;
 }
@@ -278,7 +280,7 @@ test('the preview names settings, at most ten deletions and the files evcrate le
   };
   const lines = (count) => {
     const [summary] = summarizePublish(payloadOf(plan, 'home', ['claude']), ['claude']);
-    return previewLines({ ...summary, deletions: deletions.slice(0, count) });
+    return previewLines({ ...summary, deletions: deletions.slice(0, count), deletionsTotal: count });
   };
   assert.deepEqual(lines(12), [
     'claude: installed, 1 to update, 12 to delete', '  replaces your settings file .claude/settings.json',

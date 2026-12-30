@@ -754,7 +754,7 @@ test('Phase 08 / PR #24: Predecessor Gemini cleanup in project scope preserves l
     ]);
 
     // 1. First invocation: publish antigravity
-    const firstResult = publishApply(projectContext, {}, { scope: 'project', selectedTargets: ['antigravity'] });
+    const firstResult = publishApply(projectContext, {}, { scope: 'project', selectedTargets: ['antigravity'], changesMode: 'full' });
     assert.equal(firstResult.scope, 'project');
 
     // Verify owned Gemini files were pruned despite local edits
