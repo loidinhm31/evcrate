@@ -239,7 +239,7 @@ paths, or stack traces.
 | `CAPABILITY_UNSUPPORTED` | `capability` | 3 | Capability is unsupported | Select a supported target or capability. |
 | `CAS_CONFLICT` | `conflict` | 4 | Revision conflict | Refresh the current revision and preview again. |
 | `PUBLICATION_FAILED` | `publication` | 5 | Publication failed | Repair the publication state before retrying. |
-| `ROLLBACK_FAILED` | `rollback` | 5 | Rollback failed | Run recovery for the incomplete publication. |
+| `ROLLBACK_FAILED` | `rollback` | 5 | Rollback failed | Legacy code retained for compatibility; publication now uses `publish --clean` + `publish --apply`. |
 | `RECOVERY_FAILED` | `recovery` | 5 | Recovery failed | Resolve the recovery marker before retrying. |
 | `INTERNAL_ERROR` | `internal` | 6 | Internal error | Retry or inspect the bounded diagnostic. |
 

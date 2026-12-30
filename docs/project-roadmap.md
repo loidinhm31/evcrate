@@ -222,7 +222,7 @@ The unified naming and instruction authority refactoring is implemented across a
 - **Command enforcement:** Canonical `evc-cmd-*` naming and `-x-` nesting remain enforced by `src/adapters/resource-naming.ts` and `.evcrate/source/.claude/scripts/scan_commands.py`; VS Code maps commands to container-local `cmd-*` under plugin `evc`.
 - **Current acceptance:** Portable Linux/repo generators, build, tests, and sandbox installed fresh/upgrade/interrupted recovery for the controller-free cutover are completed as of 2026-10-11 (Review Cycle 2 approved 9.8/10). Live native GUI/Windows host execution and vendor/model qualification remain host-dependent gates.
 - **Native availability:** Missing GUI/native host, model access, or safe report-write capability leaves the affected row unqualified; preserve host-dependent safety limits.
-- **Contract coverage:** Preserve generic JSON/resources/imports/scopes, publication CAS/locks/rollback/recovery, installed-root transport, privacy, and historical protected-progress behavior.
+- **Contract coverage:** Preserve generic JSON/resources/imports/scopes, convergent publication (`ownership.json` v4, `intent.json` v1, CAS, scoped locks, `publish --clean` / `recover` alias without rollback), installed-root transport, privacy, and historical legacy migration safety.
 - **Release authority:** Keep `docs/project-changelog.md` as the phase mirror and
   resolve its historical open question before release tagging.
 - **Support scope:** Standalone Windows installer lifecycle and version verification are qualified (Phases 01–10); obtain separate evidence before widening support claims to broader Windows runtime equivalence, desktop/signing environments, or operator rollout.

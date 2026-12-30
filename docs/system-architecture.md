@@ -542,14 +542,23 @@ snapshot/digest feeds a single harness transaction in scalar `--scope home|proje
      pruning, never whole-directory deletion.
    - `progress/<n>.json` is written before file `<n>` is replaced, so a kill never leaves an unrecorded change.
 3. **Public results and failures**:
-   - Success/dry-run uses the existing resource-control v1 publication envelope
-     with one harness phase. Successful apply has `status: "committed"` and real
-     release identity; project `retainedReleaseId` is null.
+   - Success/dry-run uses the existing resource-control v1 publication envelope (`PROTOCOL_VERSION = 1`)
+     with one harness phase. Default `changesMode: "summary"` emits compact per-target counts and
+     bounded lists (< 64 KiB even at 15,050+ files); `--changes full` emits per-file `changes[]` up to
+     the 2 MiB receipt budget. Successful apply has `status: "committed"`, real `releaseId`, and
+     `retainedReleaseId: null`.
    - Failures use the ordinary `status: "error"` envelope with exactly
      `protocol`, `protocolVersion`, `requestId`, `operation`, `status`, `error`.
-     No publication payload or fabricated phase/release identity. Preserve conflict
-     envelopes and original error codes. `PUBLICATION_FAILED`/`ROLLBACK_FAILED`
-     remain exit 5; failed rollback retains evidence and never claims restoration.
+     No publication payload or fabricated phase/release identity.
+   - Publication uses **publish, or clean and republish** with `ownership.json` v4 and transient
+     `intent.json` v1 (no `stage/`, `backups/`, `progress/`, rollback, or `recovered-<id>/` copies).
+     `evcrate publish --clean` (and the `evcrate recover` alias through `3.x`) adopts hash-matched
+     finished writes, sweeps `.evcrate-tmp-*` files, removes legacy transient state, and returns
+     `action: "none" | "cleaned"` (`phases: []`). Corrupt `ownership.json` and corrupt
+     `release-marker.json` fail closed with `PUBLICATION_FAILED`.
+   - **Durability note:** `src/filesystem/atomic.ts` retains intentional per-file `fsyncSync` on Linux
+     for crash-safe atomic renames; directory `fsync` calls are batched per touched directory.
+   - `261223-1745-publish-recovery` owner decisions #1–#5 are **superseded** by this convergence design.
 4. **Scope-isolated recovery**:
    - HOME state is `$HOME/.evcrate/publication/`; project state is
      `stateRoot/project-publication/<canonical SHA-256 project identity>`.

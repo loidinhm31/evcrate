@@ -4,23 +4,18 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  ControlPlaneError, createPublicationPlan, main, readReleaseMarker, recoverPublication, resolveInvocationContext,
-  resolvePublicationProjectContext, runAllManifestsBuild
+  ControlPlaneError, createPublicationPlan, main, recoverPublication, resolveInvocationContext,
+  resolvePublicationProjectContext
 } from '../../dist/index.js';
-
-import { prepareFixtureWorkspace } from '../distribution/parity-verification-helpers.mjs';
+import { createSyntheticPackage } from '../distribution/synthetic-package-fixture.mjs';
 
 let packageRoot;
-let fixtureRoot;
-test.before(async () => {
-  fixtureRoot = mkdtempSync(join(tmpdir(), 'evcrate-cli-publication-package-'));
-  packageRoot = join(fixtureRoot, 'package');
-  prepareFixtureWorkspace(packageRoot);
-  await runAllManifestsBuild(packageRoot, { jobs: 2 });
+let synth;
+test.before(() => {
+  synth = createSyntheticPackage({ activeTargets: ['omp'], filesPerTarget: 6 });
+  packageRoot = synth.packageRoot;
 });
-test.after(() => {
-  if (fixtureRoot !== undefined) rmSync(fixtureRoot, { recursive: true, force: true });
-});
+test.after(() => synth?.cleanup());
 const bindingOrder = ['.omp'];
 const dryRun = Object.freeze({
   scope: 'home', projectIdentity: null,

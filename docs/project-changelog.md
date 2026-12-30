@@ -2,8 +2,21 @@
 
 ## Unreleased
 
-**Updated:** 2026-12-26
+**Updated:** 2026-12-30
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
+
+### 2026-12-30 — feat(publication): convergent publish, `--clean`, compact receipts, and fast 4-tier tests
+
+- Replaced rollback-based recovery (`publication-recovery.ts`, `publication-file-plan.ts`, `publication-set-aside.ts`, `publication-recovery-evidence.ts`, `publication-cleanup.ts`) with **publish, or clean and republish** using `ownership.json` v4 and transient `intent.json` v1. Supersedes `261223-1745-publish-recovery` owner decisions #1–#5.
+- Added `evcrate publish --clean` (with `evcrate recover` kept as a thin alias through `3.x`, rejecting non-null `releaseId`), direct `.evcrate-tmp-<pid>-<16hex>.tmp` promotion with batched `syncDirectory` (preserving intentional Linux per-file `fsyncSync` durability in `src/filesystem/atomic.ts`), and `unlinkSync` deletions.
+- Defaulted publication receipts to compact `changesMode: "summary"` (< 64 KiB even at 15,050+ files) while preserving `--changes full` up to the 2 MiB receipt limit and `PROTOCOL_VERSION = 1`.
+- Added 7-target synthetic fixture (`tests/distribution/synthetic-package-fixture.mjs`), replaced 6 rollback kill suites + `publication-recovery.test.mjs` with `publication-convergence-kill.test.mjs`, added read-only real-repo `test:publication:smoke`, and upgraded `test:publication:stress` to 15,050+ files across all 7 real targets.
+- Measured Windows 11 / Node `v24.21.0` (`RealTimeProtectionEnabled=True`) benchmarks (`scripts/benchmarks/publication-benchmark.mjs --warmup 1 --runs 2`):
+  - `project/omp`: create `3,484.9 ms` (`apply 1,909.7 ms`), update `2,188.6 ms` (`apply 20.2 ms`), noop `2,132.8 ms` (`apply 6.5 ms`), result `825 B`.
+  - `home/omp`: create `3,467.8 ms` (`apply 1,927.6 ms`), update `2,265.5 ms` (`apply 20.2 ms`), noop `2,189.2 ms` (`apply 6.3 ms`), result `757 B`.
+  - `project/all` (7 targets): create `20,788.5 ms` (`apply 11,603.8 ms`), update `12,879.0 ms` (`apply 75.9 ms`), noop `12,693.3 ms` (`apply 37.6 ms`), result `3,071 B`.
+  - `home/all` (7 targets): create `21,227.7 ms` (`apply 12,267.6 ms`), update `13,763.2 ms` (`apply 79.5 ms`), noop `13,007.6 ms` (`apply 32.7 ms`), result `2,899 B` (down from `1,551,458 B`).
+  - `npm run test:publication`: `184 pass / 0 fail / 2 skipped` (`64.3 s`); `test:publication:smoke`: `1/1` (`46.5 s`); `test:publication:stress` (15,050+ files): `1/1` (`84.1 s`).
 
 ### 2026-12-26 — feat(bots): route `effort` for Orca workers; `orca-coordinator` 1.1.0
 
