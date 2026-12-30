@@ -41,11 +41,12 @@ test('15,050-file 7-target publish stays compact in summary mode, rejects >2 MiB
     recordTiming('synthetic_create_15k', t0, { totalFiles: synth.totalFiles });
     assert.ok(synth.totalFiles >= 15050, `expected >= 15,050 files, got ${synth.totalFiles}`);
 
-    // Compute Windows MAX_PATH (260) guard against the actual longest relative file path
-    // generated under the synthetic source tree, using a representative Windows project root
-    // and win32 path joining so Linux CI checks true Windows path lengths without tmpdir flakiness.
+    // Compute Windows MAX_PATH (260) guard against the actual longest parent directory
+    // generated under the synthetic source tree, using a representative Windows project root,
+    // a fixed max-width PID placeholder, and win32 path joining so Linux CI checks true
+    // Windows path lengths without host tmpdir() or PID-width flakiness.
     const sourceRoot = join(fixturePackage, '.evcrate', 'source');
-    let longestRelPath = '';
+    let longestParent = '';
     const stack = [sourceRoot];
     while (stack.length > 0) {
       const dir = stack.pop();
@@ -55,16 +56,17 @@ test('15,050-file 7-target publish stays compact in summary mode, rejects >2 MiB
           stack.push(full);
         } else {
           const rel = relative(sourceRoot, full).replace(/\\/gu, '/');
-          if (rel.length > longestRelPath.length) longestRelPath = rel;
+          const parent = win32.dirname(rel);
+          if (parent !== '.' && parent.length > longestParent.length) longestParent = parent;
         }
       }
     }
-    assert.ok(longestRelPath.length > 0, 'expected generated synthetic files under .evcrate/source');
+    assert.ok(longestParent.length > 0, 'expected generated synthetic files under .evcrate/source');
     const representativeRoot = 'C:\\Users\\developer\\workspaces\\evcrate-project';
-    const worstCaseParent = win32.dirname(win32.join(representativeRoot, ...longestRelPath.split('/')));
     const worstCaseDirectTempPath = win32.join(
-      worstCaseParent,
-      `.evcrate-tmp-${process.pid}-${'f'.repeat(16)}.tmp`
+      representativeRoot,
+      ...longestParent.split(/[\\/]/u),
+      `.evcrate-tmp-${'9'.repeat(10)}-${'f'.repeat(16)}.tmp`
     );
     assert.ok(
       worstCaseDirectTempPath.length < 260,

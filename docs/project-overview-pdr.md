@@ -238,13 +238,13 @@ immutable artifact ID and receipt bind the producer's bytes to every matrix row 
 to the verify-only publisher.
 
 **Acceptance:** `main` push/manual runs use non-canceling concurrency and read-only
-defaults. The Ubuntu/Node 24.21.0 producer retains its Linux gates and uploads only
-on `has_release=true`; four `windows-2025` x64 PowerShell 5.1/7 × Node
-22.19.0/24.21.0 rows consume the exact artifact ID without checkout/npm.
-The sole publisher starts only after all four matrix rows succeed, checks out the
+defaults. The Ubuntu/Node `26.13.1` producer retains its Linux gates and uploads only
+on `has_release=true`. The sole publisher runs on Ubuntu/Node `26.13.1`, checks out the
 producer SHA, copies exactly seven assets, re-verifies receipt/hash/run identity,
-and invokes semantic-release in `verify` mode. Phase 09 integrated qualification
-verified this trust separation and final published-byte equality.
+and invokes semantic-release in `verify` mode. (Historically, Phase 09 integrated
+qualification verified the four `windows-2025` x64 PowerShell 5.1/7 × Node
+`22.19.0`/`24.21.0` matrix rows consuming the exact artifact ID without checkout/npm,
+plus trust separation and final published-byte equality.)
 
 
 ### FR-17: Bounded Windows release qualification
@@ -255,13 +255,13 @@ verification before publication. Broad CLI Windows equivalence remains out of sc
 
 **Historical milestone:** Phase 10 completed 2026-09-15 for its original candidate; current qualification remains pending.
 
-**Acceptance:** Hosted `windows-2025` x64 execution succeeds across all four release
-matrix rows (Windows PowerShell 5.1 and PowerShell 7 × Node 22.19.0 and Node 24.21.0)
-over the exact candidate artifact ID. Standalone lifecycle operations (`install`,
-repeat-install, `repair`, upgrade, `rollback`, `uninstall`) and `version --json` execute
-without error; state and bin directories remain contained under `%LOCALAPPDATA%\EVCrate`;
-and diagnostic PR smoke (`windows-smoke.yml` on PowerShell 7 + Node 22.19.0) passes
-without publication authority. General runtime commands/process parity,
+**Acceptance:** Hosted `windows-2025` x64 diagnostic PR smoke (`windows-smoke.yml` on
+PowerShell 7 + Node `26.13.1`) passes without publication authority. Historically,
+Phase 10 qualified four release matrix rows (Windows PowerShell 5.1 and PowerShell 7 ×
+Node `22.19.0` and Node `24.21.0`) over the exact candidate artifact ID with standalone
+lifecycle operations (`install`, repeat-install, `repair`, upgrade, `rollback`,
+`uninstall`) and `version --json`; state and bin directories remain contained under
+`%LOCALAPPDATA%\EVCrate`. General runtime commands/process parity,
 desktop/UAC/SmartScreen/Authenticode/enterprise-policy environments, and
 execution-policy workarounds remain explicitly excluded. Current matching-host
 qualification must be exercised separately.
@@ -372,8 +372,10 @@ for this cutover; live vendor/GUI and native Windows host acceptance remain sepa
    BuildManifest v3 pass current provenance/owner/hash checks.
 3. Fresh HOME/project and repeated/subset publication affect only scoped harness
    bindings and preserve unselected ownership, old installed roots, and user data.
-4. Apply, rollback, interruption, and strict historical recovery enforce physical/byte
-   CAS, unsafe-path rejection, workspace identity, scope isolation, and failed-evidence retention.
+4. Apply, interruption, cleanup (`publish --clean` / `recover` alias without rollback),
+   and legacy migration enforce physical/byte CAS, unsafe-path rejection,
+   `ownership.json` v4 / `intent.json` v1 convergence, scope isolation, and fail-closed
+   corrupt-state handling.
 5. CLI/request-file/JSON/import/scope/native context and privacy behavior remain covered.
 6. Current release metadata v2, exact archives/assets, one-bin package inventory
    (`evcrate -> dist/cli/evcrate.js` enforced in both `install.sh` and `install.ps1`),
