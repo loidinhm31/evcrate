@@ -35,8 +35,9 @@ context/report procedures bounded and fail-closed.
 - Schema-2 target definitions/resource registry and strict BuildManifest v3.
 - Seven fixed projection adapters (`claude`, `codex`, `antigravity`, `pi`, `omp`, `copilot`, `vscode`), with no discovery or fallback adapter.
 - CAS-aware imports, scopes, build, publication, and recovery.
-- One harness transaction per selected `--scope home|project`, with journal v4,
-  marker v3, scope-derived locks, rollback, and bounded strict historical recovery.
+- One harness transaction per selected `--scope home|project`, with `ownership.json` v4,
+  transient `intent.json` v1, scope-derived locks, and `publish --clean` (plus `recover`
+  alias through `3.x`, without rollback).
 - Main-session `/evc-cmd-advise` interview/report semantics, shared across seven targets.
 - Canonical command and agent naming as `/evc-cmd-*` (with `-x-` segment separation) and `/evc-*`; VS Code Local uses container-local `cmd-*` command skills under plugin `evc`.
 
@@ -116,39 +117,47 @@ produce stable sanitized errors; no daemon, listener, generic/unbounded retry lo
 or arbitrary launcher is introduced. The package exposes only the `evcrate` bin and
 requires Node `>=22.19.0`.
 
-### FR-10: Publication and recovery
+### FR-10: Publication, convergence, and cleanup
 
-**Requirement:** Build/check, publication, and recovery are separate operations.
-Publication consumes a verified strict BuildManifest v3 and stages complete harness
-output on the selected destination volume, preserving unmanaged files.
+**Requirement:** Build/check, publication, and cleanup are separate operations.
+Publication consumes a verified strict BuildManifest v3 and promotes atomic temp files
+(`.evcrate-tmp-<pid>-<16hex>.tmp`) directly beside each destination on the selected
+volume, preserving unmanaged files.
 - Scalar scope is `home|project`, default `home`; targets select harness bindings only.
   Current HOME bindings follow the eight-entry `PUBLICATION_BINDING_ORDER`
   (`.agents/skills`, `.codex`, `.pi`, `.gemini/config`, `.omp`, `.claude`, `.copilot`,
   `.evcrate-vscode`) without `.evcrate/bin`, while `PREDECESSOR_BINDING_ORDER` retains
-  historical bindings for recovery.
+  historical bindings for legacy migration.
 - Each scope has one harness commit; project publication does not first commit
   HOME infrastructure or acquire HOME publication locks.
-- Journal v4 and marker v3 contain exactly `{harness}` records; `readReleaseMarker`
-  and `writeReleaseMarker` support `schema_version` 1, 2, and 3. Actual scoped
-  workspace device/inode/parent identity is required before the first staged journal;
-  the complete journal is persisted before destination mutation.
+- `ownership.json` v4 is the durable ownership ledger and transient `intent.json` v1
+  records intended hashes per target (excluding `sharedJson` and HOME `preserve_paths`,
+  at most 2 digests per path carrying forward prior-intent hashes on `update` and `delete`).
+  `readReleaseMarker` and `writeReleaseMarker` support legacy `schema_version` 1, 2, and 3
+  for migration; rollback/backup/progress journals are retired.
 - Successful resource-control v1 publication payload has one committed harness
-  phase with real release identity; project retained release is null.
+  phase with real release identity; project retained release is null. Default
+  `changesMode: "summary"` stays compact (< 64 KiB even at 15,050+ files); `--changes full`
+  emits per-file `changes[]` up to the 2 MiB receipt budget.
 - Failure uses the ordinary exact error-only envelope, preserving structured
-  error codes and conflict behavior. `PUBLICATION_FAILED`/`ROLLBACK_FAILED` are
-  exit 5, without a fake phase/release or restoration claim on rollback failure.
-- Recovery is scope-isolated and preserves strict admitted historical journals
-  v1/v2/v3 and markers v1/v2. Python-era marker parsing does not create publication
-  recovery; separate existing generic promotion-journal recovery remains.
+  error codes and conflict behavior (`PUBLICATION_FAILED` exit 5, `CAS_CONFLICT`,
+  `PATH_UNSAFE`, without fake phase/release identity or automatic rollback).
+- `evcrate publish --clean` (and the `evcrate recover` alias through `3.x`, rejecting
+  non-null `releaseId`) is scope-isolated: it adopts hash-matched finished writes, migrates
+  legacy markers (`v1`–`v3`) and journals (`v1`–`v4`), sweeps `.evcrate-tmp-*` files,
+  removes legacy transient state and validated workspaces, and returns
+  `action: "none" | "cleaned"` (`phases: []`). Corrupt `ownership.json` and corrupt
+  `release-marker.json` fail closed with `PUBLICATION_FAILED`. Separate existing
+  generic promotion-journal recovery remains.
 
 **Acceptance:** Stale/missing/extra/mismatched source, adapter, owner, or output
 hashes block publication; unknown/old active manifests fail with actionable rebuild
 guidance. Preflight rejects overlaps/unsafe paths and CAS drift. Ordinary publication
 preserves unselected validated harness ownership, old `.evcrate/bin`, user-owned
-data, and unmanaged files. Historical interrupted recovery can restore admitted
-transaction-owned before/intended bytes as data without executing them.
+data, and unmanaged files. Interrupted publishes converge via next `publish --apply`
+or `publish --clean` + `publish --apply` without overwriting user-modified files.
 Existing predecessor harness cleanup remains file-only and ownership/CAS-gated.
-Failed recovery preserves evidence. Current package scripts use the TypeScript path.
+Current package scripts use the TypeScript path.
 ### FR-12: Unified command/agent naming, canonical AGENTS.md, and release promotion
 
 **Requirement:** Documentation and maintained source use canonical `/evc-cmd-*` command names,

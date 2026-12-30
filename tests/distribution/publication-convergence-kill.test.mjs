@@ -177,7 +177,7 @@ test('5. Uncommitted v1 -> killed -> v2 (delete & update carry-forward) -> kille
   const v1SkillHash = hashBytes(readFileSync(join(sbRetry.project, '.evcrate-vscode', 'skills', 'research', 'SKILL.md')));
   const v2SkillHash = hashBytes(readFileSync(join(pkgV2.packageRoot, '.evcrate', 'source', '.evcrate-vscode', 'skills', 'research', 'SKILL.md')));
 
-  // Run v2 and kill right before ownership.json rename (after update + create + delete executed).
+  // Run v2 and kill after op 2 (carry-forward intent.json is written pre-mutation).
   assert.ok(wasKilled(spawnKilledPublish(sbRetry, pkgV2.packageRoot, 'project', ['vscode'], { killAfterOp: 2 })));
   const intentV2 = readOptionalIntent(stateRetry, 'project', sbRetry.project, idRetry);
   const vscodeHashes = intentV2.targets.vscode.intended_hashes['.evcrate-vscode'];
@@ -305,12 +305,16 @@ test('7. Corrupt intent, journal filtering, promoting v3 & Python v1 in_progress
   assert.equal(own.managed_hashes.omp['.omp']['agent/created.md'], digest);
   assert.equal(own.managed_hashes.omp['.omp']['agent/prev.md'], null);
   assert.equal(own.managed_hashes.omp['.omp']['agent/unwritten.md'], undefined);
+  const postLegacyApply = publishApply(ctx, {}, { scope: 'home', selectedTargets: ['omp'] });
+  assert.equal(postLegacyApply.phases[0].status, 'committed');
 
-  // Also verify v3 promoting marker cleaned cleanly.
+  // Also verify v3 promoting marker cleaned cleanly, preserving previous_managed_paths and allowing next publish.
   const sbV3 = createSyntheticSandbox(t, 'evc-kill-7-v3-');
   const ctxV3 = makeCtx(sbV3, pkgV1.packageRoot, ['omp']);
   const stateV3 = stateDir(ctxV3, sbV3, 'home');
   mkdirSync(stateV3, { recursive: true });
+  mkdirSync(join(sbV3.home, '.omp', 'agent'), { recursive: true });
+  writeFileSync(join(sbV3.home, '.omp', 'agent', 'prev.md'), 'prev-v3\n');
   writeFileSync(join(stateV3, 'release-marker.json'), JSON.stringify({
     schema_version: 3,
     transaction_type: 'target-publication',
@@ -332,6 +336,12 @@ test('7. Corrupt intent, journal filtering, promoting v3 & Python v1 in_progress
   const cleanedV3 = cleanPublication(ctxV3, { scope: 'home', projectIdentity: null });
   assert.equal(cleanedV3.action, 'cleaned');
   assert.equal(existsSync(join(stateV3, 'release-marker.json')), false);
+  const v3Own = readOptionalOwnership(stateV3, 'home', sbV3.home, null);
+  assert.equal(v3Own.managed_hashes.omp['.omp']['agent/prev.md'], null);
+  assert.equal(v3Own.managed_hashes.omp['.omp']['agent/unwritten.md'], undefined);
+  assert.equal(readFileSync(join(sbV3.home, '.omp', 'agent', 'prev.md'), 'utf8'), 'prev-v3\n');
+  const postV3Apply = publishApply(ctxV3, {}, { scope: 'home', selectedTargets: ['omp'] });
+  assert.equal(postV3Apply.phases[0].status, 'committed');
 
   // Killed first upgrade from settled release-marker.json preserves non-selected settled target ownership.
   const sbUpg = createSyntheticSandbox(t, 'evc-kill-7-upg-');
@@ -360,6 +370,10 @@ test('7. Corrupt intent, journal filtering, promoting v3 & Python v1 in_progress
   cleanPublication(ctxUpg, { scope: 'home', projectIdentity: null });
   const upgOwn = readOptionalOwnership(stateUpg, 'home', sbUpg.home, null);
   assert.equal(upgOwn.managed_hashes.claude['.claude']['settings.json'], null);
+  const postUpgApply = publishApply(ctxUpg, {}, { scope: 'home', selectedTargets: ['omp'] });
+  assert.equal(postUpgApply.phases[0].status, 'committed');
+  const postUpgOwn = readOptionalOwnership(stateUpg, 'home', sbUpg.home, null);
+  assert.equal(postUpgOwn.managed_hashes.claude['.claude']['settings.json'], null);
 });
 
 test('8. HOME-scope SIGKILL mid-write -> clean -> publish --apply converges cleanly', (t) => {
@@ -399,4 +413,27 @@ test('9. Pi sharedJson settings.json merge converges after SIGKILL preserving us
   assert.equal(merged.theme, 'dark');
   assert.ok(merged.packages.includes('npm:user-custom@1.0.0'));
   assert.ok(merged.packages.includes('npm:pi-subagents@0.44.0'));
+
+  // Also verify kill right before ownership.json rename (after settings.json merge already wrote) converges idempotently.
+  const sbPost = createSyntheticSandbox(t, 'evc-kill-9b-');
+  const piPostSettings = join(sbPost.project, '.pi', 'agent', 'settings.json');
+  mkdirSync(dirname(piPostSettings), { recursive: true });
+  writeFileSync(piPostSettings, JSON.stringify({ theme: 'light', packages: ['npm:user-custom@2.0.0'] }) + '\n');
+  assert.ok(wasKilled(spawnKilledPublish(sbPost, pkgV1.packageRoot, 'project', ['pi'], { killBeforeOwnership: true })));
+  const mergedMid = JSON.parse(readFileSync(piPostSettings, 'utf8'));
+  assert.ok(mergedMid.packages.includes('npm:user-custom@2.0.0'));
+  assert.ok(mergedMid.packages.includes('npm:pi-subagents@0.44.0'));
+  const ctxPost = makeCtx(sbPost, pkgV1.packageRoot, ['pi']);
+  const resPost = publishApply(ctxPost, {}, { scope: 'project', selectedTargets: ['pi'] });
+  assert.equal(resPost.phases[0].status, 'committed');
+  const mergedPost = JSON.parse(readFileSync(piPostSettings, 'utf8'));
+  assert.equal(mergedPost.theme, 'light');
+  assert.deepEqual(
+    mergedPost.packages.filter((p) => p === 'npm:user-custom@2.0.0').length,
+    1
+  );
+  assert.deepEqual(
+    mergedPost.packages.filter((p) => p === 'npm:pi-subagents@0.44.0').length,
+    1
+  );
 });

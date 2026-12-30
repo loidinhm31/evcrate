@@ -26,8 +26,9 @@ output and is not the phase evidence authority.
 The source cutover retains the TypeScript control plane and seven persisted target
 IDs, with six shared-registry adapters plus separately routed VS Code Local.
 Target definitions/resource registry remain schema 2; BuildManifest is v3,
-publication journal v4 and marker v3 are harness-only. One scoped transaction
-preserves ownership, CAS, rollback, recovery, generic JSON/resources/imports/scopes,
+publication uses `ownership.json` v4 and transient `intent.json` v1 (harness-only,
+no rollback). One scoped transaction preserves ownership, CAS, `publish --clean`
+(with `recover` alias through `3.x`), generic JSON/resources/imports/scopes,
 installed-root native context, privacy/scout hooks, and main-session inline interview.
 Generated projections derive from canonical sources and target policy, never hand edits.
 Portable Linux/repo generation, build, distribution parity, and sandbox fresh/upgrade/interrupted recovery verification of this controller-free cutover are complete as of 2026-10-11 (Review Cycle 2 approved 9.8/10); native GUI/Windows/live-model host qualification remains host-dependent.
@@ -202,8 +203,9 @@ plans/reports and changelog; those counts are not current verification.
    definitions/registry and strict BuildManifest v3 hashes, owners, and policies.
 3. **Review publication.** In disposable roots, inspect dry-run managed/unmanaged
    changes before applying only a verified current harness build.
-4. **Exercise recovery.** Verify interrupted promotion, physical/byte CAS,
-   scope isolation, v4 identity/journal ordering, and strict predecessor recovery.
+4. **Exercise cleanup and convergence.** Verify interrupted promotion, physical/byte
+   CAS, scope isolation, `ownership.json` v4 / `intent.json` v1 convergence, and
+   legacy marker/journal migration via `publish --clean`.
 5. **Qualify native entrypoints.** Exercise current installed commands and inline
    interviews on real hosts with supported tools/model access. Generated output,
    portable tests, and historical host rows do not prove native qualification.
@@ -216,7 +218,7 @@ The unified naming and instruction authority refactoring is implemented across a
 - **Canonical command & agent naming:** All 69 canonical commands follow `/evc-cmd-*` (nested with reserved separator `-x-`, length <= 64), 17 canonical agents follow `evc-*`, and Copilot skills/styles follow `evc-<skill>` and `evc-style-<style>`. Enforced by `src/adapters/resource-naming.ts` and `.evcrate/source/.claude/scripts/scan_commands.py`. VS Code projects commands as container-local `cmd-*` skills under plugin identity `evc`, with `/cmd-*` invocations and `skills/cmd-*/SKILL.md` references; other targets retain `evc-cmd-*`.
 - **Single instruction authority:** Authored strictly in `.evcrate/source/.claude/AGENTS.md`; `.evcrate/source/AGENTS.md` is generated Codex output. All targets consume canonical instructions without aliases or CLAUDE shims.
 - **Publication upgrade & leftover reporting:** Ownership markers control pruning; untracked legacy leftovers are reported across 5 canonical kinds; unmanaged collisions refuse publication (`PUBLICATION_FAILED`).
-- **Release pipeline:** `.releaserc.json` and `.github/workflows/release.yml` run stable `main` release orchestration (`3.0.0`) with candidate mirror seeding and candidate receipt/asset verification, with Windows qualification (`pwsh.exe` + Node `24.21.0`) running in PRs via `.github/workflows/windows-smoke.yml`.
+- **Release pipeline:** `.releaserc.json` and `.github/workflows/release.yml` run stable `main` release orchestration (`3.0.0`) with candidate mirror seeding and candidate receipt/asset verification, with Windows qualification (`pwsh.exe` + Node `26.13.1`) running in PRs via `.github/workflows/windows-smoke.yml`.
 ## Open gaps and decisions
 
 - **Command enforcement:** Canonical `evc-cmd-*` naming and `-x-` nesting remain enforced by `src/adapters/resource-naming.ts` and `.evcrate/source/.claude/scripts/scan_commands.py`; VS Code maps commands to container-local `cmd-*` under plugin `evc`.

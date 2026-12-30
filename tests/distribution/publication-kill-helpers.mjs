@@ -120,11 +120,13 @@ export function assertPersonFiles(item) {
 }
 
 export function stateDirOf(item) {
+  assert.equal(item.scope, 'home', `stateDirOf only supports home scope, got ${item.scope}`);
   return join(item.home, '.evcrate', 'publication');
 }
 
 export function assertNoLeftovers(item) {
   const state = stateDirOf(item);
+  assert.equal(existsSync(join(state, 'publish.lock')), false, 'publish.lock remained');
   assert.equal(existsSync(join(state, 'intent.json')), false, 'intent.json remained');
   assert.equal(existsSync(join(state, 'publication-journal.json')), false, 'publication-journal.json remained');
   assert.equal(existsSync(join(state, 'release-marker.json')), false, 'release-marker.json remained');
