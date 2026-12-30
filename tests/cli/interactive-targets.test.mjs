@@ -655,17 +655,17 @@ test('Recover asks first, for the home and for the project', async (t) => {
   const refused = await runMenu(context.runtime, [...RECOVER, ENTER, ...NO, ...QUIT]);
   assert.deepEqual([refused.commands, calls], [[], []]);
   assertInOrder(refused.text, [
-    'Files you changed since then stay as they are, and files you deleted stay missing.',
-    'A deleted file comes back only if evcrate still has to put its old version back.',
-    'Copies of changed files go to ~/.evcrate/publication/recovered-<id>/. Do not commit that folder',
-    'Stop all agent processes', 'Recover now?', 'Nothing was changed.'
+    'This cleans up an interrupted publish to your home and records files evcrate finished writing.',
+    'Files you changed since then stay as they are, and no rollback copies are created.',
+    'Run Publish again afterward to finish updating the remaining files.',
+    'Stop all agent processes', 'Clean up now?', 'Nothing was changed.'
   ]);
 
   const home = await runMenu(context.runtime, [...RECOVER, ENTER, ...YES, ...QUIT]);
   assert.deepEqual(home.commands, [shown('recover --scope home')]);
   const project = await runMenu(context.runtime, [...RECOVER, DOWN, ENTER, ...YES, ...QUIT]);
   assert.deepEqual(project.commands, [shown('recover --scope project', `--project-root=${context.env.projectRoot}`)]);
-  assertInOrder(project.text, ['Copies of changed files go to .evcrate-recovered-<id>/ in the project.', 'Recover now?']);
+  assertInOrder(project.text, [`the project ${context.env.projectRoot}`, 'Clean up now?']);
   assert.deepEqual(calls, ['recover home', 'recover project']);
 });
 
@@ -674,10 +674,10 @@ test('Esc and Ctrl-C on the Recover question change nothing', async (t) => {
   const calls = fakeEngine(context, {});
   const back = await runMenu(context.runtime, [...RECOVER, ENTER, ESC, ...QUIT]);
   assert.equal(back.exitCode, 0);
-  assertInOrder(back.text, ['Recover now?', 'Nothing was changed.']);
+  assertInOrder(back.text, ['Clean up now?', 'Nothing was changed.']);
   const stopped = await runMenu(context.runtime, [...RECOVER, ENTER, CTRL_C]);
   assert.equal(stopped.exitCode, 130);
-  assert.match(stopped.text, /Recover now\?/u);
+  assert.match(stopped.text, /Clean up now\?/u);
   assert.deepEqual([back.commands, stopped.commands, calls], [[], [], []]);
 });
 
@@ -689,7 +689,8 @@ test('an interrupted publish leads to Recover, which has its own question', asyn
   writeFileSync(join(state, 'publication-journal.json'), '{', { mode: 0o600 });
   const refused = await runMenu(context.runtime, [...PUBLISH_HOME, ...NO, ...QUIT]);
   assertInOrder(refused.text, [
-    'error RECOVERY_FAILED: ', 'An earlier publish was interrupted.', 'Recover now?', 'Nothing was changed.'
+    'error RECOVERY_FAILED: ', 'An earlier publish left legacy or corrupt state. Clean it up before you publish again.',
+    'Clean up now?', 'Nothing was changed.'
   ]);
   assert.deepEqual([refused.commands, calls], [[], []]);
   const accepted = await runMenu(context.runtime, [...PUBLISH_HOME, ...YES, ...QUIT]);

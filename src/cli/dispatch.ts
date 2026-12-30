@@ -272,6 +272,7 @@ function assertRecoveryRequestCorrelation(
 ): string | null {
   const expectedIdentity = request.scope === 'home' ? null : projectIdentity(context.projectRoot);
   if (request.projectIdentity !== expectedIdentity) throw new ControlPlaneError('PROTOCOL_INVALID');
+  if (request.releaseId !== null) throw new ControlPlaneError('PROTOCOL_INVALID');
   return expectedIdentity;
 }
 function assertRecoveryCorrelation(
@@ -344,8 +345,10 @@ async function publicationResult(
   if (request.operation === 'publish.clean') {
     const cleanRequest = request.payload as unknown as CleanRequestPayload;
     const expectedIdentity = assertCleanRequestCorrelation(context, cleanRequest);
-    if (!handler?.clean) throw new ControlPlaneError('CAPABILITY_UNSUPPORTED');
-    const raw = await handler.clean(context, cleanRequest);
+    if (handler && !handler.clean) throw new ControlPlaneError('CAPABILITY_UNSUPPORTED');
+    const raw = handler
+      ? await handler.clean!(context, cleanRequest)
+      : await runTypedPublication('publish.clean', context, runtime, cleanRequest);
     const payload = validateCleanResultPayload(raw);
     if (payload.scope !== cleanRequest.scope || payload.projectIdentity !== expectedIdentity) {
       throw new ControlPlaneError('PROTOCOL_INVALID');
@@ -451,6 +454,13 @@ export async function dispatchInvocation(
         return { result, exitCode: exitCodeForResult(result) };
       }
       case 'publish': {
+        if (invocation.command.action === 'clean') {
+          const scope = invocation.options.scope;
+          const requestValue = createResourceRequest(requestId, 'publish.clean', resourceContext(context), {
+            scope, projectIdentity: scope === 'project' ? projectIdentity(context.projectRoot) : null
+          });
+          return dispatchRequest(requestValue as unknown as JsonValue, invocation, context, runtime);
+        }
         const operation = invocation.command.action === 'dry-run' ? 'publish.dry-run' : 'publish.apply';
         const requestValue = createResourceRequest(requestId, operation, resourceContext(context), {
           scope: invocation.options.scope,

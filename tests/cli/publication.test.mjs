@@ -110,11 +110,10 @@ test('real authority apply matches the typed plan on repeat', async () => {
       runtime(home, applied)), 0);
     assert.equal(JSON.parse(applied.values[0]).status, 'published');
     assert.equal(existsSync(join(home, '.evcrate', 'orchestration.json')), false);
-    const marker = readReleaseMarker(join(home, '.evcrate', 'publication'));
-    assert.equal(marker.schema_version, 3);
-    assert.deepEqual(Object.keys(marker.records), ['harness']);
-    assert.equal(marker.records.harness.status, 'complete');
-    assert.deepEqual(marker.records.harness.binding_order, bindingOrder);
+    const ownership = JSON.parse(readFileSync(join(home, '.evcrate', 'publication', 'ownership.json'), 'utf8'));
+    assert.equal(ownership.schema_version, 4);
+    assert.equal(ownership.status, 'complete');
+    assert.deepEqual(ownership.binding_order, bindingOrder);
     const repeated = capture();
     assert.equal(await main(['publish', '--dry-run', '--target', 'omp', '--home', home, '--json'],
       runtime(home, repeated)), 0);

@@ -28,7 +28,8 @@ import {
 import { planSharedJson, type SharedJsonPlan } from './shared-json.js';
 import { resolvePublicationProjectContext } from '../context/invocation-context.js';
 import { isMigratedDestination } from './legacy-leftovers.js';
-import { retiredBindingCleanupDestination } from './publication-cleanup.js';
+import { retiredBindingCleanupDestination } from './publication-legacy-state.js';
+import { isIntentHashMatch, type IntentHashesMap } from './publication-state.js';
 
 export interface PlannedPublicationOperation {
   readonly target: PublicationTarget | 'gemini';
@@ -90,6 +91,7 @@ export interface PublicationPlanningOptions {
   readonly scope?: PublicationScope;
   readonly build?: VerifiedCurrentBuild;
   readonly priorManagedOwnership?: PriorManagedOwnership;
+  readonly intentHashes?: IntentHashesMap;
 }
 
 export interface PublicationPlan {
@@ -338,7 +340,7 @@ function plannedOperation(
 function actionForFile(
   target: PublicationTarget, binding: string, localRoot: string, relativePath: string,
   destination: string, content: Uint8Array, prior: Set<string>, reject: boolean,
-  preserve = false, executable = false
+  preserve = false, executable = false, intentHashes?: IntentHashesMap
 ): PlannedPublicationOperation {
   const current = existing(destination);
   const intendedHash = hashBytes(content);
@@ -350,7 +352,8 @@ function actionForFile(
     target, binding, localRoot, relativePath, destination, action: 'conflict',
     beforeHash: current.hash, beforeSnapshot: current.snapshot, intendedHash, executable
   }, content);
-  if (reject && !prior.has(relativePath) && current.hash !== null) {
+  if (reject && !prior.has(relativePath) && current.hash !== null
+    && !isIntentHashMatch(intentHashes, target, binding, relativePath, current.hash)) {
     return plannedOperation({
       target, binding, localRoot, relativePath, destination, action: 'conflict',
       beforeHash: current.hash, beforeSnapshot: current.snapshot, intendedHash, executable
@@ -437,7 +440,8 @@ function sharedOperation(
 
 
 function directoryBinding(
-  descriptor: BindingDescriptor, ownership: PriorManagedOwnership, materialization: Materialization
+  descriptor: BindingDescriptor, ownership: PriorManagedOwnership, materialization: Materialization,
+  intentHashes?: IntentHashesMap
 ): PublicationBindingPlan {
   const manifest = descriptor.manifest;
   if (manifest === null) fail();
@@ -473,15 +477,25 @@ function directoryBinding(
     operations.push(actionForFile(
       descriptor.target, descriptor.binding, descriptor.localRoot, published.relativePath,
       safePublicationChild(descriptor.destinationRoot, published.relativePath), published.content,
-      prior, rejectCollision, preserve, isExecutable
+      prior, rejectCollision, preserve, isExecutable, intentHashes
     ));
   }
   // Predecessor-only leaves are retained for Phase08, not implicitly pruned by rebasing.
-  for (const stale of [...priorPaths(ownership, descriptor, false)].sort()) {
+  const priorForStale = priorPaths(ownership, descriptor, false);
+  const intentForBinding = intentHashes?.[descriptor.target]?.[descriptor.binding];
+  const staleCandidates = new Set<string>(priorForStale);
+  if (intentForBinding) {
+    for (const rel of Object.keys(intentForBinding)) staleCandidates.add(rel);
+  }
+  for (const stale of [...staleCandidates].sort()) {
     if (seen.has(stale) || managedSet.has(stale) || (sharedDestination !== null && stale === sharedDestination)) continue;
     const destination = safePublicationChild(descriptor.destinationRoot, stale);
     const current = existing(destination);
     if (!current.hash && !current.directory) continue;
+    if (!priorForStale.has(stale)
+      && (current.directory || !isIntentHashMatch(intentHashes, descriptor.target, descriptor.binding, stale, current.hash))) {
+      continue;
+    }
     operations.push(plannedOperation({
       target: descriptor.target, binding: descriptor.binding, localRoot: descriptor.localRoot,
       relativePath: stale, destination, action: current.directory ? 'conflict' : 'delete',
@@ -498,7 +512,7 @@ function directoryBinding(
 }
 
 function documentBinding(
-  descriptor: BindingDescriptor, ownership: PriorManagedOwnership
+  descriptor: BindingDescriptor, ownership: PriorManagedOwnership, intentHashes?: IntentHashesMap
 ): PublicationBindingPlan {
   const manifest = descriptor.manifest;
   if (manifest === null) fail();
@@ -513,15 +527,24 @@ function documentBinding(
     || isMigratedDestination(descriptor.target, descriptor.binding, relativePath);
   const operation = actionForFile(
     descriptor.target, descriptor.binding, descriptor.localRoot, relativePath, destination,
-    content, prior, rejectCollision, false, isExecutable
+    content, prior, rejectCollision, false, isExecutable, intentHashes
   );
   const operations: PlannedPublicationOperation[] = [operation];
   const managed = [relativePath];
-  for (const stale of [...prior].sort()) {
+  const intentForBinding = intentHashes?.[descriptor.target]?.[descriptor.binding];
+  const staleCandidates = new Set<string>(prior);
+  if (intentForBinding) {
+    for (const rel of Object.keys(intentForBinding)) staleCandidates.add(rel);
+  }
+  for (const stale of [...staleCandidates].sort()) {
     if (stale === relativePath) continue;
     const staleDestination = safePublicationChild(descriptor.destinationRoot, stale);
     const current = existing(staleDestination);
     if (!current.hash && !current.directory) continue;
+    if (!prior.has(stale)
+      && (current.directory || !isIntentHashMatch(intentHashes, descriptor.target, descriptor.binding, stale, current.hash))) {
+      continue;
+    }
     operations.push(plannedOperation({
       target: descriptor.target, binding: descriptor.binding, localRoot: descriptor.localRoot,
       relativePath: stale, destination: staleDestination,
@@ -540,10 +563,11 @@ function documentBinding(
 
 function planBinding(
   context: InvocationContext, descriptor: BindingDescriptor,
-  ownership: PriorManagedOwnership, materialization: Materialization
+  ownership: PriorManagedOwnership, materialization: Materialization,
+  intentHashes?: IntentHashesMap
 ): PublicationBindingPlan {
-  if (descriptor.kind === 'document') return documentBinding(descriptor, ownership);
-  return directoryBinding(descriptor, ownership, materialization);
+  if (descriptor.kind === 'document') return documentBinding(descriptor, ownership, intentHashes);
+  return directoryBinding(descriptor, ownership, materialization, intentHashes);
 }
 
 function changeFor(
@@ -630,7 +654,8 @@ function reconcileRetiredBindings(
 function phasePlan(
   context: InvocationContext, build: VerifiedCurrentBuild, phase: PublicationPhase,
   scope: PublicationScope, projectIdentity: string | null,
-  destinationRoot: string, descriptors: readonly BindingDescriptor[], priorInput: PriorManagedOwnership
+  destinationRoot: string, descriptors: readonly BindingDescriptor[], priorInput: PriorManagedOwnership,
+  intentHashes?: IntentHashesMap
 ): PublicationPhasePlan {
   const prior = normalizeOwnership(priorInput);
   const materialization: Materialization = scope === 'home' ? 'home' : 'project';
@@ -639,7 +664,7 @@ function phasePlan(
   let changeCount = 0;
   const plannedDestinations = new Set<string>();
   for (const descriptor of descriptors) {
-    const binding = planBinding(context, descriptor, prior, materialization);
+    const binding = planBinding(context, descriptor, prior, materialization, intentHashes);
     bindings.push(binding);
     changeCount += binding.operations.length;
     if (changeCount > MAX_PUBLICATION_CHANGES) fail();
@@ -877,7 +902,7 @@ export function createPublicationPlanSet(
   const harness = phasePlan(
     context, build, 'harness', scope, identity?.projectIdentity ?? null,
     scope === 'project' ? identity?.canonicalRoot ?? fail('PATH_UNSAFE') : context.homeRoot,
-    harnessDescriptors, prior
+    harnessDescriptors, prior, options.intentHashes
   );
   return Object.freeze({
     scope, projectIdentity: identity?.projectIdentity ?? null, build,

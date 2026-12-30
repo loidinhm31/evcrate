@@ -7,10 +7,9 @@ export * from './pi-settings.js';
 export * from './shared-json.js';
 export * from './publication-inventory.js';
 export * from './publication-plan.js';
-export * from './publication-recovery.js';
 export {
-  MAX_RETAINED_RELEASE_AGE_MS, MAX_RETAINED_RELEASE_BYTES, PUBLICATION_STATE_DIRECTORY, defaultPublicationHandler,
-  publicationStateRoot, publishApply, publishDryRun, recoverPublication
+  MAX_RETAINED_RELEASE_AGE_MS, MAX_RETAINED_RELEASE_BYTES, PUBLICATION_STATE_DIRECTORY, cleanPublication,
+  defaultPublicationHandler, publicationStateRoot, publishApply, publishDryRun, recoverPublication
 } from './publication.js';
 export type {
   PublicationHandler, PublicationHooks, PublicationOptions, TransactionDescriptor, TransactionRetention

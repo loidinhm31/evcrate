@@ -84,7 +84,7 @@ function writeAtomicFileInternal(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') fail('PATH_UNSAFE');
   }
-  const temporary = join(parent, `.${basename(destination)}.${process.pid}.${randomBytes(8).toString('hex')}.tmp`);
+  const temporary = join(parent, `.evcrate-tmp-${process.pid}-${randomBytes(8).toString('hex')}.tmp`);
   let descriptor: number | undefined;
   try {
     descriptor = openSync(temporary, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | NO_FOLLOW);

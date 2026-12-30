@@ -89,14 +89,19 @@ function verifyInstalledFailureRecovery(snapshotDir, homeDir, projectDir, worksp
   });
   const request = { scope: 'project', selectedTargets: ['omp'] };
   const homeState = api.publicationStateRoot(homeDir);
+  const homeStateBeforeFailure = computeDirectoryHash(homeState);
+  let opCount = 0;
   let injected = false;
   try {
     api.publishApply(context, {
       hooks: {
         beforeOperation(operation) {
-          if (!injected && operation.target === 'omp') {
-            injected = true;
-            throw new Error('installed project publication failure fixture');
+          if (operation.target === 'omp') {
+            if (opCount === 1 && !injected) {
+              injected = true;
+              throw new Error('installed project publication failure fixture');
+            }
+            opCount += 1;
           }
         }
       }
@@ -106,14 +111,17 @@ function verifyInstalledFailureRecovery(snapshotDir, homeDir, projectDir, worksp
     if (!(error instanceof api.ControlPlaneError) || error.code !== 'PUBLICATION_FAILED') throw error;
     if (Object.hasOwn(error, 'payload')) throw new Error('Failed publication fabricated a success payload');
   }
-  if (!injected || fs.existsSync(path.join(failureProject, '.omp'))) {
-    throw new Error('Installed failure fixture did not roll back project-only materialization');
+  if (!injected) {
+    throw new Error('Installed failure fixture did not inject on op 1 after op 0 wrote');
   }
-  const homeStateAfterFailure = computeDirectoryHash(homeState);
   const identity = api.resolvePublicationProjectContext(context).projectIdentity;
-  const recovered = api.recoverPublication(context, { scope: 'project', projectIdentity: identity, releaseId: null });
-  if (recovered.action !== 'none' || computeDirectoryHash(homeState) !== homeStateAfterFailure) {
-    throw new Error('Project recovery touched HOME state');
+  const cleaned = api.cleanPublication(context, { scope: 'project', projectIdentity: identity });
+  if (cleaned.action !== 'cleaned' || computeDirectoryHash(homeState) !== homeStateBeforeFailure) {
+    throw new Error('Project clean did not clean interrupted state or touched HOME state');
+  }
+  const converged = api.publishApply(context, {}, request);
+  if (converged.phases[0]?.status !== 'committed' || computeDirectoryHash(homeState) !== homeStateBeforeFailure) {
+    throw new Error('Project republish did not converge cleanly after clean or touched HOME state');
   }
 }
 

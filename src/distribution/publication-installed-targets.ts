@@ -4,11 +4,13 @@ import { ControlPlaneError } from '../errors/control-plane-error.js';
 import { assertNoSymlinkAncestors } from '../filesystem/paths.js';
 import { PERSISTED_TARGETS, type PersistedTarget } from '../protocol/validation.js';
 import { publicationMarkerRecord, readOptionalPublicationMarker } from './publication-inventory.js';
+import { hasLegacyJournal, seedOwnershipFromLegacyMarker } from './publication-legacy-state.js';
 import type { PriorManagedOwnership } from './publication-plan.js';
-import { readPublicationJournal } from './publication-recovery.js';
 import {
-  assertProjectMarkerBinding, homePriorOwnership, markerPath, projectPriorOwnership, projectStateRoot,
-  publicationStateRoot
+  readOptionalIntent, readOptionalOwnership, toPriorManagedOwnership
+} from './publication-state.js';
+import {
+  assertProjectMarkerBinding, markerPath, projectStateRoot, publicationStateRoot
 } from './publication.js';
 
 type Marker = Record<string, unknown>;
@@ -19,44 +21,54 @@ function assertSettled(record: Marker | null): void {
   }
 }
 
-/** Reads the marker of a state root; an interrupted publish has left a journal there and fails. */
-function readMarker(stateRoot: string): Marker | null {
-  if (readPublicationJournal(stateRoot)) throw new ControlPlaneError('RECOVERY_FAILED');
-  return readOptionalPublicationMarker(markerPath(stateRoot));
-}
-
 const hasPhases = (marker: Marker): boolean => marker.schema_version === 2 || marker.schema_version === 3;
 
-function projectOwnership(context: InvocationContext): PriorManagedOwnership {
-  const { canonicalRoot, projectIdentity } = resolvePublicationProjectContext(context);
-  const stateRoot = projectStateRoot(context, projectIdentity);
-  const marker = readMarker(stateRoot);
-  assertProjectMarkerBinding(marker, canonicalRoot, stateRoot, projectIdentity);
-  assertSettled(marker !== null && hasPhases(marker) ? publicationMarkerRecord(marker, 'harness') : marker);
-  return projectPriorOwnership(marker);
-}
-
-function homeOwnership(context: InvocationContext): PriorManagedOwnership {
-  assertNoSymlinkAncestors(context.homeRoot);
-  const marker = readMarker(publicationStateRoot(context.homeRoot));
-  if (marker !== null && hasPhases(marker)) {
-    if (marker.scope !== 'home') throw new ControlPlaneError('PATH_UNSAFE');
-    for (const phase of ['shared', 'harness'] as const) assertSettled(publicationMarkerRecord(marker, phase));
-  } else if (marker?.transaction_type === 'target-publication') {
-    if (marker.scope !== undefined) throw new ControlPlaneError('RECOVERY_FAILED');
-    assertSettled(marker);
+function readOwnershipForScope(
+  stateRoot: string,
+  scope: 'home' | 'project',
+  destinationRoot: string,
+  projectIdentity: string | null
+): PriorManagedOwnership {
+  if (hasLegacyJournal(stateRoot)) throw new ControlPlaneError('RECOVERY_FAILED');
+  // Corrupt intent.json fails with RECOVERY_FAILED; valid intent.json is tolerated.
+  readOptionalIntent(stateRoot, scope, destinationRoot, projectIdentity);
+  const ownership = readOptionalOwnership(stateRoot, scope, destinationRoot, projectIdentity);
+  const marker = readOptionalPublicationMarker(markerPath(stateRoot));
+  if (marker !== null) {
+    if (scope === 'project') {
+      assertProjectMarkerBinding(marker, destinationRoot, stateRoot, projectIdentity!);
+      assertSettled(hasPhases(marker) ? publicationMarkerRecord(marker, 'harness') : marker);
+    } else if (hasPhases(marker)) {
+      if (marker.scope !== 'home') throw new ControlPlaneError('PATH_UNSAFE');
+      for (const phase of ['shared', 'harness'] as const) assertSettled(publicationMarkerRecord(marker, phase));
+    } else if (marker.transaction_type === 'target-publication') {
+      if (marker.scope !== undefined) throw new ControlPlaneError('RECOVERY_FAILED');
+      assertSettled(marker);
+    } else if (marker.schema_version === 1) {
+      assertSettled(marker);
+    }
   }
-  return homePriorOwnership(marker);
+  if (ownership !== null) return toPriorManagedOwnership(ownership);
+  if (marker === null) return Object.freeze({});
+  const seeded = seedOwnershipFromLegacyMarker(marker, scope, destinationRoot, projectIdentity);
+  return toPriorManagedOwnership(seeded);
 }
 
 /**
- * The harnesses that own at least one path in the publication marker of a scope; none without a marker.
- * It only reads, and makes the same checks as `publishDryRun` first, so a bad marker fails with the same error.
+ * The harnesses that own at least one path in ownership.json (or a settled legacy marker) of a scope.
+ * It only reads, and makes the same checks as `publishDryRun` first, so bad state fails with the same error.
  */
 export function installedPublicationTargets(
   context: InvocationContext, scope: 'home' | 'project'
 ): readonly PersistedTarget[] {
-  const ownership: PriorManagedOwnership = scope === 'project' ? projectOwnership(context) : homeOwnership(context);
+  let ownership: PriorManagedOwnership;
+  if (scope === 'project') {
+    const { canonicalRoot, projectIdentity } = resolvePublicationProjectContext(context);
+    ownership = readOwnershipForScope(projectStateRoot(context, projectIdentity), 'project', canonicalRoot, projectIdentity);
+  } else {
+    assertNoSymlinkAncestors(context.homeRoot);
+    ownership = readOwnershipForScope(publicationStateRoot(context.homeRoot), 'home', context.homeRoot, null);
+  }
   return PERSISTED_TARGETS.filter((target) =>
     Object.values(ownership[target] ?? {}).some((paths) => paths.length > 0));
 }

@@ -182,7 +182,7 @@ test('the package entry point exports the same publication names as before the r
   const names = Object.keys(publication);
   assert.deepEqual(names.filter((name) => Object.hasOwn(entry, name)).sort(), [
     'MAX_RETAINED_RELEASE_AGE_MS', 'MAX_RETAINED_RELEASE_BYTES', 'PUBLICATION_STATE_DIRECTORY',
-    'defaultPublicationHandler', 'publicationStateRoot', 'publishApply', 'publishDryRun', 'recoverPublication'
+    'cleanPublication', 'defaultPublicationHandler', 'publicationStateRoot', 'publishApply', 'publishDryRun', 'recoverPublication'
   ]);
   assert.deepEqual(names.filter((name) => !Object.hasOwn(entry, name)).sort(), [
     'assertProjectMarkerBinding', 'homePriorOwnership', 'markerPath', 'projectPriorOwnership', 'projectStateRoot'
