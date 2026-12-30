@@ -1,5 +1,5 @@
 import { existsSync, lstatSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type {
   LegacyLeftoverKind, LegacyLeftoverRecord, PublicationScope, PublicationStateTarget, PublicationTarget
 } from '../protocol/publication-payloads.js';
@@ -393,9 +393,13 @@ export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): reado
     dirExists.set(dir, exists);
     return exists;
   };
-  const hasParentAndFile = (fullPath: string): boolean => {
-    const sepIndex = Math.max(fullPath.lastIndexOf('/'), fullPath.lastIndexOf('\\'));
-    if (sepIndex > 0 && !hasDir(fullPath.slice(0, sepIndex))) return false;
+  const hasParentAndFile = (fullPath: string, stopRoot: string): boolean => {
+    const parent = dirname(fullPath);
+    if (parent !== fullPath && parent !== stopRoot) {
+      const grand = dirname(parent);
+      if (grand !== parent && grand !== stopRoot && !hasDir(grand)) return false;
+      if (!hasDir(parent)) return false;
+    }
     return existsSync(fullPath);
   };
 
@@ -410,7 +414,7 @@ export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): reado
     if (hasDir(targetRoot)) {
       for (const item of candidateItems) {
         const fullPath = join(targetRoot, item.relativePath);
-        if (!hasParentAndFile(fullPath)) continue;
+        if (!hasParentAndFile(fullPath, targetRoot)) continue;
 
         try {
           const stat = lstatSync(fullPath);
@@ -444,7 +448,7 @@ export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): reado
         for (const cmd of LEGACY_COMMAND_PATHS) {
           const underscored = toUnderscoredName(cmd);
           const skillFile = join(skillsRoot, `cmd_${underscored}`, 'SKILL.md');
-          if (hasParentAndFile(skillFile)) {
+          if (hasParentAndFile(skillFile, skillsRoot)) {
             const relPath = normalizeRelativePath(`cmd_${underscored}/SKILL.md`);
             const dedupeKey = `codex:${relPath}`;
             if (!seen.has(dedupeKey)
@@ -469,7 +473,7 @@ export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): reado
       if (hasDir(geminiRoot)) {
         for (const item of candidateItems) {
           const fullPath = join(geminiRoot, item.relativePath);
-          if (!hasParentAndFile(fullPath)) continue;
+          if (!hasParentAndFile(fullPath, geminiRoot)) continue;
           try {
             const stat = lstatSync(fullPath);
             if (stat.isDirectory()) continue;

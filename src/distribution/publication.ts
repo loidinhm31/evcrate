@@ -206,19 +206,22 @@ function journalFor(
     lock_paths: [...descriptor.lockPaths], lock_order: [...descriptor.lockOrder]
   };
 }
-function stageOperation(transaction: string, operation: PlannedPublicationOperation, index: number): void {
+function stageOperation(
+  transaction: string, operation: PlannedPublicationOperation, index: number, content: Uint8Array | null
+): void {
   // A delete stages an empty file. It exists until the old file is in backups/, which tells
   // "recorded, not deleted yet" from "deleted, backup lost".
   writeAtomicProjectionFile(
-    join(transaction, 'stage', String(index)), operation.content ?? new Uint8Array(), operation.executable ?? false
+    join(transaction, 'stage', String(index)), content ?? new Uint8Array(), operation.executable ?? false
   );
 }
 /**
  * A rename keeps the snapshot, so the staged file already shows what the published file will be.
  * Recovery refuses a record with other content than planned, so a damaged staged file gets none.
  */
-function stagedSnapshot(transaction: string, operation: PlannedPublicationOperation, index: number): PublicationNodeSnapshot {
-  const content = operation.content;
+function stagedSnapshot(
+  transaction: string, operation: PlannedPublicationOperation, index: number, content: Uint8Array | null
+): PublicationNodeSnapshot {
   if (content === null) return Object.freeze({ present: false });
   const stagePath = join(transaction, 'stage', String(index));
   let stat: ReturnType<typeof lstatSync>;
@@ -257,11 +260,13 @@ function promoteOperation(
   operation: PlannedPublicationOperation,
   index: number,
   intended: PublicationNodeSnapshot,
-  touchedDirs?: Set<string>
+  touchedDirs: Set<string> | undefined,
+  hasContent: boolean
 ): void {
-  // assertBefore already ran immediately prior to stageOperation in applyTransaction.
+  // assertBefore ran before stageOperation (applyTransaction); backupDestination re-checks
+  // update/delete snapshots post-rename, while create relies on exclusive publish lock ownership.
   const backup = backupDestination(transaction, operation, index);
-  if (operation.content !== null) {
+  if (hasContent) {
     ensureDestinationParent(operation.destination);
     renameSync(join(transaction, 'stage', String(index)), operation.destination);
   } else if (operation.action === 'delete') {
@@ -664,8 +669,9 @@ function applyTransaction(
       checkAbort(options.abortSignal);
       options.hooks?.beforeOperation?.(item.operation, workIndex);
       assertBefore(item.operation);
-      stageOperation(descriptor.transactionWorkspaceRoot, item.operation, item.journalIndex);
-      const intended = stagedSnapshot(descriptor.transactionWorkspaceRoot, item.operation, item.journalIndex);
+      const content = item.operation.content;
+      stageOperation(descriptor.transactionWorkspaceRoot, item.operation, item.journalIndex, content);
+      const intended = stagedSnapshot(descriptor.transactionWorkspaceRoot, item.operation, item.journalIndex, content);
       const entry = mutable.operations[item.journalIndex];
       if (!entry) fail();
       entry.promoted = true;
@@ -674,7 +680,7 @@ function applyTransaction(
       // The record comes first: a published file never changes without one.
       writeProgress(descriptor.transactionWorkspaceRoot, item.journalIndex, entry);
       promoteOperation(
-        descriptor.transactionWorkspaceRoot, item.operation, item.journalIndex, intended, touchedDirs
+        descriptor.transactionWorkspaceRoot, item.operation, item.journalIndex, intended, touchedDirs, content !== null
       );
       options.hooks?.afterOperation?.(item.operation, workIndex);
     }
@@ -883,15 +889,9 @@ export function publishDryRun(
   const plan = homePublicationPlan(context, stateRoot, marker);
   return dryRunPayload(plan, { destinationRoot: context.homeRoot, previousMarker: marker });
 }
-function hasUnfinishedPublication(stateRoot: string, marker: Record<string, unknown> | null): boolean {
-  const record = marker?.schema_version === 2 || marker?.schema_version === 3
-    ? publicationMarkerRecord(marker, 'harness') : marker;
-  return record?.status === 'promoting'
-    || lstatSync(join(stateRoot, PUBLICATION_JOURNAL_NAME), { throwIfNoEntry: false }) !== undefined;
-}
-function removeEmptyStateDirectory(stateRoot: string): void {
+function removeEmptyStateDirectory(dir: string): void {
   try {
-    rmdirSync(stateRoot);
+    rmdirSync(dir);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'ENOENT' || code === 'ENOTEMPTY' || code === 'EBUSY' || code === 'EPERM') return;
@@ -908,11 +908,13 @@ export function publishApply(
     const projectContext = resolvePublicationProjectContext(context);
     const identity = projectContext.projectIdentity;
     const projectState = projectStateRoot(context, identity);
+    const projectParent = dirname(projectState);
     // Lightweight root/state preflight only (NO cross-volume check on project scope, NO duplicate full planning).
     assertNoSymlinkAncestors(projectContext.canonicalRoot);
     assertRealDirectory(projectContext.canonicalRoot);
     assertNoSymlinkAncestors(projectState);
     const createdState = !existsSync(projectState);
+    const createdParent = !existsSync(projectParent);
     let committed = false;
     try {
       return withPublishLock(projectState, () => {
@@ -948,7 +950,10 @@ export function publishApply(
         }
       });
     } finally {
-      if (createdState && !committed) removeEmptyStateDirectory(projectState);
+      if (createdState && !committed) {
+        removeEmptyStateDirectory(projectState);
+        if (createdParent) removeEmptyStateDirectory(projectParent);
+      }
     }
   }
   const stateRoot = publicationStateRoot(context.homeRoot);

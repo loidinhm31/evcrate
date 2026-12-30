@@ -122,6 +122,7 @@ export function verifyOutputHashes(
   subsetKeys?: ReadonlySet<string>
 ): void {
   if (subsetKeys !== undefined) {
+    if (subsetKeys.size === 0) fail('PUBLICATION_FAILED');
     for (const rawKey of subsetKeys) {
       const key = safeKey(rawKey);
       const outputPath = outputs[key];

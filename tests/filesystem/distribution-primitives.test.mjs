@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
 import { existsSync, lstatSync, rmSync, unlinkSync, utimesSync } from 'node:fs';
+import * as publicApi from '../../dist/index.js';
 import {
   canonicalJsonBytes, completeTreeHash, containedPath, createStagedRoot, hashBytes, hashFile,
-  isIgnoredArtifact, normalizeRelativePath, promoteTransaction, readReleaseMarker,
+  isIgnoredArtifact, listPublicationFiles, normalizeRelativePath, promoteTransaction, readReleaseMarker,
   PROMOTION_JOURNAL_NAME, recoverInterruptedPromotion, sourceTreeHash, treeHash,
-  withPublishLock, writeAtomicFile, writeReleaseMarker,
+  withPublishLock, writeAtomicFile, writeAtomicProjectionFile, writeReleaseMarker,
 } from '../../dist/index.js';
 import { wasKilled } from '../distribution/publication-kill-mark.cjs';
 
@@ -720,4 +721,38 @@ test('promotion recovery refuses to delete an unexpected destination', () => {
   }));
   assert.throws(() => recoverInterruptedPromotion(root), code('ROLLBACK_FAILED'));
   assert.equal(readFileSync(destination, 'utf8'), 'keep');
+});
+
+test('hashFile, completeTreeHash, and listPublicationFiles enforce byte bounds before reading', () => {
+  const root = temporaryDirectory();
+  const oversized = join(root, 'big.bin');
+  writeFileSync(oversized, Buffer.alloc(64, 0x61));
+  assert.throws(() => hashFile(oversized, 32), RangeError);
+
+  const read = fs.readSync;
+  let readCalls = 0;
+  withFileSystem({ readSync: (...args) => { readCalls += 1; return read(...args); } }, () => {
+    assert.throws(
+      () => completeTreeHash(root, {
+        maxFiles: 10, maxDirectories: 10, maxBytes: 1024, maxFileBytes: 32, maxDepth: 4, maxPathBytes: 256
+      }),
+      code('PATH_UNSAFE')
+    );
+  });
+  assert.equal(readCalls, 0);
+
+  const pubRoot = temporaryDirectory();
+  const pubBig = join(pubRoot, 'too-big.bin');
+  writeFileSync(pubBig, Buffer.alloc(16 * 1024 * 1024 + 1, 0x62));
+  assert.throws(() => listPublicationFiles(pubRoot), code('PUBLICATION_FAILED'));
+
+  assert.equal('hashFileOpened' in publicApi, false);
+  assert.equal('readBoundedFileOpened' in publicApi, false);
+});
+
+test('writeAtomicProjectionFile accepts WriteAtomicOptions object overload', () => {
+  const root = temporaryDirectory();
+  const target = join(root, 'projected.txt');
+  writeAtomicProjectionFile(target, new TextEncoder().encode('hello\n'), { executable: false, syncDir: false });
+  assert.equal(readFileSync(target, 'utf8'), 'hello\n');
 });

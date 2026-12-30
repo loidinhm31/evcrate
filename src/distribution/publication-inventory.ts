@@ -1,9 +1,9 @@
-import { lstatSync, readdirSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ControlPlaneError } from '../errors/control-plane-error.js';
 import {
   COMPLETE_TREE_HASH_LIMITS, completeTreeHash, hashBytes, hashFile, readBoundedFile,
-  readBoundedFileOpened, isIgnoredArtifact, compareCanonicalPaths
+  isIgnoredArtifact, compareCanonicalPaths
 } from '../filesystem/hashing.js';
 import {
   assertNoSymlinkAncestors, assertRealDirectory, assertRegularFile,
@@ -73,6 +73,43 @@ function sameMetadata(
   return left.device === right.device && left.inode === right.inode && left.size === right.size;
 }
 
+const NO_FOLLOW = constants.O_NOFOLLOW ?? 0;
+
+/**
+ * Private helper for listPublicationFiles after root ancestry and dirent inspection.
+ * Checks byte bounds before allocation/reading and maps size violations to PUBLICATION_FAILED.
+ */
+function readBoundedFileOpened(
+  path: string, maxBytes: number, checkLeafStat: boolean
+): { readonly bytes: Uint8Array; readonly size: number } {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) fail('PUBLICATION_FAILED');
+  const initial = checkLeafStat ? assertRegularFile(path) : null;
+  if (initial !== null && Number(initial.size) > maxBytes) fail('PUBLICATION_FAILED');
+  const descriptor = openSync(path, constants.O_RDONLY | NO_FOLLOW);
+  try {
+    const opened = fstatSync(descriptor);
+    const size = Number(opened.size);
+    if (!opened.isFile()) fail('PATH_UNSAFE');
+    if (size > maxBytes) fail('PUBLICATION_FAILED');
+    if (initial !== null && ((process.platform !== 'win32' && Number(opened.dev) !== Number(initial.dev))
+      || Number(opened.ino) !== Number(initial.ino)
+      || size !== Number(initial.size))) fail('PATH_UNSAFE');
+    const bytes = Buffer.alloc(size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const count = readSync(descriptor, bytes, offset, bytes.length - offset, offset);
+      if (!count) fail('PATH_UNSAFE');
+      offset += count;
+    }
+    const final = fstatSync(descriptor);
+    if (Number(final.dev) !== Number(opened.dev) || Number(final.ino) !== Number(opened.ino)
+      || Number(final.size) !== size) fail('PATH_UNSAFE');
+    return { bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), size };
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 export function listPublicationFiles(root: string): readonly PublicationFile[] {
   assertNoSymlinkAncestors(root);
   assertRealDirectory(root);
@@ -107,10 +144,10 @@ export function listPublicationFiles(root: string): readonly PublicationFile[] {
         visit(path, depth + 1);
         continue;
       }
-      const { bytes: content, size } = readBoundedFileOpened(path, MAX_PUBLICATION_FILE_BYTES, !entry.isFile());
-      if (++fileCount > PUBLICATION_TRAVERSAL_LIMITS.maxFiles
-        || size > PUBLICATION_TRAVERSAL_LIMITS.maxFileBytes
-        || bytes > PUBLICATION_TRAVERSAL_LIMITS.maxBytes - size) fail();
+      if (++fileCount > PUBLICATION_TRAVERSAL_LIMITS.maxFiles) fail();
+      const fileLimit = Math.min(PUBLICATION_TRAVERSAL_LIMITS.maxFileBytes, PUBLICATION_TRAVERSAL_LIMITS.maxBytes - bytes);
+      if (fileLimit < 0) fail();
+      const { bytes: content, size } = readBoundedFileOpened(path, fileLimit, !entry.isFile());
       bytes += size;
       files.push(Object.freeze({
         relativePath, content, hash: hashBytes(content)
@@ -154,8 +191,8 @@ export function publicationNode(path: string): PublicationNode {
     }
     return Object.freeze({ present: true, kind: 'directory', ...metadata });
   }
-  // Stream-hash without retaining file bytes in RAM (use publicationNodeWithContent for sharedJson).
-  const hash = hashFile(path);
+  // Stream-hash without retaining file bytes in RAM, enforcing MAX_PUBLICATION_FILE_BYTES pre-open and post-open.
+  const hash = hashFile(path, MAX_PUBLICATION_FILE_BYTES);
   const final = finalStat();
   if (final.isSymbolicLink() || !final.isFile() || !sameMetadata(metadata, nodeMetadata(final))) {
     fail('CAS_CONFLICT');

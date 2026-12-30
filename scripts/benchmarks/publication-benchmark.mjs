@@ -4,6 +4,7 @@
  * Measures clean create, update (1 changed file on disk -> full re-plan/apply), and noop republish
  * against the read-only package build in this checkout (no 102 MiB repo copies, never touches real HOME).
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -18,13 +19,32 @@ import {
   resolvePublicationProjectContext
 } from '../../dist/index.js';
 
+const scriptPath = fileURLToPath(import.meta.url);
 const packageRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
+function detectAvNote() {
+  if (process.env.EVCRATE_BENCH_AV_NOTE) return process.env.EVCRATE_BENCH_AV_NOTE;
+  if (process.platform === 'win32') {
+    try {
+      const ps = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const out = execFileSync(ps, [
+        '-NoProfile', '-NonInteractive', '-Command',
+        '(Get-MpComputerStatus).RealTimeProtectionEnabled'
+      ], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      return `Windows Defender RealTimeProtectionEnabled=${out || 'unknown'}`;
+    } catch {
+      return 'Windows Defender status unavailable';
+    }
+  }
+  return 'unspecified (non-Windows host)';
+}
+
 function parseArgs(argv) {
-  const args = { scope: 'project', target: 'omp', warmup: 1, runs: 3, json: false, out: null };
+  const args = { scope: 'project', target: 'omp', warmup: 1, runs: 3, json: false, out: null, child: null };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (token === '--json') args.json = true;
+    else if (token === '--child') args.child = argv[++i];
     else if (token === '--scope') args.scope = argv[++i];
     else if (token === '--target') args.target = argv[++i];
     else if (token === '--warmup') args.warmup = Number(argv[++i]);
@@ -35,6 +55,9 @@ function parseArgs(argv) {
   if (!['home', 'project', 'both'].includes(args.scope)) throw new Error(`Invalid --scope: ${args.scope}`);
   if (args.target !== 'all' && !PERSISTED_TARGETS.includes(args.target)) {
     throw new Error(`Invalid --target: ${args.target}`);
+  }
+  if (args.child !== null && !['create', 'update', 'noop'].includes(args.child)) {
+    throw new Error(`Invalid --child: ${args.child}`);
   }
   if (!Number.isSafeInteger(args.warmup) || args.warmup < 0 || !Number.isSafeInteger(args.runs) || args.runs < 1) {
     throw new Error('Invalid --warmup or --runs');
@@ -100,52 +123,65 @@ function pickManagedSampleFile(destinationRoot, target) {
   return null;
 }
 
-function runScenarioOnce(scope, targets) {
-  const sandbox = mkdtempSync(join(tmpdir(), 'evcrate-bench-'));
-  try {
-    const home = join(sandbox, 'home');
-    const state = join(sandbox, 'state');
-    const project = join(sandbox, 'project');
-    mkdirSync(home, { recursive: true });
-    mkdirSync(state, { recursive: true });
-    mkdirSync(project, { recursive: true });
-    const context = resolveInvocationContext({
-      packageRoot,
-      cwd: project,
-      home,
-      stateHome: state,
-      projectRoot: project,
-      targets
-    });
-    const destinationRoot = scope === 'home' ? home : project;
-    const stateRoot = scope === 'home'
-      ? publicationStateRoot(home)
-      : join(context.stateRoot, 'project-publication', resolvePublicationProjectContext(context).projectIdentity);
-    const request = { scope, selectedTargets: targets };
+function measureOnceInSandbox(sandbox, scope, targets) {
+  const home = join(sandbox, 'home');
+  const state = join(sandbox, 'state');
+  const project = join(sandbox, 'project');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(state, { recursive: true });
+  mkdirSync(project, { recursive: true });
+  const context = resolveInvocationContext({
+    packageRoot,
+    cwd: project,
+    home,
+    stateHome: state,
+    projectRoot: project,
+    targets
+  });
+  const stateRoot = scope === 'home'
+    ? publicationStateRoot(home)
+    : join(context.stateRoot, 'project-publication', resolvePublicationProjectContext(context).projectIdentity);
+  const request = { scope, selectedTargets: targets };
+  const phases = {};
+  const options = {
+    onPhaseTiming: (phase, ms) => { phases[phase] = (phases[phase] ?? 0) + ms; }
+  };
+  const t0 = performance.now();
+  const payload = publishApply(context, options, request);
+  const wallMs = performance.now() - t0;
+  // process.resourceUsage().maxRSS is reported in KiB on POSIX and Windows in Node.js.
+  const maxRssMb = process.resourceUsage().maxRSS / 1024;
+  const resultBytes = canonicalBytes(payload).byteLength;
+  const stateBytes = directoryBytes(stateRoot);
+  return { wallMs, phases, rssMb: maxRssMb, resultBytes, stateBytes };
+}
 
-    const measure = () => {
-      const phases = {};
-      const options = {
-        onPhaseTiming: (phase, ms) => { phases[phase] = (phases[phase] ?? 0) + ms; }
-      };
-      const t0 = performance.now();
-      const payload = publishApply(context, options, request);
-      const wallMs = performance.now() - t0;
-      const rssMb = process.memoryUsage().rss / (1024 * 1024);
-      const resultBytes = canonicalBytes(payload).byteLength;
-      const stateBytes = directoryBytes(stateRoot);
-      return { wallMs, phases, rssMb, resultBytes, stateBytes };
-    };
-
-    const create = measure();
-
-    // Mutate one managed markdown file so next publish runs a real update path.
+function runChildScenario(scope, targets, mode) {
+  const sandbox = process.env.EVCRATE_BENCH_SANDBOX;
+  if (!sandbox) throw new Error('Missing EVCRATE_BENCH_SANDBOX');
+  const destinationRoot = scope === 'home' ? join(sandbox, 'home') : join(sandbox, 'project');
+  if (mode === 'update') {
     const sample = pickManagedSampleFile(destinationRoot, targets[0]);
     if (sample !== null) {
       writeFileSync(sample, `${readFileSync(sample, 'utf8')}\n<!-- bench-update -->\n`);
     }
-    const update = measure();
-    const noop = measure();
+  }
+  const sample = measureOnceInSandbox(sandbox, scope, targets);
+  process.stdout.write(`${JSON.stringify(sample)}\n`);
+}
+
+function runScenarioOnce(scope, targetArg) {
+  const sandbox = mkdtempSync(join(tmpdir(), 'evcrate-bench-'));
+  try {
+    const env = { ...process.env, EVCRATE_BENCH_SANDBOX: sandbox };
+    const runMode = (mode) => JSON.parse(execFileSync(
+      process.execPath,
+      [scriptPath, '--child', mode, '--scope', scope, '--target', targetArg],
+      { env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }
+    ));
+    const create = runMode('create');
+    const update = runMode('update');
+    const noop = runMode('noop');
     return { create, update, noop };
   } finally {
     rmSync(sandbox, { recursive: true, force: true });
@@ -178,14 +214,18 @@ function aggregateRuns(samples, kind) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  const scopes = args.scope === 'both' ? ['project', 'home'] : [args.scope];
   const targets = args.target === 'all' ? [...PERSISTED_TARGETS] : [args.target];
+  if (args.child !== null) {
+    runChildScenario(args.scope, targets, args.child);
+    return;
+  }
+  const scopes = args.scope === 'both' ? ['project', 'home'] : [args.scope];
   const results = [];
 
   for (const scope of scopes) {
-    for (let i = 0; i < args.warmup; i += 1) runScenarioOnce(scope, targets);
+    for (let i = 0; i < args.warmup; i += 1) runScenarioOnce(scope, args.target);
     const samples = [];
-    for (let i = 0; i < args.runs; i += 1) samples.push(runScenarioOnce(scope, targets));
+    for (let i = 0; i < args.runs; i += 1) samples.push(runScenarioOnce(scope, args.target));
     results.push({
       scope,
       targets,
@@ -200,7 +240,8 @@ function main() {
     nodeVersion: process.version,
     platform: process.platform,
     arch: process.arch,
-    defenderNote: process.env.EVCRATE_BENCH_AV_NOTE ?? 'unspecified (default OS real-time AV state)',
+    defenderNote: detectAvNote(),
+    rssMethod: 'isolated child process process.resourceUsage().maxRSS (KiB -> MiB)',
     warmup: args.warmup,
     runs: args.runs,
     results

@@ -6,7 +6,8 @@ import { afterEach, test } from 'node:test';
 import {
   buildManifestBytes, loadSelectedManifests,
   loadTargetManifest, loadTargetManifestRegistry, manifestAdapterHashes, manifestSourceHashes,
-  readBuildManifest, validateBuildManifest, validateManifestSet, verifyBuild
+  publishApply, readBuildManifest, resolveCurrentPublicationBuild, resolveInvocationContext,
+  validateBuildManifest, validateManifestSet, verifyBuild, verifyOutputHashes
 } from '../../dist/index.js';
 
 const packageRoot = process.cwd();
@@ -188,4 +189,95 @@ test('verifyBuild subsetKeys verifies only selected outputs while full verify ca
   assert.throws(() => verifyBuild({ manifestPath, outputRoots }), code('PUBLICATION_FAILED'));
   assert.throws(() => verifyBuild({ manifestPath, outputRoots, subsetKeys: new Set(['.b']) }), code('PUBLICATION_FAILED'));
   assert.throws(() => verifyBuild({ manifestPath, outputRoots, subsetKeys: new Set(['.missing']) }), code('PUBLICATION_FAILED'));
+  // Empty subsetKeys must fail closed rather than silently skipping verification.
+  assert.throws(() => verifyOutputHashes(readBuildManifest(manifestPath), outputRoots, new Set()), code('PUBLICATION_FAILED'));
+  assert.throws(() => verifyBuild({ manifestPath, outputRoots, subsetKeys: new Set() }), code('PUBLICATION_FAILED'));
+});
+
+test('resolveCurrentPublicationBuild and publishApply enforce selected-target subset hashing and full key equality', () => {
+  const pkg = temporaryDirectory();
+  const evcrateDir = join(pkg, '.evcrate');
+  const targetsDir = join(evcrateDir, 'targets');
+  const sourceDir = join(evcrateDir, 'source');
+  const canonicalSourceRoot = join(sourceDir, '.claude');
+  cpSync(join(packageRoot, '.evcrate', 'targets'), targetsDir, { recursive: true });
+  for (const resourceRoot of ['skills', 'agents', 'commands', 'hooks', 'workflows']) {
+    mkdirSync(join(canonicalSourceRoot, resourceRoot), { recursive: true });
+  }
+
+  const targetRegistryPath = join(targetsDir, 'manifest.json');
+  const registry = loadTargetManifestRegistry(targetRegistryPath);
+  const manifests = [...registry.targets.values()];
+  const outputRoots = {};
+  const homePolicy = {};
+  for (const manifest of manifests) {
+    homePolicy[manifest.name] = {
+      bindings: { ...manifest.homePolicy.bindings },
+      preserve_paths: Object.fromEntries(
+        Object.entries(manifest.homePolicy.preservePaths).map(([root, paths]) => [root, [...paths]])
+      ),
+      promotion_order: manifest.homePolicy.promotionOrder,
+      ...(manifest.homePolicy.rejectUnmanagedCollisions ? { reject_unmanaged_collisions: true } : {}),
+      ...(manifest.homePolicy.publicationRules.length ? { publication_rules: [...manifest.homePolicy.publicationRules] } : {})
+    };
+    for (const root of manifest.outputRoots) {
+      const diskPath = join(sourceDir, root === '.claude' ? '.claude-projection' : root);
+      mkdirSync(diskPath, { recursive: true });
+      outputRoots[root] = diskPath;
+    }
+    for (const doc of manifest.projectDocs) {
+      const diskPath = join(sourceDir, doc);
+      mkdirSync(join(diskPath, '..'), { recursive: true });
+      writeFileSync(diskPath, `${doc}\n`);
+      outputRoots[doc] = diskPath;
+    }
+  }
+  const claudeOut = outputRoots['.claude'];
+  const ompOut = outputRoots['.omp'];
+  writeFileSync(join(claudeOut, 'claude.md'), 'claude clean\n');
+  writeFileSync(join(ompOut, 'omp.md'), 'omp clean\n');
+
+  const manifestPath = join(evcrateDir, 'build-manifest.json');
+  writeFileSync(manifestPath, buildManifestBytes({
+    sourceHashes: {}, adapterHashes: {},
+    owners: { '.claude/claude.md': 'claude', '.omp/omp.md': 'omp' },
+    outputRoots,
+    validation: { complete: true, symlinks: 'rejected', target_registry: 'validated' },
+    homePolicy
+  }));
+
+  const baseOptions = {
+    packageRoot: pkg,
+    canonicalSourceRoot,
+    targetRegistryPath,
+    mode: 'consumer'
+  };
+  const project = temporaryDirectory();
+  const home = temporaryDirectory();
+  const state = temporaryDirectory();
+
+  // Baseline passes.
+  assert.equal(resolveCurrentPublicationBuild({ ...baseOptions, selectedTargets: ['omp'] }).selectedManifests.length, 1);
+
+  // Tamper unselected target (.claude): single-target omp verify + publishApply succeed,
+  // while full verifyBuild and all-target resolveCurrentPublicationBuild fail.
+  writeFileSync(join(claudeOut, 'claude.md'), 'claude tampered\n');
+  assert.equal(resolveCurrentPublicationBuild({ ...baseOptions, selectedTargets: ['omp'] }).selectedManifests[0].id, 'omp');
+  const ompCtx = resolveInvocationContext({ packageRoot: pkg, cwd: project, home, stateHome: state, projectRoot: project, targets: ['omp'] });
+  const applied = publishApply(ompCtx, {}, { scope: 'project', selectedTargets: ['omp'] });
+  assert.equal(applied.phases[0].status, 'committed');
+  assert.equal(readFileSync(join(project, '.omp', 'omp.md'), 'utf8'), 'omp clean\n');
+  const allTargetIds = manifests.map(({ id }) => id);
+  assert.throws(() => resolveCurrentPublicationBuild({ ...baseOptions, selectedTargets: allTargetIds }), code('PUBLICATION_FAILED'));
+  assert.throws(() => verifyBuild({ manifestPath, outputRoots }), code('PUBLICATION_FAILED'));
+
+  // Tamper selected target (.omp): single-target verify and publishApply both fail.
+  writeFileSync(join(ompOut, 'omp.md'), 'omp tampered\n');
+  assert.throws(() => resolveCurrentPublicationBuild({ ...baseOptions, selectedTargets: ['omp'] }), code('PUBLICATION_FAILED'));
+  assert.throws(() => publishApply(ompCtx, {}, { scope: 'project', selectedTargets: ['omp'] }), code('PUBLICATION_FAILED'));
+
+  // Restore .omp and remove unselected .claude root: key equality must reject missing root.
+  writeFileSync(join(ompOut, 'omp.md'), 'omp clean\n');
+  rmSync(claudeOut, { recursive: true, force: true });
+  assert.throws(() => resolveCurrentPublicationBuild({ ...baseOptions, selectedTargets: ['omp'] }), code('PUBLICATION_FAILED'));
 });
