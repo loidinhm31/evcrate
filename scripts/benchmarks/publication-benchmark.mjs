@@ -5,6 +5,7 @@
  * against the read-only package build in this checkout (no 102 MiB repo copies, never touches real HOME).
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -21,6 +22,40 @@ import {
 
 const scriptPath = fileURLToPath(import.meta.url);
 const packageRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+
+function fileSha256(filePath) {
+  if (!existsSync(filePath)) return null;
+  return createHash('sha256').update(readFileSync(filePath)).digest('hex');
+}
+
+function collectProvenance() {
+  let gitCommit = null;
+  let gitTrackedDirty = null;
+  let gitUntrackedCount = null;
+  try {
+    gitCommit = execFileSync('git', ['-C', packageRoot, 'rev-parse', 'HEAD'], {
+      encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore']
+    }).trim();
+    const trackedStatus = execFileSync('git', ['-C', packageRoot, 'status', '--porcelain', '--untracked-files=no'], {
+      encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore']
+    }).trim();
+    gitTrackedDirty = trackedStatus.length > 0;
+    const untrackedStatus = execFileSync('git', ['-C', packageRoot, 'ls-files', '--others', '--exclude-standard'], {
+      encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore']
+    }).trim();
+    gitUntrackedCount = untrackedStatus ? untrackedStatus.split(/\r?\n/u).length : 0;
+  } catch {
+    // Non-git snapshot or unavailable git binary.
+  }
+  return {
+    gitCommit,
+    gitTrackedDirty,
+    gitUntrackedCount,
+    packageRoot,
+    distEntrySha256: fileSha256(join(packageRoot, 'dist', 'index.js')),
+    buildManifestSha256: fileSha256(join(packageRoot, '.evcrate', 'build-manifest.json'))
+  };
+}
 
 function detectAvNote() {
   if (process.env.EVCRATE_BENCH_AV_NOTE) return process.env.EVCRATE_BENCH_AV_NOTE;
@@ -244,6 +279,7 @@ function main() {
 
   const report = {
     generatedAt: new Date().toISOString(),
+    provenance: collectProvenance(),
     nodeVersion: process.version,
     platform: process.platform,
     arch: process.arch,

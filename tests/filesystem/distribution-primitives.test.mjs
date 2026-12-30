@@ -3,15 +3,15 @@ import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { chmodSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
 import { existsSync, lstatSync, rmSync, unlinkSync, utimesSync } from 'node:fs';
 import * as publicApi from '../../dist/index.js';
 import {
-  canonicalJsonBytes, completeTreeHash, containedPath, createStagedRoot, hashBytes, hashFile,
-  isIgnoredArtifact, listPublicationFiles, normalizeRelativePath, promoteTransaction, readReleaseMarker,
+  MAX_PUBLICATION_FILE_BYTES, canonicalJsonBytes, completeTreeHash, containedPath, createStagedRoot, hashBytes, hashFile,
+  isIgnoredArtifact, listPublicationFiles, normalizeRelativePath, promoteTransaction, publicationNode, readReleaseMarker,
   PROMOTION_JOURNAL_NAME, recoverInterruptedPromotion, sourceTreeHash, treeHash,
   withPublishLock, writeAtomicFile, writeAtomicProjectionFile, writeReleaseMarker,
 } from '../../dist/index.js';
@@ -765,8 +765,8 @@ test('hashFile, completeTreeHash, and listPublicationFiles enforce byte bounds b
     code('PATH_UNSAFE')
   )), 1);
   // First file (20 B) fits in 30 B cumulative limit; second (20 B) exceeds remaining 10 B and is rejected pre-read.
-  const readPaths = [];
-  withFileSystem({ readSync: (...args) => { readPaths.push(args[0]); return read(...args); } }, () => {
+  const readFds = [];
+  withFileSystem({ readSync: (...args) => { readFds.push(args[0]); return read(...args); } }, () => {
     assert.throws(
       () => completeTreeHash(budgetRoot, {
         maxFiles: 10, maxDirectories: 10, maxBytes: 30, maxFileBytes: 32, maxDepth: 4, maxPathBytes: 256
@@ -774,12 +774,17 @@ test('hashFile, completeTreeHash, and listPublicationFiles enforce byte bounds b
       code('PATH_UNSAFE')
     );
   });
-  assert.equal(readPaths.length, 1);
+  assert.equal(readFds.length, 1);
 
   const pubRoot = temporaryDirectory();
   const pubBig = join(pubRoot, 'too-big.bin');
-  writeFileSync(pubBig, Buffer.alloc(16 * 1024 * 1024 + 1, 0x62));
+  writeFileSync(pubBig, '');
+  truncateSync(pubBig, MAX_PUBLICATION_FILE_BYTES + 1);
   assert.equal(countReads(() => assert.throws(() => listPublicationFiles(pubRoot), code('PUBLICATION_FAILED'))), 0);
+
+  // Direct publicationNode coverage for private hashNodeFile oversized guard & positive read control.
+  assert.ok(countReads(() => assert.equal(publicationNode(small).present, true)) > 0);
+  assert.equal(countReads(() => assert.throws(() => publicationNode(pubBig), RangeError)), 0);
 
   assert.equal('hashFileOpened' in publicApi, false);
   assert.equal('readBoundedFileOpened' in publicApi, false);
@@ -794,4 +799,7 @@ test('writeAtomicProjectionFile accepts WriteAtomicOptions object and boolean ov
   assert.equal(readFileSync(target, 'utf8'), 'world\n');
   writeAtomicProjectionFile(target, new TextEncoder().encode('exec\n'), true);
   assert.equal(readFileSync(target, 'utf8'), 'exec\n');
+  if (process.platform !== 'win32') {
+    assert.notEqual(statSync(target).mode & 0o111, 0);
+  }
 });
