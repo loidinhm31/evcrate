@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
   canonicalJson, decodeUtf8, parseJsonDocument, normalizeTarget, PERSISTED_TARGETS,
@@ -309,10 +310,21 @@ test('Phase 2 compact summaries, publish.clean routing, cleaned recovery, and li
   assert.equal(summaries.length, 2);
   assert.deepEqual(summaries[0].replacedSettings, ['.claude/.evcrate.json']);
   assert.equal(summaries[0].replacedSettingsTotal, 1);
+  // Prove code-point ordering (0xe000 < 0x10000) and empty-target hash sha256("[]\n").
+  const expectedClaudeTuples = [
+    [`.claude/.evcrate.json`, 'update', digestB],
+    [`.claude/settings.json`, 'merge-update', digestB],
+    [`.claude/${String.fromCodePoint(0xe000)}.md`, 'create', digestA],
+    [`.claude/${String.fromCodePoint(0x10000)}.md`, 'create', digestA]
+  ];
+  assert.equal(
+    summaries[0].targetDigest,
+    createHash('sha256').update(`${canonicalJson(expectedClaudeTuples)}\n`).digest('hex')
+  );
   assert.equal(summaries[1].target, 'omp');
-  assert.match(summaries[1].targetDigest, /^[a-f0-9]{64}$/u);
+  assert.equal(summaries[1].targetDigest, createHash('sha256').update('[]\n').digest('hex'));
 
-  // Summary mode omits changes[]; full mode includes both; legacy v1 omits changesMode/summaries.
+  // Summary mode omits changes[]; full mode requires summaries matching changes[]; legacy v1 omits changesMode/summaries.
   const summaryPayload = validatePublishDryRunResultPayload({
     scope: 'home', projectIdentity: null, buildManifestPath: '.evcrate/build-manifest.json', buildManifestDigest: digestA,
     phases: [{
@@ -323,16 +335,32 @@ test('Phase 2 compact summaries, publish.clean routing, cleaned recovery, and li
   assert.equal(summaryPayload.phases[0].changesMode, 'summary');
   assert.equal('changes' in summaryPayload.phases[0], false);
 
+  const fullChanges = [
+    { target: 'claude', path: '.claude/settings.json', action: 'merge-update', beforeHash: digestA, intendedHash: digestB },
+    { target: 'claude', path: '.claude/.evcrate.json', action: 'update', beforeHash: digestA, intendedHash: digestB },
+    { target: 'claude', path: `.claude/${String.fromCodePoint(0x10000)}.md`, action: 'create', beforeHash: null, intendedHash: digestA },
+    { target: 'claude', path: `.claude/${String.fromCodePoint(0xe000)}.md`, action: 'create', beforeHash: null, intendedHash: digestA }
+  ];
   const fullPayload = validatePublishDryRunResultPayload({
+    scope: 'home', projectIdentity: null, buildManifestPath: '.evcrate/build-manifest.json', buildManifestDigest: digestA,
+    phases: [{
+      phase: 'harness', scope: 'home', selectedTargets: ['claude', 'omp'],
+      bindingOrder: ['.omp', '.claude'], changesMode: 'full', summaries,
+      changes: fullChanges
+    }]
+  });
+  assert.equal(fullPayload.phases[0].changesMode, 'full');
+  assert.equal(fullPayload.phases[0].changes.length, 4);
+
+  // Reject full-mode receipt where summaries[] disagree with changes[] (M2).
+  assert.throws(() => validatePublishDryRunResultPayload({
     scope: 'home', projectIdentity: null, buildManifestPath: '.evcrate/build-manifest.json', buildManifestDigest: digestA,
     phases: [{
       phase: 'harness', scope: 'home', selectedTargets: ['claude', 'omp'],
       bindingOrder: ['.omp', '.claude'], changesMode: 'full', summaries,
       changes: [{ target: 'claude', path: '.claude/.evcrate.json', action: 'update', beforeHash: digestA, intendedHash: digestB }]
     }]
-  });
-  assert.equal(fullPayload.phases[0].changesMode, 'full');
-  assert.equal(fullPayload.phases[0].changes.length, 1);
+  }));
 
   // Reject mismatched preview array length (conflictsTotal: 3 with conflicts: []).
   assert.throws(() => validatePublishDryRunResultPayload({
@@ -370,6 +398,11 @@ test('Phase 2 compact summaries, publish.clean routing, cleaned recovery, and li
     payload: { scope: 'home', projectIdentity: null, action: 'cleaned', adoptedCount: 2, removedTempCount: 1, removedLegacyCount: 3 }
   });
   assert.equal(cleanRes.payload.action, 'cleaned');
+  assert.throws(() => validateResourceResult({
+    protocol: 'evcrate-resource-control', protocolVersion: 1, requestId: 'req-clean-bad',
+    operation: 'publish.clean', status: 'ok',
+    payload: { scope: 'home', projectIdentity: null, action: 'none', adoptedCount: 1, removedTempCount: 0, removedLegacyCount: 0 }
+  }));
 
   // publish.dry-run request accepts optional changesMode.
   assert.equal(validatePublishRequestPayload({ scope: 'home', selectedTargets: ['omp'], changesMode: 'full' }).changesMode, 'full');
@@ -383,7 +416,8 @@ test('Phase 2 compact summaries, publish.clean routing, cleaned recovery, and li
     phases: [{ phase: 'harness', scope: 'home', releaseId: 'rel-1', action: 'finalized', selectedTargets: ['omp'], bindingOrder: ['.omp'] }]
   }));
 
-  // Binding limit boundary: 256 allowed, 257 rejected.
+  // Binding limit constant check (256 cap allows future expansion; >256 rejected unconditionally).
+  assert.equal(MAX_PUBLICATION_BINDINGS, 256);
   assert.throws(() => publicationStateLayout(Array.from({ length: MAX_PUBLICATION_BINDINGS + 1 }, (_, i) => `b${i}`), ['omp'], 'home', false));
 
   // JsonReader sticky number parsing handles ints, floats, exponents, and preserves precision.

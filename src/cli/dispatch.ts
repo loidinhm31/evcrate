@@ -254,6 +254,9 @@ function assertPublicationCorrelation(
   const expectedIdentity = request.scope === 'home' ? null : projectIdentity(context.projectRoot);
   if (payload.projectIdentity !== expectedIdentity) throw new ControlPlaneError('PROTOCOL_INVALID');
   for (const phase of payload.phases) {
+    if (request.changesMode !== undefined && phase.changesMode !== request.changesMode) {
+      throw new ControlPlaneError('PROTOCOL_INVALID');
+    }
     assertPhaseCorrelation(context, request.scope, phase, request.selectedTargets);
   }
 }

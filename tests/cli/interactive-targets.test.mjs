@@ -290,6 +290,45 @@ test('the preview names settings, at most ten deletions and the files evcrate le
   assert.equal(lines(10).some((line) => line.includes('more file(s)')), false);
 });
 
+test('summarizePublish uses phase.summaries totals past 50/500 preview caps', () => {
+  const deletions50 = Array.from({ length: 50 }, (_, i) => `.claude/del-${i}`);
+  const conflicts500 = Array.from({ length: 500 }, (_, i) => `.claude/conf-${i}`);
+  const payload = {
+    scope: 'home',
+    projectIdentity: null,
+    buildManifestPath: '.evcrate/build-manifest.json',
+    buildManifestDigest: HASH,
+    phases: [{
+      phase: 'harness',
+      scope: 'home',
+      selectedTargets: ['claude'],
+      bindingOrder: ['.claude'],
+      changesMode: 'summary',
+      summaries: [{
+        target: 'claude',
+        counts: { create: 1, update: 2, delete: 55, preserve: 0, 'merge-create': 0, 'merge-update': 0, noop: 0, conflict: 505 },
+        conflicts: conflicts500,
+        conflictsTotal: 505,
+        replacedSettings: ['.claude/settings.json'],
+        replacedSettingsTotal: 1,
+        deletions: deletions50,
+        deletionsTotal: 55,
+        targetDigest: HASH
+      }]
+    }],
+    legacyLeftovers: []
+  };
+  const [summary] = summarizePublish(payload, ['claude']);
+  assert.equal(summary.deletionsTotal, 55);
+  assert.equal(summary.conflictsTotal, 505);
+  assert.equal(summaryText(summary), 'claude: installed, 1 to add, 2 to update, 55 to delete, 505 in conflict');
+  assert.equal(harnessRow(summary).disabledReason, 'conflict');
+  const conflicts = conflictLines(summary);
+  assert.equal(conflicts.at(-1), '  and 5 more conflict(s)');
+  const preview = previewLines(summary);
+  assert.ok(preview.includes('  and deletes 45 more file(s)'));
+});
+
 // --- publish ---
 
 test('all harnesses are listed with their changes, and exactly the ticked ones are previewed and published', async (t) => {

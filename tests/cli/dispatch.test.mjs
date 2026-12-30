@@ -399,6 +399,68 @@ test('publish.clean validates identity before handler access and renders TTY out
     const recParsed = JSON.parse(recOut.values[0]);
     assert.equal(recParsed.status, 'recovered');
     assert.deepEqual(recParsed.recovery, { kind: 'required', identity: 'cleaned' });
+
+    // 5. Post-handler publish.clean scope/projectIdentity mismatch rejected (L3).
+    const cleanMismatchOut = capture(false);
+    assert.equal(await main([
+      '--request-file', okPath, '--home', home, '--project-id', 'project-1',
+      '--project-root', packageRoot, '--target', 'omp', '--json'
+    ], runtime(cleanMismatchOut, {
+      home,
+      publicationHandler: {
+        clean: () => ({ scope: 'project', projectIdentity: 'e'.repeat(64), action: 'none', adoptedCount: 0, removedTempCount: 0, removedLegacyCount: 0 })
+      }
+    })), 2);
+    assert.equal(JSON.parse(cleanMismatchOut.values[0]).error.code, 'PROTOCOL_INVALID');
+
+    // 6. recover with non-null releaseId returning action: 'cleaned' rejected post-handler (L3).
+    const recWithRelease = createResourceRequest('rec-cleaned-rel', 'recover', reqContext, {
+      scope: 'home', projectIdentity: null, releaseId: 'rel-123'
+    });
+    const recWithReleasePath = join(root, 'rec-rel.json');
+    writeFileSync(recWithReleasePath, JSON.stringify(recWithRelease));
+    const recWithReleaseOut = capture(false);
+    assert.equal(await main([
+      '--request-file', recWithReleasePath, '--home', home, '--project-id', 'project-1',
+      '--project-root', packageRoot, '--target', 'omp', '--json'
+    ], runtime(recWithReleaseOut, {
+      home,
+      publicationHandler: {
+        recover: () => ({ scope: 'home', projectIdentity: null, action: 'cleaned', phases: [] })
+      }
+    })), 2);
+    assert.equal(JSON.parse(recWithReleaseOut.values[0]).error.code, 'PROTOCOL_INVALID');
+
+    // 7. Explicit changesMode request rejects response with mismatched changesMode (M1).
+    const modeOut = capture(false);
+    const modeReq = createResourceRequest('pub-mode-mismatch', 'publish.dry-run', reqContext, {
+      scope: 'home', selectedTargets: ['omp'], changesMode: 'full'
+    });
+    const modePath = join(root, 'mode.json');
+    writeFileSync(modePath, JSON.stringify(modeReq));
+    assert.equal(await main([
+      '--request-file', modePath, '--home', home, '--project-id', 'project-1',
+      '--project-root', packageRoot, '--target', 'omp', '--json'
+    ], runtime(modeOut, {
+      home,
+      publicationHandler: {
+        publishDryRun: () => ({
+          scope: 'home', projectIdentity: null,
+          buildManifestPath: '.evcrate/build-manifest.json', buildManifestDigest: 'a'.repeat(64),
+          phases: [{
+            phase: 'harness', scope: 'home', selectedTargets: ['omp'], bindingOrder: ['.omp'],
+            changesMode: 'summary',
+            summaries: [{
+              target: 'omp',
+              counts: { create: 0, update: 0, delete: 0, preserve: 0, 'merge-create': 0, 'merge-update': 0, noop: 0, conflict: 0 },
+              conflicts: [], conflictsTotal: 0, replacedSettings: [], replacedSettingsTotal: 0,
+              deletions: [], deletionsTotal: 0, targetDigest: 'e'.repeat(64)
+            }]
+          }]
+        })
+      }
+    })), 2);
+    assert.equal(JSON.parse(modeOut.values[0]).error.code, 'PROTOCOL_INVALID');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

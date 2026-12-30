@@ -185,7 +185,10 @@ function measureOnceInSandbox(sandbox, scope, targets, mode) {
   const payload = publishApply(context, options, request);
   const wallMs = performance.now() - t0;
   if (mode === 'update') {
-    const sawUpdate = payload.phases?.some((phase) => phase.changes?.some((change) => change.action === 'update'));
+    const sawUpdate = payload.phases?.some((phase) =>
+      phase.summaries?.some((summary) => summary.counts.update > 0)
+      || phase.changes?.some((change) => change.action === 'update')
+    );
     if (!sawUpdate) {
       throw new Error('Expected update benchmark payload to contain at least one update action');
     }

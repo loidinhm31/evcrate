@@ -586,12 +586,20 @@ function validatePhase(
         summaries: validateSummaries(raw.summaries, scope, selectedTargets, bindingOrderValue)
       }
     : changesMode === 'full'
-      ? {
-          phase, scope: phaseScope, selectedTargets, bindingOrder: bindingOrderValue,
-          changesMode: 'full',
-          summaries: validateSummaries(raw.summaries, scope, selectedTargets, bindingOrderValue),
-          changes: changes(raw.changes, phase, scope, selectedTargets, bindingOrderValue)
-        }
+      ? (() => {
+          const validatedSummaries = validateSummaries(raw.summaries, scope, selectedTargets, bindingOrderValue);
+          const validatedChanges = changes(raw.changes, phase, scope, selectedTargets, bindingOrderValue);
+          const expectedSummaries = buildTargetSummaries(selectedTargets, scope, validatedChanges);
+          if (canonicalJson(validatedSummaries) !== canonicalJson(expectedSummaries)) {
+            invalidResourcePayload();
+          }
+          return {
+            phase, scope: phaseScope, selectedTargets, bindingOrder: bindingOrderValue,
+            changesMode: 'full',
+            summaries: validatedSummaries,
+            changes: validatedChanges
+          };
+        })()
       : {
           phase, scope: phaseScope, selectedTargets, bindingOrder: bindingOrderValue,
           changes: changes(raw.changes, phase, scope, selectedTargets, bindingOrderValue)
@@ -693,13 +701,19 @@ export function validateCleanResultPayload(value: unknown): CleanResultPayload {
   assertExactKeys(raw, ['scope', 'projectIdentity', 'action', 'adoptedCount', 'removedTempCount', 'removedLegacyCount']);
   const scope = validatePublicationScope(raw.scope);
   if (raw.action !== 'none' && raw.action !== 'cleaned') invalidResourcePayload();
+  const adoptedCount = nonNegativeSafeInt(raw.adoptedCount);
+  const removedTempCount = nonNegativeSafeInt(raw.removedTempCount);
+  const removedLegacyCount = nonNegativeSafeInt(raw.removedLegacyCount);
+  if (raw.action === 'none' && (adoptedCount !== 0 || removedTempCount !== 0 || removedLegacyCount !== 0)) {
+    invalidResourcePayload();
+  }
   return Object.freeze({
     scope,
     projectIdentity: projectIdentity(scope, raw.projectIdentity),
     action: raw.action,
-    adoptedCount: nonNegativeSafeInt(raw.adoptedCount),
-    removedTempCount: nonNegativeSafeInt(raw.removedTempCount),
-    removedLegacyCount: nonNegativeSafeInt(raw.removedLegacyCount)
+    adoptedCount,
+    removedTempCount,
+    removedLegacyCount
   });
 }
 export function validateRecoverRequestPayload(value: unknown): RecoverRequestPayload {
