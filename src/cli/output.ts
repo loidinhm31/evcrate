@@ -142,6 +142,9 @@ function statusText(result: Record<string, unknown>, debug = false): string {
   }
   if (result.status === 'ok') {
     const payload = result.payload as Record<string, unknown> | undefined;
+    if (result.operation === 'publish.clean') {
+      return payload?.action === 'cleaned' ? 'cleaned' : 'nothing to clean';
+    }
     return payload?.version ? `evcrate ${String(payload.version)}` : 'ok';
   }
   return String(result.status ?? 'ok');

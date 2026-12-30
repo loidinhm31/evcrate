@@ -109,6 +109,10 @@ Harness publication and recovery (`evcrate publish` and `evcrate recover`) are L
 ```bash
 evcrate publish --dry-run --json
 evcrate publish --apply --json
+evcrate publish --apply --changes summary --json
+evcrate publish --apply --changes full --json
+evcrate publish --clean --scope home --json
+evcrate publish --clean --scope project --project-root /path/to/project --json
 evcrate publish --apply --scope home --home ~/.local-test --json
 evcrate publish --apply --scope project --project-root /path/to/project --json
 evcrate recover --scope home --json
@@ -118,8 +122,8 @@ evcrate recover --scope project --project-root /path/to/project --json
 The CLI positional forms are plural: `evcrate resources list`, `evcrate imports preview`, `evcrate scopes list`, and `evcrate changes preview`. `--target` selects harness projections within the requested scope.
 Current targets: `claude`, `codex`, `antigravity`, `pi`, `omp`, `copilot`, `vscode`. Standalone Gemini is retired; Antigravity uses vendor HOME `~/.gemini/config`. Canonical instructions are authored only in `.evcrate/source/.claude/AGENTS.md`; generated delivery formats are in the [instruction matrix](docs/system-architecture.md#instruction-authority-and-native-delivery).
 
-HOME and project publication each run one scoped harness transaction. Project publication does not acquire HOME locks. Failure returns `PUBLICATION_FAILED` (exit 5), or `ROLLBACK_FAILED` (exit 5) if restoration failed. Failed transaction evidence is retained for recovery.
-Publication state is scope-isolated: HOME at `$HOME/.evcrate/publication/`, Project at `stateRoot/project-publication/<canonical SHA-256 identity>`. Before recovery, stop agent processes and ensure roots are owner-controlled, non-symlink paths. Installer rollback and publication recovery are not interchangeable.
+HOME and project publication each use a convergent publish model (**publish, or clean and republish** — no automatic rollback or `recovered-<id>/` copies). Project publication does not acquire HOME locks. Failure returns `PUBLICATION_FAILED` (exit 5) or `CAS_CONFLICT` (exit 4); run `evcrate publish --clean` (or the `evcrate recover` alias, kept through `3.x`) to adopt hash-matched finished writes, remove `.evcrate-tmp-*` and legacy transient state, then run `evcrate publish --apply` again. Default `--changes summary` keeps receipts compact (< 64 KiB even at 15,050+ files); `--changes full` preserves per-file entries up to the 2 MiB receipt budget.
+Publication state is scope-isolated: HOME at `$HOME/.evcrate/publication/`, Project at `stateRoot/project-publication/<canonical SHA-256 identity>`, storing `ownership.json` v4 (and transient `intent.json` v1 while mutating). Before running `--clean`, stop agent processes and ensure roots are owner-controlled, non-symlink paths. Installer rollback and publication cleanup are not interchangeable.
 
 ### Coordinator bot routing
 

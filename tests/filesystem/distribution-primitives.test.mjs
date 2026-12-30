@@ -3,16 +3,17 @@ import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { chmodSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
 import { existsSync, lstatSync, rmSync, unlinkSync, utimesSync } from 'node:fs';
+import * as publicApi from '../../dist/index.js';
 import {
-  canonicalJsonBytes, completeTreeHash, containedPath, createStagedRoot, hashBytes, hashFile,
-  isIgnoredArtifact, normalizeRelativePath, promoteTransaction, readReleaseMarker,
+  MAX_PUBLICATION_FILE_BYTES, canonicalJsonBytes, completeTreeHash, containedPath, createStagedRoot, hashBytes, hashFile,
+  isIgnoredArtifact, listPublicationFiles, normalizeRelativePath, promoteTransaction, publicationNode, readReleaseMarker,
   PROMOTION_JOURNAL_NAME, recoverInterruptedPromotion, sourceTreeHash, treeHash,
-  withPublishLock, writeAtomicFile, writeReleaseMarker,
+  withPublishLock, writeAtomicFile, writeAtomicProjectionFile, writeReleaseMarker,
 } from '../../dist/index.js';
 import { wasKilled } from '../distribution/publication-kill-mark.cjs';
 
@@ -720,4 +721,85 @@ test('promotion recovery refuses to delete an unexpected destination', () => {
   }));
   assert.throws(() => recoverInterruptedPromotion(root), code('ROLLBACK_FAILED'));
   assert.equal(readFileSync(destination, 'utf8'), 'keep');
+});
+
+test('hashFile, completeTreeHash, and listPublicationFiles enforce byte bounds before reading', () => {
+  const read = fs.readSync;
+  const countReads = (fn) => {
+    let calls = 0;
+    withFileSystem({ readSync: (...args) => { calls += 1; return read(...args); } }, fn);
+    return calls;
+  };
+
+  // Positive control: prove the readSync spy fires for within-limit files.
+  const okRoot = temporaryDirectory();
+  const small = join(okRoot, 'small.bin');
+  writeFileSync(small, Buffer.alloc(16, 0x61));
+  assert.ok(countReads(() => hashFile(small, 32)) > 0);
+  assert.ok(countReads(() => completeTreeHash(okRoot, {
+    maxFiles: 10, maxDirectories: 10, maxBytes: 1024, maxFileBytes: 32, maxDepth: 4, maxPathBytes: 256
+  })) > 0);
+  assert.ok(countReads(() => listPublicationFiles(okRoot)) > 0);
+
+  // Per-file limit breach must reject before any readSync call.
+  const root = temporaryDirectory();
+  const oversized = join(root, 'big.bin');
+  writeFileSync(oversized, Buffer.alloc(64, 0x61));
+  assert.equal(countReads(() => assert.throws(() => hashFile(oversized, 32), RangeError)), 0);
+  assert.equal(countReads(() => assert.throws(
+    () => completeTreeHash(root, {
+      maxFiles: 10, maxDirectories: 10, maxBytes: 1024, maxFileBytes: 32, maxDepth: 4, maxPathBytes: 256
+    }),
+    code('PATH_UNSAFE')
+  )), 0);
+
+  // Cumulative maxBytes and maxFiles limits must reject the offending file before reading it.
+  const budgetRoot = temporaryDirectory();
+  writeFileSync(join(budgetRoot, 'a.bin'), Buffer.alloc(20, 0x61));
+  writeFileSync(join(budgetRoot, 'b.bin'), Buffer.alloc(20, 0x62));
+  // First file (a.bin) is within maxFiles=1 (1 read); second (b.bin) is rejected before reading.
+  assert.equal(countReads(() => assert.throws(
+    () => completeTreeHash(budgetRoot, {
+      maxFiles: 1, maxDirectories: 10, maxBytes: 1024, maxFileBytes: 32, maxDepth: 4, maxPathBytes: 256
+    }),
+    code('PATH_UNSAFE')
+  )), 1);
+  // First file (20 B) fits in 30 B cumulative limit; second (20 B) exceeds remaining 10 B and is rejected pre-read.
+  const readFds = [];
+  withFileSystem({ readSync: (...args) => { readFds.push(args[0]); return read(...args); } }, () => {
+    assert.throws(
+      () => completeTreeHash(budgetRoot, {
+        maxFiles: 10, maxDirectories: 10, maxBytes: 30, maxFileBytes: 32, maxDepth: 4, maxPathBytes: 256
+      }),
+      code('PATH_UNSAFE')
+    );
+  });
+  assert.equal(readFds.length, 1);
+
+  const pubRoot = temporaryDirectory();
+  const pubBig = join(pubRoot, 'too-big.bin');
+  writeFileSync(pubBig, '');
+  truncateSync(pubBig, MAX_PUBLICATION_FILE_BYTES + 1);
+  assert.equal(countReads(() => assert.throws(() => listPublicationFiles(pubRoot), code('PUBLICATION_FAILED'))), 0);
+
+  // Direct publicationNode coverage for private hashNodeFile oversized guard & positive read control.
+  assert.ok(countReads(() => assert.equal(publicationNode(small).present, true)) > 0);
+  assert.equal(countReads(() => assert.throws(() => publicationNode(pubBig), RangeError)), 0);
+
+  assert.equal('hashFileOpened' in publicApi, false);
+  assert.equal('readBoundedFileOpened' in publicApi, false);
+});
+
+test('writeAtomicProjectionFile accepts WriteAtomicOptions object and boolean overloads', () => {
+  const root = temporaryDirectory();
+  const target = join(root, 'projected.txt');
+  writeAtomicProjectionFile(target, new TextEncoder().encode('hello\n'), { executable: false, syncDir: false });
+  assert.equal(readFileSync(target, 'utf8'), 'hello\n');
+  writeAtomicProjectionFile(target, new TextEncoder().encode('world\n'), false);
+  assert.equal(readFileSync(target, 'utf8'), 'world\n');
+  writeAtomicProjectionFile(target, new TextEncoder().encode('exec\n'), true);
+  assert.equal(readFileSync(target, 'utf8'), 'exec\n');
+  if (process.platform !== 'win32') {
+    assert.notEqual(statSync(target).mode & 0o111, 0);
+  }
 });

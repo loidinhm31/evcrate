@@ -1,4 +1,5 @@
-import { lstatSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ControlPlaneError } from '../errors/control-plane-error.js';
 import {
@@ -73,6 +74,87 @@ function sameMetadata(
   return left.device === right.device && left.inode === right.inode && left.size === right.size;
 }
 
+const NO_FOLLOW = constants.O_NOFOLLOW ?? 0;
+const INVENTORY_HASH_SCRATCH = Buffer.allocUnsafe(64 * 1024);
+
+/**
+ * Private streaming hash matching readBoundedFile's exact contract for publicationNode:
+ * reuses publicationNode's pre-validated stat & ancestor check, validates only fstatSync(fd)
+ * before/after reading (no post-read lstatSync so publicationNode's finalStat remains the sole
+ * path-swap check mapping swaps/deletes to CAS_CONFLICT), and enforces maxBytes pre-open.
+ */
+function hashNodeFile(
+  path: string, initial: NonNullable<ReturnType<typeof lstatSync>>, maxBytes: number
+): string {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('Invalid byte limit');
+  if (Number(initial.size) > maxBytes) throw new RangeError('File is oversized');
+  const descriptor = openSync(path, constants.O_RDONLY | NO_FOLLOW);
+  try {
+    const opened = fstatSync(descriptor);
+    const size = Number(opened.size);
+    if (!opened.isFile()
+      || (process.platform !== 'win32' && Number(opened.dev) !== Number(initial.dev))
+      || Number(opened.ino) !== Number(initial.ino)
+      || size !== Number(initial.size)
+      || size > maxBytes) {
+      fail('PATH_UNSAFE');
+    }
+    const digest = createHash('sha256');
+    let offset = 0;
+    while (offset < size) {
+      const count = readSync(
+        descriptor, INVENTORY_HASH_SCRATCH, 0, Math.min(INVENTORY_HASH_SCRATCH.byteLength, size - offset), offset
+      );
+      if (count === 0) fail('PATH_UNSAFE');
+      digest.update(INVENTORY_HASH_SCRATCH.subarray(0, count));
+      offset += count;
+    }
+    const final = fstatSync(descriptor);
+    if (Number(final.dev) !== Number(opened.dev) || Number(final.ino) !== Number(opened.ino)
+      || Number(final.size) !== size) {
+      fail('PATH_UNSAFE');
+    }
+    return digest.digest('hex');
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+/**
+ * Private helper for listPublicationFiles after root ancestry and dirent inspection.
+ * Checks byte bounds before allocation/reading and maps size violations to PUBLICATION_FAILED.
+ */
+function readBoundedFileOpened(
+  path: string, maxBytes: number, checkLeafStat: boolean
+): { readonly bytes: Uint8Array; readonly size: number } {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) fail('PUBLICATION_FAILED');
+  const initial = checkLeafStat ? assertRegularFile(path) : null;
+  if (initial !== null && Number(initial.size) > maxBytes) fail('PUBLICATION_FAILED');
+  const descriptor = openSync(path, constants.O_RDONLY | NO_FOLLOW);
+  try {
+    const opened = fstatSync(descriptor);
+    const size = Number(opened.size);
+    if (!opened.isFile()) fail('PATH_UNSAFE');
+    if (size > maxBytes) fail('PUBLICATION_FAILED');
+    if (initial !== null && ((process.platform !== 'win32' && Number(opened.dev) !== Number(initial.dev))
+      || Number(opened.ino) !== Number(initial.ino)
+      || size !== Number(initial.size))) fail('PATH_UNSAFE');
+    const bytes = Buffer.alloc(size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const count = readSync(descriptor, bytes, offset, bytes.length - offset, offset);
+      if (!count) fail('PATH_UNSAFE');
+      offset += count;
+    }
+    const final = fstatSync(descriptor);
+    if (Number(final.dev) !== Number(opened.dev) || Number(final.ino) !== Number(opened.ino)
+      || Number(final.size) !== size) fail('PATH_UNSAFE');
+    return { bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), size };
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 export function listPublicationFiles(root: string): readonly PublicationFile[] {
   assertNoSymlinkAncestors(root);
   assertRealDirectory(root);
@@ -93,19 +175,25 @@ export function listPublicationFiles(root: string): readonly PublicationFile[] {
       const relativePath = normalizeRelativePath(relative(root, path).split('\\').join('/'));
       if (Buffer.byteLength(relativePath, 'utf8') > PUBLICATION_TRAVERSAL_LIMITS.maxPathBytes) fail();
       if (isIgnoredArtifact(relativePath)) continue;
-      const stat = lstatSync(path);
-      if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) fail('PATH_UNSAFE');
-      if (stat.isDirectory()) {
+      if (entry.isSymbolicLink()) fail('PATH_UNSAFE');
+      let isDir = entry.isDirectory();
+      let isFile = entry.isFile();
+      if (!isDir && !isFile) {
+        const stat = lstatSync(path);
+        if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) fail('PATH_UNSAFE');
+        isDir = stat.isDirectory();
+        isFile = stat.isFile();
+      }
+      if (isDir) {
         if (++directories > PUBLICATION_TRAVERSAL_LIMITS.maxDirectories) fail();
         visit(path, depth + 1);
         continue;
       }
-      const size = safeNumber(stat.size);
-      if (++fileCount > PUBLICATION_TRAVERSAL_LIMITS.maxFiles
-        || size > PUBLICATION_TRAVERSAL_LIMITS.maxFileBytes
-        || bytes > PUBLICATION_TRAVERSAL_LIMITS.maxBytes - size) fail();
+      if (++fileCount > PUBLICATION_TRAVERSAL_LIMITS.maxFiles) fail();
+      const fileLimit = Math.min(PUBLICATION_TRAVERSAL_LIMITS.maxFileBytes, PUBLICATION_TRAVERSAL_LIMITS.maxBytes - bytes);
+      if (fileLimit < 0) fail();
+      const { bytes: content, size } = readBoundedFileOpened(path, fileLimit, !entry.isFile());
       bytes += size;
-      const content = readBoundedFile(path, MAX_PUBLICATION_FILE_BYTES);
       files.push(Object.freeze({
         relativePath, content, hash: hashBytes(content)
       }));
@@ -148,26 +236,63 @@ export function publicationNode(path: string): PublicationNode {
     }
     return Object.freeze({ present: true, kind: 'directory', ...metadata });
   }
-  const content = readBoundedFile(path, MAX_PUBLICATION_FILE_BYTES);
+  // Stream-hash reusing pre-validated stat; finalStat() below is the sole post-read lstatSync (CAS_CONFLICT).
+  const hash = hashNodeFile(path, stat, MAX_PUBLICATION_FILE_BYTES);
   const final = finalStat();
   if (final.isSymbolicLink() || !final.isFile() || !sameMetadata(metadata, nodeMetadata(final))) {
     fail('CAS_CONFLICT');
   }
-  return Object.freeze({ present: true, kind: 'file', ...metadata, hash: hashBytes(content) });
+  return Object.freeze({ present: true, kind: 'file', ...metadata, hash });
+}
+
+export function publicationNodeWithContent(path: string, maxBytes = MAX_PUBLICATION_FILE_BYTES): {
+  readonly node: PublicationNode;
+  readonly content: Uint8Array | null;
+} {
+  assertNoSymlinkAncestors(path);
+  let stat: ReturnType<typeof lstatSync>;
+  try { stat = lstatSync(path); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { node: Object.freeze({ present: false }), content: null };
+    fail();
+  }
+  if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) fail('PATH_UNSAFE');
+  const metadata = nodeMetadata(stat);
+  const finalStat = (): NonNullable<ReturnType<typeof lstatSync>> => {
+    try { return lstatSync(path) as NonNullable<ReturnType<typeof lstatSync>>; }
+    catch { fail('CAS_CONFLICT'); }
+  };
+  if (stat.isDirectory()) {
+    const final = finalStat();
+    if (final.isSymbolicLink() || !final.isDirectory() || !sameMetadata(metadata, nodeMetadata(final))) {
+      fail('CAS_CONFLICT');
+    }
+    return { node: Object.freeze({ present: true, kind: 'directory', ...metadata }), content: null };
+  }
+  const content = readBoundedFile(path, maxBytes);
+  const final = finalStat();
+  if (final.isSymbolicLink() || !final.isFile() || !sameMetadata(metadata, nodeMetadata(final))) {
+    fail('CAS_CONFLICT');
+  }
+  return { node: Object.freeze({ present: true, kind: 'file', ...metadata, hash: hashBytes(content) }), content };
 }
 
 export function publicationSnapshot(path: string, controller = false): PublicationNodeSnapshot {
   const node = publicationNode(path);
   if (!node.present) return Object.freeze({ present: false });
-  const hash = node.kind === 'directory'
-    ? controller ? controllerTreeHash(path) : completeTreeHash(path)
-    : node.hash as string;
-  const final = publicationNode(path);
-  if (!final.present || final.kind !== node.kind || !sameMetadata(node, final)
-    || (node.kind === 'file' && node.hash !== final.hash)
-    || (node.kind === 'directory' && hash !== (
-      controller ? controllerTreeHash(path) : completeTreeHash(path)))) fail('CAS_CONFLICT');
-  return Object.freeze({ ...node, hash });
+  if (node.kind === 'directory') {
+    const hash = controller ? controllerTreeHash(path) : completeTreeHash(path);
+    const final = publicationNode(path);
+    if (!final.present || final.kind !== 'directory' || !sameMetadata(node, final)
+      || hash !== (controller ? controllerTreeHash(path) : completeTreeHash(path))) fail('CAS_CONFLICT');
+    return Object.freeze({ ...node, hash });
+  }
+  // File contents were already read & hashed inside publicationNode; verify metadata stability without re-reading.
+  let finalStat: ReturnType<typeof lstatSync>;
+  try { finalStat = lstatSync(path); } catch { fail('CAS_CONFLICT'); }
+  if (finalStat.isSymbolicLink() || !finalStat.isFile() || !sameMetadata(node, nodeMetadata(finalStat))) {
+    fail('CAS_CONFLICT');
+  }
+  return Object.freeze({ ...node, hash: node.hash as string });
 }
 
 export function safePublicationChild(root: string, relativePath: string): string {

@@ -1,4 +1,6 @@
-import { isPlainObject, type JsonValue } from './json.js';
+import { createHash } from 'node:crypto';
+import { canonicalJson, isPlainObject, type JsonValue } from './json.js';
+import { REPLACED_SETTINGS } from './replaced-settings.js';
 import {
   assertExactKeys, assertSafeBoundedJson, boundedText, normalizeTarget,
   validateOpaque, PERSISTED_TARGETS, type PersistedTarget
@@ -14,6 +16,11 @@ export const PUBLICATION_PHASES = Object.freeze(['harness'] as const);
 export type PublicationPhase = typeof PUBLICATION_PHASES[number];
 export const PUBLICATION_APPLY_STATUSES = Object.freeze(['committed'] as const);
 export type PublicationApplyStatus = typeof PUBLICATION_APPLY_STATUSES[number];
+export const PUBLICATION_CHANGES_MODES = Object.freeze(['summary', 'full'] as const);
+export type PublicationChangesMode = typeof PUBLICATION_CHANGES_MODES[number];
+export const MAX_SUMMARY_CONFLICTS = 500;
+export const MAX_SUMMARY_REPLACED_SETTINGS = 50;
+export const MAX_SUMMARY_DELETIONS = 50;
 
 export const PUBLICATION_CHANGE_ACTIONS = Object.freeze([
   'create', 'update', 'delete', 'preserve', 'merge-create', 'merge-update', 'noop', 'conflict'
@@ -46,7 +53,7 @@ export const PUBLICATION_LOCAL_ROOTS = Object.freeze([
   '.evcrate/bin', '.agents/skills', '.codex', '.antigravity', '.pi', '.omp', '.claude', '.copilot', '.evcrate-vscode'
 ] as const);
 export const MAX_PUBLICATION_RESULT_BYTES = 2 * 1024 * 1024;
-export const MAX_PUBLICATION_STATE_BYTES = 16 * 1024 * 1024;
+export const MAX_PUBLICATION_STATE_BYTES = 64 * 1024 * 1024;
 export const PUBLICATION_TARGET_LOCAL_ROOTS = Object.freeze({
   codex: Object.freeze(['.codex', '.agents/skills']),
   pi: Object.freeze(['.pi']),
@@ -56,8 +63,8 @@ export const PUBLICATION_TARGET_LOCAL_ROOTS = Object.freeze({
   copilot: Object.freeze(['.copilot']),
   vscode: Object.freeze(['.evcrate-vscode'])
 });
-export const MAX_PUBLICATION_CHANGES = 10_000;
-export const MAX_PUBLICATION_BINDINGS = 16;
+export const MAX_PUBLICATION_CHANGES = 100_000;
+export const MAX_PUBLICATION_BINDINGS = 256;
 export const MAX_PUBLICATION_RELEASE_ID_BYTES = 256;
 
 // Input-only layouts recorded by 768fbb5e before the seven-target cutover.
@@ -210,13 +217,26 @@ export function publicationFlatOwnership(
 export interface PublishRequestPayload {
   readonly scope: PublicationScope;
   readonly selectedTargets: readonly PersistedTarget[];
+  readonly changesMode?: PublicationChangesMode;
+}
+export interface CleanRequestPayload {
+  readonly scope: PublicationScope;
+  readonly projectIdentity: string | null;
+}
+export interface CleanResultPayload {
+  readonly scope: PublicationScope;
+  readonly projectIdentity: string | null;
+  readonly action: 'none' | 'cleaned';
+  readonly adoptedCount: number;
+  readonly removedTempCount: number;
+  readonly removedLegacyCount: number;
 }
 export interface RecoverRequestPayload {
   readonly scope: PublicationScope;
   readonly projectIdentity: string | null;
   readonly releaseId: string | null;
 }
-export type PublicationRequestPayload = PublishRequestPayload | RecoverRequestPayload;
+export type PublicationRequestPayload = PublishRequestPayload | CleanRequestPayload | RecoverRequestPayload;
 
 export interface PublicationChange {
   readonly target: PublicationTarget;
@@ -225,12 +245,26 @@ export interface PublicationChange {
   readonly beforeHash: string | null;
   readonly intendedHash: string | null;
 }
+export type TargetSummaryCounts = Readonly<Record<PublicationChangeAction, number>>;
+export interface TargetSummaryRecord {
+  readonly target: PublicationTarget;
+  readonly counts: TargetSummaryCounts;
+  readonly conflicts: readonly string[];
+  readonly conflictsTotal: number;
+  readonly replacedSettings: readonly string[];
+  readonly replacedSettingsTotal: number;
+  readonly deletions: readonly string[];
+  readonly deletionsTotal: number;
+  readonly targetDigest: string;
+}
 export interface DryRunPhaseRecord {
   readonly phase: PublicationPhase;
   readonly scope: PublicationScope;
   readonly selectedTargets: readonly PersistedTarget[];
   readonly bindingOrder: readonly string[];
-  readonly changes: readonly PublicationChange[];
+  readonly changesMode?: PublicationChangesMode;
+  readonly summaries?: readonly TargetSummaryRecord[];
+  readonly changes?: readonly PublicationChange[];
 }
 export interface ApplyPhaseRecord extends DryRunPhaseRecord {
   readonly status: PublicationApplyStatus;
@@ -275,13 +309,188 @@ export interface RecoveryPhaseRecord {
 export interface RecoverResultPayload {
   readonly scope: PublicationScope;
   readonly projectIdentity: string | null;
-  readonly action: 'none' | 'recovered';
+  readonly action: 'none' | 'recovered' | 'cleaned';
   readonly phases: readonly RecoveryPhaseRecord[];
 }
 
 const FORBIDDEN_METADATA_SEGMENTS = new Set(['.git', '.gitmodules', '.gitattributes', '.github', '.gitlab', '.hg', '.svn']);
 const PROJECT_IDENTITY = /^[a-f0-9]{64}$/u;
 const PHASE_KEYS = ['phase', 'scope', 'selectedTargets', 'bindingOrder', 'changes'] as const;
+const SUMMARY_PHASE_KEYS = ['phase', 'scope', 'selectedTargets', 'bindingOrder', 'changesMode', 'summaries'] as const;
+const FULL_PHASE_KEYS = ['phase', 'scope', 'selectedTargets', 'bindingOrder', 'changesMode', 'summaries', 'changes'] as const;
+const SUMMARY_KEYS = [
+  'target', 'counts', 'conflicts', 'conflictsTotal', 'replacedSettings',
+  'replacedSettingsTotal', 'deletions', 'deletionsTotal', 'targetDigest'
+] as const;
+
+function compareCodePoints(left: string, right: string): number {
+  let i = 0;
+  let j = 0;
+  while (i < left.length && j < right.length) {
+    const a = left.codePointAt(i) as number;
+    const b = right.codePointAt(j) as number;
+    if (a !== b) return a - b;
+    i += a > 0xffff ? 2 : 1;
+    j += b > 0xffff ? 2 : 1;
+  }
+  return (i < left.length ? 1 : 0) - (j < right.length ? 1 : 0);
+}
+
+function digestTuples(tuples: readonly [string, string, string | null][]): string {
+  const bytes = new TextEncoder().encode(`${canonicalJson(tuples)}\n`);
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function compareSummaryTuples(
+  left: readonly [string, string, string | null],
+  right: readonly [string, string, string | null]
+): number {
+  return compareCodePoints(left[0], right[0])
+    || compareCodePoints(left[1], right[1])
+    || compareCodePoints(left[2] ?? '', right[2] ?? '');
+}
+
+function emptyCounts(): Record<PublicationChangeAction, number> {
+  return {
+    create: 0, update: 0, delete: 0, preserve: 0,
+    'merge-create': 0, 'merge-update': 0, noop: 0, conflict: 0
+  };
+}
+
+/**
+ * Builds deterministic compact per-target summaries for summary and full receipt modes.
+ * Emits one record per selected target (empty targets hash canonicalJsonBytes([])), filters
+ * REPLACED_SETTINGS on action === 'update' only, and hashes [path, action, intendedHash]
+ * sorted with zero-alloc compareCodePoints.
+ */
+export function buildTargetSummaries(
+  selectedTargets: readonly PersistedTarget[],
+  scope: PublicationScope,
+  changeList: readonly PublicationChange[]
+): readonly TargetSummaryRecord[] {
+  const grouped = new Map<PersistedTarget, PublicationChange[]>();
+  for (const selected of selectedTargets) grouped.set(selected, []);
+  for (const change of changeList) {
+    const bucket = grouped.get(change.target);
+    if (bucket !== undefined) bucket.push(change);
+  }
+  const summaries: TargetSummaryRecord[] = [];
+  for (const selected of selectedTargets) {
+    const targetChanges = grouped.get(selected) ?? [];
+    const counts = emptyCounts();
+    const conflicts: string[] = [];
+    const deletions: string[] = [];
+    const replacedSettings: string[] = [];
+    const replacedSet = new Set(REPLACED_SETTINGS[selected][scope]);
+    const tuples: [string, string, string | null][] = [];
+    for (const change of targetChanges) {
+      counts[change.action] += 1;
+      if (change.action === 'conflict') conflicts.push(change.path);
+      else if (change.action === 'delete') deletions.push(change.path);
+      else if (change.action === 'update' && replacedSet.has(change.path)) replacedSettings.push(change.path);
+      tuples.push([change.path, change.action, change.intendedHash]);
+    }
+    conflicts.sort(compareCodePoints);
+    deletions.sort(compareCodePoints);
+    replacedSettings.sort(compareCodePoints);
+    tuples.sort(compareSummaryTuples);
+    summaries.push(Object.freeze({
+      target: selected,
+      counts: Object.freeze(counts),
+      conflicts: Object.freeze(conflicts.slice(0, MAX_SUMMARY_CONFLICTS)),
+      conflictsTotal: conflicts.length,
+      replacedSettings: Object.freeze(replacedSettings.slice(0, MAX_SUMMARY_REPLACED_SETTINGS)),
+      replacedSettingsTotal: replacedSettings.length,
+      deletions: Object.freeze(deletions.slice(0, MAX_SUMMARY_DELETIONS)),
+      deletionsTotal: deletions.length,
+      targetDigest: digestTuples(tuples)
+    }));
+  }
+  return Object.freeze(summaries);
+}
+
+export function validatePublicationChangesMode(value: unknown): PublicationChangesMode {
+  if (typeof value !== 'string' || !PUBLICATION_CHANGES_MODES.includes(value as PublicationChangesMode)) {
+    invalidResourcePayload();
+  }
+  return value as PublicationChangesMode;
+}
+
+function nonNegativeSafeInt(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) invalidResourcePayload();
+  return value;
+}
+
+function assertTargetBindingPath(
+  scope: PublicationScope, targetId: PersistedTarget, bindings: readonly string[], rawPath: unknown
+): string {
+  const path = relativeMetadataPath(rawPath);
+  const matches = targetBindings(scope, targetId).filter((binding) =>
+    bindings.includes(binding) && (path === binding || path.startsWith(`${binding}/`)));
+  if (matches.length !== 1) invalidResourcePayload();
+  return path;
+}
+
+function validateSummaryPaths(
+  value: unknown, scope: PublicationScope, targetId: PersistedTarget,
+  bindings: readonly string[], expectedLength: number
+): readonly string[] {
+  if (!Array.isArray(value) || value.length !== expectedLength) invalidResourcePayload();
+  return Object.freeze(value.map((entry) => assertTargetBindingPath(scope, targetId, bindings, entry)));
+}
+
+function validateSummaries(
+  value: unknown, scope: PublicationScope,
+  selectedTargets: readonly PersistedTarget[], bindings: readonly string[]
+): readonly TargetSummaryRecord[] {
+  if (!Array.isArray(value) || value.length !== selectedTargets.length) invalidResourcePayload();
+  const expected = new Set(selectedTargets);
+  const seen = new Set<PersistedTarget>();
+  let totalChanges = 0;
+  const result = value.map((entry): TargetSummaryRecord => {
+    const raw = asPayloadObject(entry);
+    assertExactKeys(raw, SUMMARY_KEYS);
+    const summaryTarget = target(raw.target);
+    if (!expected.has(summaryTarget) || seen.has(summaryTarget)) invalidResourcePayload();
+    seen.add(summaryTarget);
+    const rawCounts = asPayloadObject(raw.counts);
+    assertExactKeys(rawCounts, PUBLICATION_CHANGE_ACTIONS);
+    const counts = emptyCounts();
+    for (const action of PUBLICATION_CHANGE_ACTIONS) {
+      const count = nonNegativeSafeInt(rawCounts[action]);
+      counts[action] = count;
+      totalChanges += count;
+      if (totalChanges > MAX_PUBLICATION_CHANGES) invalidResourcePayload();
+    }
+    const conflictsTotal = nonNegativeSafeInt(raw.conflictsTotal);
+    const deletionsTotal = nonNegativeSafeInt(raw.deletionsTotal);
+    const replacedSettingsTotal = nonNegativeSafeInt(raw.replacedSettingsTotal);
+    if (conflictsTotal !== counts.conflict || deletionsTotal !== counts.delete || replacedSettingsTotal > counts.update) {
+      invalidResourcePayload();
+    }
+    const conflicts = validateSummaryPaths(
+      raw.conflicts, scope, summaryTarget, bindings, Math.min(MAX_SUMMARY_CONFLICTS, conflictsTotal)
+    );
+    const replacedSettings = validateSummaryPaths(
+      raw.replacedSettings, scope, summaryTarget, bindings, Math.min(MAX_SUMMARY_REPLACED_SETTINGS, replacedSettingsTotal)
+    );
+    const deletions = validateSummaryPaths(
+      raw.deletions, scope, summaryTarget, bindings, Math.min(MAX_SUMMARY_DELETIONS, deletionsTotal)
+    );
+    return Object.freeze({
+      target: summaryTarget,
+      counts: Object.freeze(counts),
+      conflicts,
+      conflictsTotal,
+      replacedSettings,
+      replacedSettingsTotal,
+      deletions,
+      deletionsTotal,
+      targetDigest: validateHash(raw.targetDigest)
+    });
+  });
+  return Object.freeze(result);
+}
 function relativeMetadataPath(value: unknown): string {
   const path = normalizeRelativePath(boundedText(value, 4096, 'metadata path'));
   if (path !== '.github/copilot-instructions.md' && path.split('/').some((segment) => FORBIDDEN_METADATA_SEGMENTS.has(segment)
@@ -358,19 +567,43 @@ function validatePhase(
   kind: 'dry-run' | 'apply'
 ): DryRunPhaseRecord | ApplyPhaseRecord {
   const raw = asPayloadObject(value);
-  const keys = kind === 'apply'
-    ? [...PHASE_KEYS, 'status', 'releaseId', 'retainedReleaseId'] : [...PHASE_KEYS];
-  assertExactKeys(raw, keys);
+  const applyKeys = kind === 'apply' ? ['status', 'releaseId', 'retainedReleaseId'] as const : [] as const;
+  const hasChangesMode = Object.hasOwn(raw, 'changesMode');
+  const changesMode = hasChangesMode ? validatePublicationChangesMode(raw.changesMode) : undefined;
+  const baseKeys = changesMode === 'summary'
+    ? SUMMARY_PHASE_KEYS
+    : changesMode === 'full' ? FULL_PHASE_KEYS : PHASE_KEYS;
+  assertExactKeys(raw, [...baseKeys, ...applyKeys]);
   if (raw.phase !== phase) invalidResourcePayload();
   const phaseScope = scope;
   if (raw.scope !== phaseScope) invalidResourcePayload();
   const selectedTargets = targetList(raw.selectedTargets);
   const bindingOrderValue = bindingOrder(raw.bindingOrder, phase, scope, selectedTargets);
-  const base = {
-    phase, scope: phaseScope, selectedTargets,
-    bindingOrder: bindingOrderValue,
-    changes: changes(raw.changes, phase, scope, selectedTargets, bindingOrderValue)
-  } as const;
+  const base: DryRunPhaseRecord = changesMode === 'summary'
+    ? {
+        phase, scope: phaseScope, selectedTargets, bindingOrder: bindingOrderValue,
+        changesMode: 'summary',
+        summaries: validateSummaries(raw.summaries, scope, selectedTargets, bindingOrderValue)
+      }
+    : changesMode === 'full'
+      ? (() => {
+          const validatedSummaries = validateSummaries(raw.summaries, scope, selectedTargets, bindingOrderValue);
+          const validatedChanges = changes(raw.changes, phase, scope, selectedTargets, bindingOrderValue);
+          const expectedSummaries = buildTargetSummaries(selectedTargets, scope, validatedChanges);
+          if (canonicalJson(validatedSummaries) !== canonicalJson(expectedSummaries)) {
+            invalidResourcePayload();
+          }
+          return {
+            phase, scope: phaseScope, selectedTargets, bindingOrder: bindingOrderValue,
+            changesMode: 'full',
+            summaries: validatedSummaries,
+            changes: validatedChanges
+          };
+        })()
+      : {
+          phase, scope: phaseScope, selectedTargets, bindingOrder: bindingOrderValue,
+          changes: changes(raw.changes, phase, scope, selectedTargets, bindingOrderValue)
+        };
   if (kind === 'dry-run') return Object.freeze(base);
   if (typeof raw.status !== 'string' || !PUBLICATION_APPLY_STATUSES.includes(raw.status as PublicationApplyStatus)) invalidResourcePayload();
   const status = raw.status as PublicationApplyStatus;
@@ -444,8 +677,44 @@ function publishEnvelope(value: unknown, kind: 'dry-run' | 'apply'): {
 export function validatePublishRequestPayload(value: unknown): PublishRequestPayload {
   assertSafeBoundedJson(value);
   const raw = asPayloadObject(value);
+  if (Object.hasOwn(raw, 'changesMode')) {
+    assertExactKeys(raw, ['scope', 'selectedTargets', 'changesMode']);
+    return Object.freeze({
+      scope: validatePublicationScope(raw.scope),
+      selectedTargets: validateTargetList(raw.selectedTargets),
+      changesMode: validatePublicationChangesMode(raw.changesMode)
+    });
+  }
   assertExactKeys(raw, ['scope', 'selectedTargets']);
   return Object.freeze({ scope: validatePublicationScope(raw.scope), selectedTargets: validateTargetList(raw.selectedTargets) });
+}
+export function validateCleanRequestPayload(value: unknown): CleanRequestPayload {
+  assertSafeBoundedJson(value);
+  const raw = asPayloadObject(value);
+  assertExactKeys(raw, ['scope', 'projectIdentity']);
+  const scope = validatePublicationScope(raw.scope);
+  return Object.freeze({ scope, projectIdentity: projectIdentity(scope, raw.projectIdentity) });
+}
+export function validateCleanResultPayload(value: unknown): CleanResultPayload {
+  assertSafeBoundedJson(value, MAX_PUBLICATION_RESULT_BYTES);
+  const raw = asPayloadObject(value);
+  assertExactKeys(raw, ['scope', 'projectIdentity', 'action', 'adoptedCount', 'removedTempCount', 'removedLegacyCount']);
+  const scope = validatePublicationScope(raw.scope);
+  if (raw.action !== 'none' && raw.action !== 'cleaned') invalidResourcePayload();
+  const adoptedCount = nonNegativeSafeInt(raw.adoptedCount);
+  const removedTempCount = nonNegativeSafeInt(raw.removedTempCount);
+  const removedLegacyCount = nonNegativeSafeInt(raw.removedLegacyCount);
+  if (raw.action === 'none' && (adoptedCount !== 0 || removedTempCount !== 0 || removedLegacyCount !== 0)) {
+    invalidResourcePayload();
+  }
+  return Object.freeze({
+    scope,
+    projectIdentity: projectIdentity(scope, raw.projectIdentity),
+    action: raw.action,
+    adoptedCount,
+    removedTempCount,
+    removedLegacyCount
+  });
 }
 export function validateRecoverRequestPayload(value: unknown): RecoverRequestPayload {
   assertSafeBoundedJson(value);
@@ -491,11 +760,11 @@ export function validateRecoverResultPayload(value: unknown): RecoverResultPaylo
   assertExactKeys(raw, ['scope', 'projectIdentity', 'action', 'phases']);
   const scope = validatePublicationScope(raw.scope);
   const identity = projectIdentity(scope, raw.projectIdentity);
-  if (raw.action !== 'none' && raw.action !== 'recovered') invalidResourcePayload();
+  if (raw.action !== 'none' && raw.action !== 'recovered' && raw.action !== 'cleaned') invalidResourcePayload();
   if (!Array.isArray(raw.phases) || raw.phases.length > 2) invalidResourcePayload();
-  if (raw.action === 'none') {
+  if (raw.action === 'none' || raw.action === 'cleaned') {
     if (raw.phases.length !== 0) invalidResourcePayload();
-    return Object.freeze({ scope, projectIdentity: identity, action: 'none', phases: Object.freeze([]) });
+    return Object.freeze({ scope, projectIdentity: identity, action: raw.action, phases: Object.freeze([]) });
   }
   if (scope === 'project') {
     if (raw.phases.length !== 1) invalidResourcePayload();
@@ -517,6 +786,9 @@ export function validatePublicationRequestPayload(operation: string, value: unkn
     || operation === 'distribute.publish' || operation === 'distribute.all') {
     return validatePublishRequestPayload(value) as unknown as JsonValue;
   }
+  if (operation === 'publish.clean') {
+    return validateCleanRequestPayload(value) as unknown as JsonValue;
+  }
   if (operation === 'recover' || operation === 'distribute.recover') {
     return validateRecoverRequestPayload(value) as unknown as JsonValue;
   }
@@ -527,6 +799,7 @@ export function validatePublicationResultPayload(operation: string, value: unkno
   if (operation === 'publish.apply' || operation === 'distribute.publish' || operation === 'distribute.all') {
     return validatePublishApplyResultPayload(value) as unknown as JsonValue;
   }
+  if (operation === 'publish.clean') return validateCleanResultPayload(value) as unknown as JsonValue;
   if (operation === 'recover' || operation === 'distribute.recover') return validateRecoverResultPayload(value) as unknown as JsonValue;
   invalidResourcePayload();
 }

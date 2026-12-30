@@ -4,23 +4,18 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  ControlPlaneError, createPublicationPlan, main, readReleaseMarker, recoverPublication, resolveInvocationContext,
-  resolvePublicationProjectContext, runAllManifestsBuild
+  ControlPlaneError, createPublicationPlan, main, recoverPublication, resolveInvocationContext,
+  resolvePublicationProjectContext
 } from '../../dist/index.js';
-
-import { prepareFixtureWorkspace } from '../distribution/parity-verification-helpers.mjs';
+import { createSyntheticPackage } from '../distribution/synthetic-package-fixture.mjs';
 
 let packageRoot;
-let fixtureRoot;
-test.before(async () => {
-  fixtureRoot = mkdtempSync(join(tmpdir(), 'evcrate-cli-publication-package-'));
-  packageRoot = join(fixtureRoot, 'package');
-  prepareFixtureWorkspace(packageRoot);
-  await runAllManifestsBuild(packageRoot, { jobs: 2 });
+let synth;
+test.before(() => {
+  synth = createSyntheticPackage({ activeTargets: ['omp'], filesPerTarget: 6 });
+  packageRoot = synth.packageRoot;
 });
-test.after(() => {
-  if (fixtureRoot !== undefined) rmSync(fixtureRoot, { recursive: true, force: true });
-});
+test.after(() => synth?.cleanup());
 const bindingOrder = ['.omp'];
 const dryRun = Object.freeze({
   scope: 'home', projectIdentity: null,
@@ -110,17 +105,23 @@ test('real authority apply matches the typed plan on repeat', async () => {
       runtime(home, applied)), 0);
     assert.equal(JSON.parse(applied.values[0]).status, 'published');
     assert.equal(existsSync(join(home, '.evcrate', 'orchestration.json')), false);
-    const marker = readReleaseMarker(join(home, '.evcrate', 'publication'));
-    assert.equal(marker.schema_version, 3);
-    assert.deepEqual(Object.keys(marker.records), ['harness']);
-    assert.equal(marker.records.harness.status, 'complete');
-    assert.deepEqual(marker.records.harness.binding_order, bindingOrder);
+    const ownership = JSON.parse(readFileSync(join(home, '.evcrate', 'publication', 'ownership.json'), 'utf8'));
+    assert.equal(ownership.schema_version, 4);
+    assert.equal(ownership.status, 'complete');
+    assert.deepEqual(ownership.binding_order, bindingOrder);
     const repeated = capture();
     assert.equal(await main(['publish', '--dry-run', '--target', 'omp', '--home', home, '--json'],
       runtime(home, repeated)), 0);
     const payload = JSON.parse(repeated.values[0]).payload;
-    assert.ok(payload.phases.flatMap(({ changes }) => changes)
-      .every(({ action }) => action === 'noop' || action === 'preserve'));
+    const summary = payload.phases[0].summaries[0];
+    assert.equal(payload.phases[0].changesMode, 'summary');
+    assert.equal('changes' in payload.phases[0], false);
+    assert.equal(summary.counts.create, 0);
+    assert.equal(summary.counts.update, 0);
+    assert.equal(summary.counts.delete, 0);
+    assert.equal(summary.counts.conflict, 0);
+    assert.equal(summary.counts['merge-create'], 0);
+    assert.equal(summary.counts['merge-update'], 0);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

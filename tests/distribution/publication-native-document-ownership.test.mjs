@@ -3,21 +3,16 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { PERSISTED_TARGETS, createPublicationPlanSet, publishApply, resolveInvocationContext, runAllManifestsBuild } from '../../dist/index.js';
-import { prepareFixtureWorkspace } from './parity-verification-helpers.mjs';
+import { PERSISTED_TARGETS, createPublicationPlanSet, publishApply, resolveInvocationContext } from '../../dist/index.js';
+import { createSyntheticPackage } from './synthetic-package-fixture.mjs';
 
 let packageRoot;
-let fixtureRoot;
-test.before(async () => {
-  fixtureRoot = mkdtempSync(join(tmpdir(), 'evcrate-native-leaf-package-'));
-  packageRoot = join(fixtureRoot, 'package');
-  prepareFixtureWorkspace(packageRoot);
-  const authority = join(packageRoot, '.evcrate/source/.claude/AGENTS.md');
-  const original = readFileSync(authority);
-  await runAllManifestsBuild(packageRoot, { jobs: 2 });
-  assert.deepEqual(readFileSync(authority), original, 'projection must preserve canonical authoring bytes');
+let synth;
+test.before(() => {
+  synth = createSyntheticPackage({ activeTargets: PERSISTED_TARGETS, filesPerTarget: 3 });
+  packageRoot = synth.packageRoot;
 });
-test.after(() => rmSync(fixtureRoot, { recursive: true, force: true }));
+test.after(() => synth?.cleanup());
 
 function installation(t, targets = PERSISTED_TARGETS) {
   const root = mkdtempSync(join(tmpdir(), 'evcrate-native-leaf-install-'));

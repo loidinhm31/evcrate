@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import {
   PUBLICATION_BINDING_ORDER, PERSISTED_TARGETS, assertPublicationRules, createPublicationPlanSet,
   deriveLaunchIntent, loadTargetManifest, mapPublicationPath, publishFile, resolveCurrentPublicationBuild,
-  resolveInvocationContext, runLocalBuild
+  resolveInvocationContext
 } from '../../dist/index.js';
+import { createSyntheticPackage } from './synthetic-package-fixture.mjs';
 const bytes = (value) => new TextEncoder().encode(value);
 const text = (value) => new TextDecoder().decode(value);
 function manifest(name, publicationRules = []) {
@@ -62,19 +63,10 @@ test('Codex rewriting is selected by manifest rule, not destination naming', () 
   assert.ok(noRule);
   assert.equal(text(noRule.content), text(hooks));
 });
-let builtPackage;
-async function sourceDerivedFixture(targets = []) {
-  if (builtPackage === undefined) {
-    const packageRoot = mkdtempSync(join(tmpdir(), 'evcrate-plan-package-'));
-    const fixturePackage = join(packageRoot, 'package');
-    cpSync(join(process.cwd(), '.evcrate'), join(fixturePackage, '.evcrate'), {
-      recursive: true, dereference: true
-    });
-    cpSync(join(process.cwd(), 'dist'), join(fixturePackage, 'dist'), {
-      recursive: true, dereference: true
-    });
-    await runLocalBuild(fixturePackage, PERSISTED_TARGETS);
-    builtPackage = { packageRoot, fixturePackage };
+let synthPackage;
+function sourceDerivedFixture(targets = []) {
+  if (synthPackage === undefined) {
+    synthPackage = createSyntheticPackage({ activeTargets: PERSISTED_TARGETS, filesPerTarget: 4 });
   }
   const root = mkdtempSync(join(tmpdir(), 'evcrate-plan-session-'));
   const home = join(root, 'home');
@@ -82,14 +74,12 @@ async function sourceDerivedFixture(targets = []) {
   mkdirSync(home);
   mkdirSync(project);
   const context = resolveInvocationContext({
-    packageRoot: builtPackage.fixturePackage, cwd: builtPackage.fixturePackage,
+    packageRoot: synthPackage.packageRoot, cwd: synthPackage.packageRoot,
     home, projectRoot: project, targets
   });
-  return { root, fixturePackage: builtPackage.fixturePackage, home, project, context };
+  return { root, fixturePackage: synthPackage.packageRoot, home, project, context };
 }
-test.after(() => {
-  if (builtPackage !== undefined) rmSync(builtPackage.packageRoot, { recursive: true, force: true });
-});
+test.after(() => synthPackage?.cleanup());
 
 test('publication plan set shares one aggregate build across isolated scoped harnesses', async () => {
   const fixture = await sourceDerivedFixture();

@@ -1,0 +1,128 @@
+name: Publication Stress
+
+on:
+  pull_request:
+    paths:
+      - 'src/distribution/**'
+      - 'src/protocol/**'
+      - 'src/filesystem/**'
+      - 'src/adapters/**'
+      - 'src/manifests/**'
+      - 'src/context/**'
+      - 'src/errors/**'
+      - '.evcrate/targets/**'
+      - '.evcrate/source/.claude/**'
+      - 'tests/distribution/stress-publication-result-limit.test.mjs'
+      - 'tests/distribution/synthetic-package-fixture.mjs'
+      - 'tests/distribution/parity-verification-helpers.mjs'
+      - '.github/workflows/publication-stress.yml'
+      - 'package.json'
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/distribution/**'
+      - 'src/protocol/**'
+      - 'src/filesystem/**'
+      - 'src/adapters/**'
+      - 'src/manifests/**'
+      - 'src/context/**'
+      - 'src/errors/**'
+      - '.evcrate/targets/**'
+      - '.evcrate/source/.claude/**'
+      - 'tests/distribution/stress-publication-result-limit.test.mjs'
+      - 'tests/distribution/synthetic-package-fixture.mjs'
+      - 'tests/distribution/parity-verification-helpers.mjs'
+      - '.github/workflows/publication-stress.yml'
+      - 'package.json'
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: publication-stress-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  stress-linux:
+    name: Publication Stress (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    if: github.event_name != 'schedule'
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '26.13.1'
+          architecture: x64
+
+      - name: Install dependencies
+        shell: bash
+        run: npm ci
+
+      - name: Build control plane
+        shell: bash
+        run: npm run build
+
+      - name: Run publication stress suite
+        shell: bash
+        env:
+          EVCRATE_STRESS_TIMING_LOG: ${{ runner.temp }}/stress-timings-linux.jsonl
+        run: npm run test:publication:stress
+
+      - name: Upload timing side log
+        if: success() || failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: publication-stress-timings-linux
+          path: ${{ runner.temp }}/stress-timings-linux.jsonl
+          if-no-files-found: ignore
+
+  stress-windows:
+    name: Publication Stress (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '26.13.1'
+          architecture: x64
+
+      - name: Install dependencies
+        shell: bash
+        run: npm ci
+
+      - name: Build control plane
+        shell: bash
+        run: npm run build
+
+      - name: Run publication stress suite
+        shell: bash
+        env:
+          EVCRATE_STRESS_TIMING_LOG: ${{ runner.temp }}/stress-timings-windows.jsonl
+        run: npm run test:publication:stress
+
+      - name: Upload timing side log
+        if: success() || failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: publication-stress-timings-windows
+          path: ${{ runner.temp }}/stress-timings-windows.jsonl
+          if-no-files-found: ignore

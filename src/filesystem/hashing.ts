@@ -11,6 +11,7 @@ export const IGNORED_ARTIFACT_FILES = Object.freeze(new Set(['.coverage']));
 export const IGNORED_ARTIFACT_SUFFIXES = Object.freeze(new Set(['.pyc', '.pyo']));
 export const IGNORED_TREE_FILES = Object.freeze(new Set(['.gitignore']));
 const NO_FOLLOW = constants.O_NOFOLLOW ?? 0;
+const HASH_SCRATCH = Buffer.allocUnsafe(64 * 1024);
 function unsafe(): never {
   throw new ControlPlaneError('PATH_UNSAFE');
 }
@@ -39,36 +40,88 @@ export function hashBytes(value: Uint8Array): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-export function hashFile(path: string): string {
-  assertNoSymlinkAncestors(path);
-  const stat = assertRegularFile(path);
-  const descriptor = openSync(path, constants.O_RDONLY | NO_FOLLOW);
+function hashOpenDescriptor(descriptor: number, expectedStat: ReturnType<typeof fstatSync>): string {
   const digest = createHash('sha256');
-  const buffer = Buffer.allocUnsafe(1024 * 1024);
+  const size = Number(expectedStat.size);
+  let offset = 0;
+  while (offset < size) {
+    const count = readSync(descriptor, HASH_SCRATCH, 0, Math.min(HASH_SCRATCH.byteLength, size - offset), offset);
+    if (count === 0) unsafe();
+    digest.update(HASH_SCRATCH.subarray(0, count));
+    offset += count;
+  }
+  return digest.digest('hex');
+}
+
+/**
+ * Internal helper for DFS tree walkers that already checked root ancestry and dirent type.
+ * Returns both digest and fstat size so callers avoid an extra lstatSync per file.
+ */
+function hashFileOpened(
+  path: string, checkLeafStat = false, maxBytes?: number
+): { readonly hash: string; readonly size: number } {
+  if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 0)) {
+    throw new RangeError('Invalid byte limit');
+  }
+  const preStat = checkLeafStat ? assertRegularFile(path) : null;
+  if (preStat !== null && maxBytes !== undefined && Number(preStat.size) > maxBytes) {
+    throw new RangeError('File is oversized');
+  }
+  const descriptor = openSync(path, constants.O_RDONLY | NO_FOLLOW);
   try {
     const opened = fstatSync(descriptor);
-    if ((process.platform !== 'win32' && Number(opened.dev) !== Number(stat.dev))
-      || Number(opened.ino) !== Number(stat.ino)
-      || Number(opened.size) !== Number(stat.size)) {
+    const size = Number(opened.size);
+    if (!opened.isFile()) unsafe();
+    if (maxBytes !== undefined && size > maxBytes) unsafe();
+    if (preStat !== null && ((process.platform !== 'win32' && Number(opened.dev) !== Number(preStat.dev))
+      || Number(opened.ino) !== Number(preStat.ino)
+      || size !== Number(preStat.size))) {
       unsafe();
     }
-    let offset = 0;
-    while (offset < opened.size) {
-      const count = readSync(descriptor, buffer, 0, Math.min(buffer.byteLength, opened.size - offset), offset);
-      if (count === 0) unsafe();
-      digest.update(buffer.subarray(0, count));
-      offset += count;
-    }
+    const hash = hashOpenDescriptor(descriptor, opened);
     const final = fstatSync(descriptor);
-    assertNoSymlinkAncestors(path);
+    if (Number(final.dev) !== Number(opened.dev) || Number(final.ino) !== Number(opened.ino)
+      || Number(final.size) !== size) {
+      unsafe();
+    }
+    return { hash, size };
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+export function hashFile(path: string, maxBytes?: number): string {
+  if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 0)) {
+    throw new RangeError('Invalid byte limit');
+  }
+  assertNoSymlinkAncestors(path);
+  const stat = assertRegularFile(path);
+  if (maxBytes !== undefined && Number(stat.size) > maxBytes) {
+    throw new RangeError('File is oversized');
+  }
+  const descriptor = openSync(path, constants.O_RDONLY | NO_FOLLOW);
+  try {
+    const opened = fstatSync(descriptor);
+    const size = Number(opened.size);
+    if (!opened.isFile()
+      || (process.platform !== 'win32' && Number(opened.dev) !== Number(stat.dev))
+      || Number(opened.ino) !== Number(stat.ino)
+      || size !== Number(stat.size)
+      || (maxBytes !== undefined && size > maxBytes)) {
+      unsafe();
+    }
+    const digest = hashOpenDescriptor(descriptor, opened);
+    const final = fstatSync(descriptor);
+    // Leaf swap check only (ancestor ancestry was checked before open; O_NOFOLLOW protects POSIX).
     const current = assertRegularFile(path);
     if (Number(final.dev) !== Number(opened.dev) || Number(final.ino) !== Number(opened.ino)
-      || Number(final.size) !== Number(opened.size)
-      || Number(current.dev) !== Number(opened.dev) || Number(current.ino) !== Number(opened.ino)
-      || Number(current.size) !== Number(opened.size)) {
+      || Number(final.size) !== size
+      || (process.platform !== 'win32' && Number(current.dev) !== Number(opened.dev))
+      || Number(current.ino) !== Number(opened.ino)
+      || Number(current.size) !== size) {
       unsafe();
     }
-    return digest.digest('hex');
+    return digest;
   } finally {
     closeSync(descriptor);
   }
@@ -91,10 +144,12 @@ export function readBoundedFile(path: string, maxBytes: number): Uint8Array {
   const descriptor = openSync(path, constants.O_RDONLY | NO_FOLLOW);
   try {
     const opened = fstatSync(descriptor);
-    if ((process.platform !== 'win32' && Number(opened.dev) !== Number(initial.dev))
+    const size = Number(opened.size);
+    if (!opened.isFile()
+      || (process.platform !== 'win32' && Number(opened.dev) !== Number(initial.dev))
       || Number(opened.ino) !== Number(initial.ino)
-      || Number(opened.size) !== Number(initial.size) || Number(opened.size) > maxBytes) unsafe();
-    const bytes = Buffer.alloc(Number(opened.size));
+      || size !== Number(initial.size) || size > maxBytes) unsafe();
+    const bytes = Buffer.alloc(size);
     let offset = 0;
     while (offset < bytes.length) {
       const count = readSync(descriptor, bytes, offset, bytes.length - offset, offset);
@@ -103,20 +158,24 @@ export function readBoundedFile(path: string, maxBytes: number): Uint8Array {
     }
     const final = fstatSync(descriptor);
     if (Number(final.dev) !== Number(opened.dev) || Number(final.ino) !== Number(opened.ino)
-      || Number(final.size) !== Number(opened.size)) unsafe();
-    return Uint8Array.from(bytes);
+      || Number(final.size) !== size) unsafe();
+    return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   } finally {
     closeSync(descriptor);
   }
 }
 
 export function compareCanonicalPaths(left: string, right: string): number {
-  const leftPoints = Array.from(left, (value) => value.codePointAt(0) as number);
-  const rightPoints = Array.from(right, (value) => value.codePointAt(0) as number);
-  for (let index = 0; index < Math.min(leftPoints.length, rightPoints.length); index += 1) {
-    if (leftPoints[index] !== rightPoints[index]) return leftPoints[index] - rightPoints[index];
+  let i = 0;
+  let j = 0;
+  while (i < left.length && j < right.length) {
+    const lp = left.codePointAt(i) as number;
+    const rp = right.codePointAt(j) as number;
+    if (lp !== rp) return lp - rp;
+    i += lp > 0xffff ? 2 : 1;
+    j += rp > 0xffff ? 2 : 1;
   }
-  return leftPoints.length - rightPoints.length;
+  return (i < left.length ? 1 : 0) - (j < right.length ? 1 : 0);
 }
 
 function hashRecords(records: readonly string[]): string {
@@ -137,14 +196,22 @@ function collectTree(root: string, sourceMode: boolean): string[] {
       if ((sourceMode ? isIgnoredSource : isIgnoredArtifact)(relativePath)) continue;
       if (IGNORED_TREE_FILES.has(entry.name)) continue;
       const normalized = normalizeRelativePath(relativePath);
-      const stat = lstatSync(path);
-      if (stat.isSymbolicLink()) unsafe();
-      if (stat.isDirectory()) {
+      if (entry.isSymbolicLink()) unsafe();
+      if (entry.isDirectory()) {
         records.push({ path: normalized, value: `d\0${normalized}\n` });
         visit(path);
-      } else if (stat.isFile()) {
-        records.push({ path: normalized, value: `f\0${normalized}\0${hashFile(path)}\n` });
-      } else unsafe();
+      } else if (entry.isFile()) {
+        records.push({ path: normalized, value: `f\0${normalized}\0${hashFileOpened(path).hash}\n` });
+      } else {
+        const stat = lstatSync(path);
+        if (stat.isSymbolicLink()) unsafe();
+        if (stat.isDirectory()) {
+          records.push({ path: normalized, value: `d\0${normalized}\n` });
+          visit(path);
+        } else if (stat.isFile()) {
+          records.push({ path: normalized, value: `f\0${normalized}\0${hashFileOpened(path, true).hash}\n` });
+        } else unsafe();
+      }
     }
   };
   visit(root);
@@ -181,18 +248,33 @@ export function completeTreeHash(root: string, limits: CompleteTreeHashLimits = 
       const relativePath = normalizeRelativePath(relative(root, path).split('\\').join('/'));
       if (Buffer.byteLength(relativePath, 'utf8') > limits.maxPathBytes) unsafe();
       if (IGNORED_TREE_FILES.has(entry.name)) continue;
-      const stat = lstatSync(path);
-      if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) unsafe();
-      if (stat.isDirectory()) {
+      if (entry.isSymbolicLink()) unsafe();
+      let isDir = entry.isDirectory();
+      let isFile = entry.isFile();
+      if (!isDir && !isFile) {
+        const stat = lstatSync(path);
+        if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) unsafe();
+        isDir = stat.isDirectory();
+        isFile = stat.isFile();
+      }
+      if (isDir) {
         if (++directories > limits.maxDirectories) unsafe();
         records.push({ path: relativePath, value: `d\0${relativePath}\n` });
         visit(path, depth + 1);
-      } else {
-        const size = Number(stat.size);
-        if (++files > limits.maxFiles || size > limits.maxFileBytes || bytes > limits.maxBytes - size) unsafe();
-        bytes += size;
-        records.push({ path: relativePath, value: `f\0${relativePath}\0${hashFile(path)}\n` });
-      }
+      } else if (isFile) {
+        if (++files > limits.maxFiles) unsafe();
+        const fileLimit = Math.min(limits.maxFileBytes, limits.maxBytes - bytes);
+        if (fileLimit < 0) unsafe();
+        let hashed: { readonly hash: string; readonly size: number };
+        try {
+          hashed = hashFileOpened(path, !entry.isFile(), fileLimit);
+        } catch (error) {
+          if (error instanceof RangeError) unsafe();
+          throw error;
+        }
+        bytes += hashed.size;
+        records.push({ path: relativePath, value: `f\0${relativePath}\0${hashed.hash}\n` });
+      } else unsafe();
     }
   };
   visit(root, 0);

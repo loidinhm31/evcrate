@@ -111,7 +111,7 @@ export function validateResourceRequestPayload(operation: string, value: unknown
     assertExactKeys(raw, ['previewToken']);
     return json({ previewToken: validateToken(raw.previewToken) });
   }
-  if (operation === 'publish.dry-run' || operation === 'publish.apply'
+  if (operation === 'publish.dry-run' || operation === 'publish.apply' || operation === 'publish.clean'
     || operation === 'distribute.publish' || operation === 'distribute.all' || operation === 'recover'
     || operation === 'distribute.recover') return validatePublicationRequestPayload(operation, value);
   if (operation.startsWith('scopes.') || operation.startsWith('changes.')) return validateScopeRequestPayload(operation, value);
@@ -148,7 +148,7 @@ export function validateResourceResultPayload(operation: string, value: unknown)
     if (typeof raw.changed !== 'boolean') invalidResourcePayload();
     return json({ changed: raw.changed, change: validateResourceChange(raw.change), registryRevision: validateNonNegativeInteger(raw.registryRevision), resource: validateResourceRecord(raw.resource) });
   }
-  if (operation === 'publish.dry-run' || operation === 'publish.apply'
+  if (operation === 'publish.dry-run' || operation === 'publish.apply' || operation === 'publish.clean'
     || operation === 'distribute.publish' || operation === 'distribute.all' || operation === 'recover'
     || operation === 'distribute.recover') return validatePublicationResultPayload(operation, value);
   if (operation.startsWith('scopes.') || operation.startsWith('changes.')) return validateScopeResultPayload(operation, value);

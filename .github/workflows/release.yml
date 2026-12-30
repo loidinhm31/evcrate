@@ -75,6 +75,7 @@ jobs:
           EVCRATE_HOME: ${{ runner.temp }}/evcrate-test-home
           EVCRATE_STATE_HOME: ${{ runner.temp }}/evcrate-test-state
         run: |
+          npm run test:publication:smoke
           node dist/cli/evcrate.js publish --dry-run --json
           node dist/cli/evcrate.js publish --apply
           node dist/cli/evcrate.js publish --dry-run --json

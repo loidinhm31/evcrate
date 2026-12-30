@@ -99,11 +99,12 @@ test('a real Windows terminal publishes codex, runs recover and turns on Orca mo
   // ConPTY wraps long lines at 80 columns and can emit a duplicate boundary character in stripped output.
   assert.match(output, /Orca mode still needs workers\.roles: set it in/u, output);
 
-  const markerPath = join(publicationStateRoot(home), 'release-marker.json');
+  const ownershipPath = join(publicationStateRoot(home), 'ownership.json');
   assert.equal(existsSync(join(home, '.codex')), true, 'codex folder published into temp home');
-  assert.equal(existsSync(markerPath), true, 'release marker written into temp home');
-  const marker = JSON.parse(readFileSync(markerPath, 'utf8'));
-  assert.deepEqual(marker.records.harness.selected_targets, ['codex']);
+  assert.equal(existsSync(ownershipPath), true, 'ownership record written into temp home');
+  const ownership = JSON.parse(readFileSync(ownershipPath, 'utf8'));
+  assert.equal(ownership.schema_version, 4);
+  assert.deepEqual(ownership.selected_targets, ['codex']);
 
   assert.equal(existsSync(modeFile), true, 'orchestration mode file written into temp home');
   assert.equal(JSON.parse(readFileSync(modeFile, 'utf8')).mode, 'orca');

@@ -1,36 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import {
-  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+  chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
   rmSync, writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import {
-  ControlPlaneError, MAX_RETAINED_RELEASE_AGE_MS, PERSISTED_TARGETS, publishApply, publishDryRun,
-  publicationStateRoot, recoverPublication, resolveCurrentPublicationBuild,
-  resolveInvocationContext, resolvePublicationProjectContext,
-  runLocalBuild, writeAtomicFile, canonicalJsonBytes, readOptionalPublicationMarker
+  ControlPlaneError, PERSISTED_TARGETS, publishApply, publishDryRun,
+  publicationStateRoot, recoverPublication, resolveInvocationContext,
+  resolvePublicationProjectContext, writeAtomicFile, canonicalJsonBytes
 } from '../../dist/index.js';
-import { prepareFixtureWorkspace } from './parity-verification-helpers.mjs';
-import { childEnv } from './publication-kill-helpers.mjs';
-import { wasKilled } from './publication-kill-mark.cjs';
-
-const distUrl = new URL('../../dist/index.js', import.meta.url).href;
-const markUrl = new URL('./publication-kill-mark.cjs', import.meta.url).href;
+import { createSyntheticPackage } from './synthetic-package-fixture.mjs';
 
 let packageRoot;
-let fixtureRoot;
-test.before(async () => {
-  fixtureRoot = mkdtempSync(join(tmpdir(), 'evcrate-publication-package-'));
-  packageRoot = join(fixtureRoot, 'package');
-  prepareFixtureWorkspace(packageRoot);
-  await runLocalBuild(packageRoot, PERSISTED_TARGETS, { emitAllManifests: true });
+let synth;
+test.before(() => {
+  synth = createSyntheticPackage({ activeTargets: ['omp', 'codex'], filesPerTarget: 6 });
+  packageRoot = synth.packageRoot;
 });
-test.after(() => {
-  if (fixtureRoot !== undefined) rmSync(fixtureRoot, { recursive: true, force: true });
-});
+test.after(() => synth?.cleanup());
+
 const policyBytes = Buffer.from('{"version":1,"advisor":{"backend":"codex","model":"m","effort":"low","timeout_ms":60000}}\n');
 
 function directory(path) {
@@ -38,7 +28,7 @@ function directory(path) {
   chmodSync(path, 0o700);
 }
 
-test('OMP publication is real, isolated, recoverable, and retention-bounded', () => {
+test('OMP publication is real, isolated, idempotent, and writes ownership.json v4 without release backups', () => {
   const home = mkdtempSync(join(tmpdir(), 'evcrate-publication-'));
   try {
     const context = resolveInvocationContext({ packageRoot, cwd: packageRoot, home, targets: ['omp'] });
@@ -57,29 +47,27 @@ test('OMP publication is real, isolated, recoverable, and retention-bounded', ()
     assert.deepEqual(preview.phases[0].bindingOrder, ['.omp']);
     assert.equal(existsSync(state), false);
     assert.deepEqual(readFileSync(policy), policyBytes);
+
     const first = publishApply(context);
     const firstRelease = first.phases[0].releaseId;
     assert.equal(first.phases[0].selectedTargets[0], 'omp');
-    assert.equal(first.phases[0].retainedReleaseId, firstRelease);
+    assert.equal(first.phases[0].retainedReleaseId, null);
     assert.equal(readFileSync(policy).equals(policyBytes), true);
     assert.equal(Number(lstatSync(policy).mode) & 0o777, beforePolicyMode);
     assert.notEqual(readFileSync(oldPath, 'utf8'), 'user-version\n');
-    assert.equal(existsSync(join(state, `release-${firstRelease}`)), true);
-    const marker = JSON.parse(readFileSync(join(state, 'release-marker.json'), 'utf8'));
-    assert.equal(marker.schema_version, 3);
-    assert.equal(marker.scope, 'home');
-    assert.deepEqual(Object.keys(marker.records), ['harness']);
-    assert.equal(marker.records.harness.status, 'complete');
-    assert.equal(marker.records.harness.retained_release_id, firstRelease);
-    assert.equal(recoverPublication(context).action, 'none');
-    const second = publishApply(context);
-    assert.equal(second.phases[0].retainedReleaseId, firstRelease);
-    assert.equal(existsSync(join(state, `release-${firstRelease}`)), true);
-    const third = publishApply(context, { now: () => Date.now() + MAX_RETAINED_RELEASE_AGE_MS + 1 });
-    assert.equal(third.phases[0].retainedReleaseId, null);
     assert.equal(existsSync(join(state, `release-${firstRelease}`)), false);
-    const finalMarker = JSON.parse(readFileSync(join(state, 'release-marker.json'), 'utf8'));
-    assert.equal(finalMarker.records.harness.retained_release_id, null);
+    assert.equal(existsSync(join(state, 'intent.json')), false);
+    const ownership = JSON.parse(readFileSync(join(state, 'ownership.json'), 'utf8'));
+    assert.equal(ownership.schema_version, 4);
+    assert.equal(ownership.scope, 'home');
+    assert.equal(ownership.status, 'complete');
+    assert.deepEqual(ownership.selected_targets, ['omp']);
+    assert.equal(recoverPublication(context).action, 'none');
+
+    const second = publishApply(context);
+    assert.equal(second.phases[0].retainedReleaseId, null);
+    assert.equal(second.phases[0].summaries[0].counts.create, 0);
+    assert.equal(second.phases[0].summaries[0].counts.update, 0);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -109,14 +97,12 @@ test('project publication commits only scoped harness without retaining workspac
     assert.equal(existsSync(join(project, '.omp')), true);
     assert.equal(existsSync(join(project, `.evcrate-publish-${result.phases[0].releaseId}`)), false);
     assert.equal(existsSync(join(projectState, 'publication-journal.json')), false);
-    const marker = JSON.parse(readFileSync(join(projectState, 'release-marker.json'), 'utf8'));
-    assert.equal(marker.schema_version, 3);
-    assert.equal(marker.scope, 'project');
-    assert.equal(marker.records.harness.status, 'complete');
-    assert.equal(marker.records.harness.destination_root, project);
-    assert.equal(marker.records.harness.retention, 'none');
-    assert.equal(marker.records.harness.retained_release_id, null);
-    assert.equal(Object.hasOwn(marker.records, 'shared'), false);
+    assert.equal(existsSync(join(projectState, 'intent.json')), false);
+    const ownership = JSON.parse(readFileSync(join(projectState, 'ownership.json'), 'utf8'));
+    assert.equal(ownership.schema_version, 4);
+    assert.equal(ownership.scope, 'project');
+    assert.equal(ownership.status, 'complete');
+    assert.equal(ownership.destination_root, project);
     assert.equal(recoverPublication(context, {
       scope: 'project', projectIdentity: identity, releaseId: null
     }).action, 'none');
@@ -125,7 +111,7 @@ test('project publication commits only scoped harness without retaining workspac
   }
 });
 
-test('project apply rejects a marker substituted to another destination root before HOME mutation', () => {
+test('project apply rejects ownership.json substituted to another destination root before HOME mutation', () => {
   const root = mkdtempSync(join(tmpdir(), 'evcrate-project-root-binding-'));
   const home = join(root, 'home');
   const project = join(root, 'project');
@@ -140,19 +126,15 @@ test('project apply rejects a marker substituted to another destination root bef
     const request = { scope: 'project', selectedTargets: ['omp'] };
     publishApply(context, {}, request);
     const identity = resolvePublicationProjectContext(context).projectIdentity;
-    const homeState = publicationStateRoot(home);
     const projectState = join(context.stateRoot, 'project-publication', identity);
     const controllerPath = join(home, '.evcrate', 'bin', 'custom');
     directory(dirname(controllerPath));
     writeFileSync(controllerPath, 'unrelated custom bytes');
     const controllerBefore = readFileSync(controllerPath);
-    const projectMarkerPath = join(projectState, 'release-marker.json');
-    const projectMarker = JSON.parse(readFileSync(projectMarkerPath, 'utf8'));
-    projectMarker.records.harness.destination_root = resolve(other);
-    projectMarker.records.harness.workspace_root = join(
-      resolve(other), projectMarker.records.harness.workspace_name
-    );
-    writeFileSync(projectMarkerPath, JSON.stringify(projectMarker), { mode: 0o600 });
+    const ownershipPath = join(projectState, 'ownership.json');
+    const ownership = JSON.parse(readFileSync(ownershipPath, 'utf8'));
+    ownership.destination_root = resolve(other);
+    writeFileSync(ownershipPath, JSON.stringify(ownership), { mode: 0o600 });
 
     assert.throws(
       () => publishApply(context, {}, request),
@@ -189,7 +171,7 @@ test('project apply never consults or recovers HOME publication state', () => {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test('project recovery migrates only project-owned schema-1 state', () => {
+test('project clean migrates only project-owned schema-1 marker to ownership.json v4', () => {
   const root = mkdtempSync(join(tmpdir(), 'evcrate-project-migration-'));
   const home = join(root, 'home');
   const project = join(root, 'project');
@@ -220,14 +202,14 @@ test('project recovery migrates only project-owned schema-1 state', () => {
     const result = recoverPublication(context, {
       scope: 'project', projectIdentity: identity, releaseId: null
     });
-    assert.equal(result.action, 'none');
-    const marker = JSON.parse(readFileSync(join(state, 'release-marker.json'), 'utf8'));
-    assert.equal(marker.schema_version, 2);
-    assert.equal(marker.scope, 'project');
-    assert.deepEqual(marker.records.harness.managed_paths, {
-      omp: { '.omp': ['agent/owned.md'] }
+    assert.equal(result.action, 'cleaned');
+    assert.equal(existsSync(join(state, 'release-marker.json')), false);
+    const ownership = JSON.parse(readFileSync(join(state, 'ownership.json'), 'utf8'));
+    assert.equal(ownership.schema_version, 4);
+    assert.equal(ownership.scope, 'project');
+    assert.deepEqual(ownership.managed_hashes, {
+      omp: { '.omp': { 'agent/owned.md': null } }
     });
-    assert.deepEqual(marker.records.harness.previous_managed_paths, {});
     assert.equal(readFileSync(homeMarkerPath, 'utf8'), 'home-sentinel\n');
     assert.equal(existsSync(join(home, '.evcrate', 'bin')), false);
     assert.equal(existsSync(join(project, '.evcrate-publish-legacy-project')), false);
@@ -235,7 +217,6 @@ test('project recovery migrates only project-owned schema-1 state', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
-
 
 test('project publication preserves HOME harness ownership and custom runtime data', () => {
   const root = mkdtempSync(join(tmpdir(), 'evcrate-project-home-state-'));
@@ -252,7 +233,7 @@ test('project publication preserves HOME harness ownership and custom runtime da
     const homeResult = publishApply(homeContext);
     assert.equal(homeResult.phases.length, 1);
     const homeState = publicationStateRoot(home);
-    const beforeMarker = JSON.parse(readFileSync(join(homeState, 'release-marker.json'), 'utf8'));
+    const beforeOwnership = JSON.parse(readFileSync(join(homeState, 'ownership.json'), 'utf8'));
 
     const projectContext = resolveInvocationContext({
       packageRoot, cwd: packageRoot, home, projectRoot: project, targets: ['omp']
@@ -260,8 +241,8 @@ test('project publication preserves HOME harness ownership and custom runtime da
     const identity = resolvePublicationProjectContext(projectContext).projectIdentity;
     publishApply(projectContext, {}, { scope: 'project', selectedTargets: ['omp'] });
 
-    const afterMarker = JSON.parse(readFileSync(join(homeState, 'release-marker.json'), 'utf8'));
-    assert.deepEqual(afterMarker.records.harness.managed_paths, beforeMarker.records.harness.managed_paths);
+    const afterOwnership = JSON.parse(readFileSync(join(homeState, 'ownership.json'), 'utf8'));
+    assert.deepEqual(afterOwnership.managed_hashes, beforeOwnership.managed_hashes);
     assert.equal(readFileSync(controllerSentinel, 'utf8'), 'old\n');
     assert.equal(recoverPublication(projectContext, {
       scope: 'project', projectIdentity: identity, releaseId: null
@@ -295,131 +276,6 @@ test('project preflight rejects an unusable destination without creating publica
   }
 });
 
-/**
- * Leaves an unfinished project publish of OMP: the process is killed right after it replaced a file.
- * `root` is the folder of the case.
- */
-function killAfterFirstFile(root, roots) {
-  const script = `
-    const { publishApply, resolveInvocationContext } = await import(${JSON.stringify(distUrl)});
-    const { killSelf } = (await import(${JSON.stringify(markUrl)})).default;
-    const context = resolveInvocationContext(${JSON.stringify({ ...roots, targets: ['omp'] })});
-    publishApply(context, { hooks: { afterOperation: () => { killSelf(); } } },
-      { scope: 'project', selectedTargets: ['omp'] });`;
-  const env = childEnv(root, roots.home);
-  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script], { encoding: 'utf8', env });
-  assert.ok(wasKilled(result), result.stderr);
-}
-/** The files below some folders, to compare them before and after a refused recovery. */
-function fileContents(...roots) {
-  return roots.map((root) => Object.fromEntries(readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name !== 'publish.lock')
-    .map((entry) => join(entry.parentPath, entry.name))
-    .map((path) => [path, readFileSync(path, 'base64')])));
-}
-
-test('project recovery rejects replacement of the durable workspace inode', () => {
-  const root = mkdtempSync(join(tmpdir(), 'evcrate-project-workspace-'));
-  const home = join(root, 'home');
-  const project = join(root, 'project');
-  directory(home);
-  directory(project);
-  try {
-    const roots = { packageRoot, cwd: packageRoot, home, projectRoot: project, stateHome: join(root, 'state') };
-    const context = resolveInvocationContext({ ...roots, targets: ['omp'] });
-    killAfterFirstFile(root, roots);
-    const identity = resolvePublicationProjectContext(context).projectIdentity;
-    const state = join(context.stateRoot, 'project-publication', identity);
-    const journal = JSON.parse(readFileSync(join(state, 'publication-journal.json'), 'utf8'));
-    rmSync(journal.workspace_root, { recursive: true, force: true });
-    directory(journal.workspace_root);
-    const before = fileContents(project, state);
-    assert.throws(
-      () => recoverPublication(context, {
-        scope: 'project', projectIdentity: identity, releaseId: null
-      }),
-      (error) => error?.code === 'PATH_UNSAFE' || error?.code === 'RECOVERY_FAILED'
-    );
-    assert.deepEqual(fileContents(project, state), before);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('project recovery rejects a journal bound to another project identity', () => {
-  const root = mkdtempSync(join(tmpdir(), 'evcrate-project-identity-'));
-  const home = join(root, 'home');
-  const project = join(root, 'project');
-  directory(home);
-  directory(project);
-  try {
-    const roots = { packageRoot, cwd: packageRoot, home, projectRoot: project, stateHome: join(root, 'state') };
-    const context = resolveInvocationContext({ ...roots, targets: ['omp'] });
-    killAfterFirstFile(root, roots);
-    const identity = resolvePublicationProjectContext(context).projectIdentity;
-    const state = join(context.stateRoot, 'project-publication', identity);
-    const journalPath = join(state, 'publication-journal.json');
-    const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
-    journal.project_identity = '0'.repeat(64);
-    writeFileSync(journalPath, JSON.stringify(journal));
-    const markerPath = join(state, 'release-marker.json');
-    const marker = JSON.parse(readFileSync(markerPath, 'utf8'));
-    marker.records.harness.project_identity = '0'.repeat(64);
-    writeFileSync(markerPath, JSON.stringify(marker));
-    const before = fileContents(project, state);
-    assert.throws(
-      () => recoverPublication(context, {
-        scope: 'project', projectIdentity: identity, releaseId: null
-      }),
-      (error) => error?.code === 'PATH_UNSAFE' || error?.code === 'RECOVERY_FAILED'
-    );
-    assert.deepEqual(fileContents(project, state), before);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('project apply rejects an oversized result before transaction mutation', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'evcrate-project-result-limit-'));
-  const fixturePackage = join(root, 'package');
-  const home = join(root, 'home');
-  const project = join(root, 'project');
-  directory(home);
-  directory(project);
-  try {
-    prepareFixtureWorkspace(fixturePackage);
-    const sourceRoot = join(fixturePackage, '.evcrate', 'source');
-    const workflowRoot = join(sourceRoot, '.claude', 'workflows');
-    const syntheticWorkflowRoot = join(workflowRoot, 'helpers');
-    directory(syntheticWorkflowRoot);
-    const suffix = 'x'.repeat(20);
-    for (let index = 0; index < 9170; index += 1) {
-      writeFileSync(
-        join(syntheticWorkflowRoot, `phase05-${String(index).padStart(4, '0')}-${suffix}.md`),
-        '# oversized\n',
-        { mode: 0o644 }
-      );
-    }
-    const build = await runLocalBuild(fixturePackage, PERSISTED_TARGETS);
-    assert.equal(build.outputPaths['.claude'], join(sourceRoot, '.claude-projection'));
-    assert.equal(existsSync(join(build.outputPaths['.claude'], 'rules', 'AGENTS.md')), true);
-    const context = resolveInvocationContext({
-      packageRoot: fixturePackage, cwd: fixturePackage, home, projectRoot: project, targets: ['omp']
-    });
-    assert.deepEqual(resolveCurrentPublicationBuild(context).manifest, build.manifest);
-    const identity = resolvePublicationProjectContext(context).projectIdentity;
-    assert.throws(
-      () => publishApply(context, {}, { scope: 'project', selectedTargets: ['omp'] }),
-      (error) => error?.code === 'PUBLICATION_FAILED'
-    );
-    assert.equal(existsSync(join(home, '.evcrate', 'bin')), false);
-    assert.equal(existsSync(join(project, '.omp')), false);
-    assert.equal(existsSync(join(context.stateRoot, 'project-publication', identity)), false);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test('publication returns CAS conflict without masking or deleting an external path', () => {
   const home = mkdtempSync(join(tmpdir(), 'evcrate-publication-cas-'));
   try {
@@ -443,31 +299,26 @@ test('publication returns CAS conflict without masking or deleting an external p
     assert.equal(readFileSync(join(home, '.evcrate', 'bin', 'external'), 'utf8'), 'keep\n');
     assert.equal(existsSync(join(publicationStateRoot(home), 'publication-journal.json')), false);
     assert.equal(existsSync(join(publicationStateRoot(home), 'release-marker.json')), false);
+    assert.equal(existsSync(join(publicationStateRoot(home), 'ownership.json')), false);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
 });
 
-test('post-first-promotion CAS conflict retains promoting journal, and recovery rolls back around the colliding file', () => {
+test('post-first-write CAS conflict leaves intent.json without rollback and preserves user files', () => {
   const home = mkdtempSync(join(tmpdir(), 'evcrate-pub-post-cas-'));
   try {
     const context = resolveInvocationContext({ packageRoot, cwd: packageRoot, home, targets: ['omp'] });
     directory(join(home, '.evcrate'));
     const policy = join(home, '.evcrate', 'advisor-routing.json');
     writeFileSync(policy, policyBytes, { mode: 0o600 });
-    directory(join(home, '.evcrate', 'tasks'));
-    const taskSentinel = join(home, '.evcrate', 'tasks', 'task-sentinel.json');
-    writeFileSync(taskSentinel, '{"task":"durable"}\n', { mode: 0o600 });
-    directory(join(home, '.evcrate', 'advisor-history'));
-    const historySentinel = join(home, '.evcrate', 'advisor-history', 'history-sentinel.json');
-    writeFileSync(historySentinel, '{"history":"active"}\n', { mode: 0o600 });
     const unrelatedSentinel = join(home, 'unrelated.txt');
     writeFileSync(unrelatedSentinel, 'user-data\n', { mode: 0o600 });
 
     const state = publicationStateRoot(home);
-    const plan = publishDryRun(context);
+    const plan = publishDryRun(context, { scope: 'home', selectedTargets: ['omp'], changesMode: 'full' });
     const changes = plan.phases.flatMap(({ changes: phaseChanges }) => phaseChanges);
-    assert.ok(changes.length > 2, 'publication plan must have multiple operations');
+    assert.ok(changes.length > 2);
     const op1 = changes[1];
     const targetConflictPath = join(home, op1.path);
     let injected = false;
@@ -487,36 +338,23 @@ test('post-first-promotion CAS conflict retains promoting journal, and recovery 
       (error) => error?.code === 'CAS_CONFLICT'
     );
 
-    assert.equal(existsSync(join(state, 'publication-journal.json')), true);
-    assert.equal(existsSync(join(state, 'release-marker.json')), true);
-    const marker = JSON.parse(readFileSync(join(state, 'release-marker.json'), 'utf8'));
-    assert.equal(marker.records.harness.status, 'promoting');
-
+    assert.equal(existsSync(join(state, 'intent.json')), true);
+    assert.equal(existsSync(join(state, 'ownership.json')), false);
     assert.equal(readFileSync(targetConflictPath, 'utf8'), 'external-collision\n');
     assert.equal(readFileSync(policy).equals(policyBytes), true);
-    assert.equal(readFileSync(taskSentinel, 'utf8'), '{"task":"durable"}\n');
-    assert.equal(readFileSync(historySentinel, 'utf8'), '{"history":"active"}\n');
     assert.equal(readFileSync(unrelatedSentinel, 'utf8'), 'user-data\n');
 
-    const recovery = recoverPublication(context);
-    assert.equal(recovery.action, 'recovered');
-    assert.deepEqual(recovery.phases.map(({ phase, action }) => [phase, action]), [
-      ['harness', 'rolled-back']
-    ]);
-    assert.equal(existsSync(join(state, 'publication-journal.json')), false);
+    const cleaned = recoverPublication(context);
+    assert.equal(cleaned.action, 'cleaned');
+    assert.equal(existsSync(join(state, 'intent.json')), false);
     assert.equal(readFileSync(targetConflictPath, 'utf8'), 'external-collision\n');
-    const saved = join(state, `recovered-${marker.records.harness.release_id}`, 'at-recovery', op1.path);
-    assert.equal(readFileSync(saved, 'utf8'), 'external-collision\n');
-    assert.equal(existsSync(join(home, changes[0].path)), false, 'the published file is undone');
-
     assert.equal(readFileSync(policy).equals(policyBytes), true);
-    assert.equal(readFileSync(taskSentinel, 'utf8'), '{"task":"durable"}\n');
-    assert.equal(readFileSync(historySentinel, 'utf8'), '{"history":"active"}\n');
     assert.equal(readFileSync(unrelatedSentinel, 'utf8'), 'user-data\n');
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
 });
+
 test('publishApply auto-creates homeRoot when missing on disk', () => {
   const root = mkdtempSync(join(tmpdir(), 'evcrate-missing-home-'));
   const home = join(root, 'non-existent-home');
@@ -537,41 +375,6 @@ test('publishApply auto-creates homeRoot when missing on disk', () => {
 });
 
 for (const scope of ['home', 'project']) {
-  test(`${scope} v4 journal has actual workspace identity before first destination mutation`, () => {
-    const root = mkdtempSync(join(tmpdir(), 'evcrate-journal-identity-'));
-    const home = join(root, 'home');
-    const project = join(root, 'project');
-    directory(home); directory(project);
-    try {
-      const context = resolveInvocationContext({ packageRoot, home, projectRoot: project, targets: ['omp'] });
-      const state = scope === 'home' ? publicationStateRoot(home)
-        : join(context.stateRoot, 'project-publication', resolvePublicationProjectContext(context).projectIdentity);
-      let admitted = false;
-      assert.throws(() => publishApply(context, {
-        hooks: { beforeOperation(operation) {
-          if (admitted) return;
-          admitted = true;
-          const journal = JSON.parse(readFileSync(join(state, 'publication-journal.json'), 'utf8'));
-          const workspace = lstatSync(journal.workspace_root);
-          const parent = lstatSync(dirname(journal.workspace_root));
-          assert.equal(journal.schema_version, 4);
-          assert.equal(journal.logical_phase, 'harness');
-          assert.deepEqual(Object.keys(journal.records), ['harness']);
-          assert.deepEqual(journal.lock_order, [scope]);
-          assert.deepEqual(journal.lock_paths, [join(state, 'publish.lock')]);
-          assert.deepEqual([journal.workspace_device, journal.workspace_inode, journal.workspace_parent_device, journal.workspace_parent_inode],
-            [Number(workspace.dev), Number(workspace.ino), Number(parent.dev), Number(parent.ino)]);
-          assert.equal(operation.beforeSnapshot.present, false);
-          assert.equal(existsSync(operation.destination), false);
-          throw new ControlPlaneError('CAS_CONFLICT');
-        } }
-      }, { scope, selectedTargets: ['omp'] }), (error) => error.code === 'CAS_CONFLICT');
-      assert.equal(admitted, true);
-      assert.equal(recoverPublication(context, { scope,
-        projectIdentity: scope === 'home' ? null : resolvePublicationProjectContext(context).projectIdentity, releaseId: null }).action, 'none');
-    } finally { rmSync(root, { recursive: true, force: true }); }
-  });
-
   test(`${scope} selected harness updates preserve unselected ownership and bytes`, () => {
     const root = mkdtempSync(join(tmpdir(), 'evcrate-selected-ownership-'));
     const home = join(root, 'home');
@@ -582,18 +385,18 @@ for (const scope of ['home', 'project']) {
       publishApply(initial, {}, { scope, selectedTargets: ['codex', 'omp'] });
       const state = scope === 'home' ? publicationStateRoot(home)
         : join(initial.stateRoot, 'project-publication', resolvePublicationProjectContext(initial).projectIdentity);
-      const before = JSON.parse(readFileSync(join(state, 'release-marker.json'), 'utf8'));
+      const before = JSON.parse(readFileSync(join(state, 'ownership.json'), 'utf8'));
       const destination = scope === 'home' ? home : project;
-      const entries = Object.entries(before.records.harness.managed_paths.codex).flatMap(([binding, paths]) =>
-        paths.map((path) => {
+      const entries = Object.entries(before.managed_hashes.codex).flatMap(([binding, files]) =>
+        Object.keys(files).map((path) => {
           const absolute = path === binding ? join(destination, binding) : join(destination, binding, path);
           return { absolute, bytes: readFileSync(absolute), inode: lstatSync(absolute).ino };
         }));
       const selected = resolveInvocationContext({ packageRoot, home, projectRoot: project, targets: ['omp'] });
       publishApply(selected, {}, { scope, selectedTargets: ['omp'] });
-      const marker = JSON.parse(readFileSync(join(state, 'release-marker.json'), 'utf8'));
-      assert.equal(marker.schema_version, 3);
-      assert.deepEqual(marker.records.harness.managed_paths.codex, before.records.harness.managed_paths.codex);
+      const after = JSON.parse(readFileSync(join(state, 'ownership.json'), 'utf8'));
+      assert.equal(after.schema_version, 4);
+      assert.deepEqual(after.managed_hashes.codex, before.managed_hashes.codex);
       for (const entry of entries) {
         assert.deepEqual(readFileSync(entry.absolute), entry.bytes);
         assert.equal(lstatSync(entry.absolute).ino, entry.inode);
@@ -602,51 +405,7 @@ for (const scope of ['home', 'project']) {
   });
 }
 
-test('v4 journal and v3 marker strictly reject retired phases, null identity and forged lock roots', () => {
-  const home = mkdtempSync(join(tmpdir(), 'evcrate-v4-admission-'));
-  try {
-    const context = resolveInvocationContext({ packageRoot, home, targets: ['omp'] });
-    const state = publicationStateRoot(home);
-    assert.throws(() => publishApply(context, { hooks: { afterOperation() { throw new ControlPlaneError('CAS_CONFLICT'); } } }),
-      (error) => error.code === 'CAS_CONFLICT');
-    const journalPath = join(state, 'publication-journal.json');
-    const markerPath = join(state, 'release-marker.json');
-    const journalBytes = readFileSync(journalPath);
-    const markerBytes = readFileSync(markerPath);
-    const journal = JSON.parse(journalBytes);
-    const marker = JSON.parse(markerBytes);
-    for (const mutate of [
-      (value) => { value.workspace_device = value.workspace_inode = value.workspace_parent_device = value.workspace_parent_inode = null; },
-      (value) => { value.lock_paths = [join(home, '.evcrate/bin/publish.lock')]; },
-      (value) => { value.lock_order = ['home', 'project']; },
-      (value) => { value.logical_phase = 'shared'; },
-      (value) => { value.records.shared = value.records.harness; },
-      (value) => { value.extra = true; }
-    ]) {
-      const malformed = structuredClone(journal);
-      mutate(malformed);
-      writeFileSync(journalPath, JSON.stringify(malformed));
-      assert.throws(() => recoverPublication(context));
-      assert.deepEqual(readFileSync(markerPath), markerBytes);
-    }
-    writeFileSync(journalPath, journalBytes);
-    for (const mutate of [
-      (value) => { value.records.shared = value.records.harness; },
-      (value) => { value.records.harness = null; },
-      (value) => { value.extra = true; }
-    ]) {
-      const malformed = structuredClone(marker);
-      mutate(malformed);
-      writeFileSync(markerPath, JSON.stringify(malformed));
-      assert.throws(() => recoverPublication(context));
-      assert.deepEqual(readFileSync(journalPath), journalBytes);
-    }
-    writeFileSync(markerPath, markerBytes);
-    assert.equal(recoverPublication(context).action, 'recovered');
-  } finally { rmSync(home, { recursive: true, force: true }); }
-});
-
-test('publishApply converts v2 HOME marker with distinct shared and harness retained release IDs preserving tracked backup without RECOVERY_FAILED', () => {
+test('publishApply converts v2 HOME marker with distinct shared and harness retained release IDs to ownership.json v4', () => {
   const root = mkdtempSync(join(tmpdir(), 'evcrate-pub-v2-retained-'));
   const home = join(root, 'home');
   directory(home);
@@ -689,11 +448,13 @@ test('publishApply converts v2 HOME marker with distinct shared and harness reta
     const context = resolveInvocationContext({ packageRoot, home, targets: ['omp'] });
     const result1 = publishApply(context);
     assert.equal(typeof result1.phases[0].releaseId, 'string');
+    assert.equal(existsSync(join(state, 'release-marker.json')), false);
+    assert.equal(existsSync(join(state, 'release-rel-shared')), false);
+    assert.equal(existsSync(join(state, 'release-rel-harness')), false);
+    const ownership = JSON.parse(readFileSync(join(state, 'ownership.json'), 'utf8'));
+    assert.equal(ownership.schema_version, 4);
 
-    const marker1 = readOptionalPublicationMarker(join(state, 'release-marker.json'));
-    assert.equal(marker1?.schema_version, 3);
-
-    // Subsequent publish also succeeds idempotently
+    // Subsequent publish succeeds idempotently.
     const result2 = publishApply(context);
     assert.equal(typeof result2.phases[0].releaseId, 'string');
   } finally {

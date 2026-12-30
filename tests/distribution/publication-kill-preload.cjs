@@ -16,6 +16,7 @@ const { killSelf } = require('./publication-kill-mark.cjs');
 
 const real = { ...fs };
 const killAt = Number(process.env.EVCRATE_TEST_KILL_AT ?? 0);
+const killBeforeOwnership = process.env.EVCRATE_TEST_KILL_BEFORE_OWNERSHIP === '1';
 const actionAt = Number(process.env.EVCRATE_TEST_ACTION_AT ?? 0);
 const actionAfter = Number(process.env.EVCRATE_TEST_ACTION_AFTER ?? 0);
 const log = process.env.EVCRATE_TEST_STEP_LOG
@@ -31,6 +32,7 @@ function beforeStep(op, paths) {
   step += 1;
   if (log !== null) real.writeSync(log, `${JSON.stringify({ step, op, paths })}\n`);
   if (step === actionAt) runAction(paths);
+  if (killBeforeOwnership && op === 'rename' && paths[1] && /[\\/]ownership\.json$/u.test(paths[1])) killSelf();
   if (step === killAt) killSelf();
 }
 

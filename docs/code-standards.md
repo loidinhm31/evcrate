@@ -239,7 +239,7 @@ paths, or stack traces.
 | `CAPABILITY_UNSUPPORTED` | `capability` | 3 | Capability is unsupported | Select a supported target or capability. |
 | `CAS_CONFLICT` | `conflict` | 4 | Revision conflict | Refresh the current revision and preview again. |
 | `PUBLICATION_FAILED` | `publication` | 5 | Publication failed | Repair the publication state before retrying. |
-| `ROLLBACK_FAILED` | `rollback` | 5 | Rollback failed | Run recovery for the incomplete publication. |
+| `ROLLBACK_FAILED` | `rollback` | 5 | Rollback failed | Legacy code retained for compatibility; publication now uses `publish --clean` + `publish --apply`. |
 | `RECOVERY_FAILED` | `recovery` | 5 | Recovery failed | Resolve the recovery marker before retrying. |
 | `INTERNAL_ERROR` | `internal` | 6 | Internal error | Retry or inspect the bounded diagnostic. |
 
@@ -307,28 +307,26 @@ unmanaged destinations return <code>CAS_CONFLICT</code> without adopting or dele
   containment, detect managed-resource ownership conflicts/target overlap, and verify
   same-volume staging before destination reads or mutation.
 - **Scoped harness transaction**: Acquire only derived locks for the selected scope,
-  validate and stage the harness workspace on its destination volume, then commit
-  harness projections. Project work never first commits HOME infrastructure.
-  Failures use ordinary structured errors and roll back admitted scoped work only.
-- Stage on the destination volume. Publication snapshots bind physical kind,
-  device/inode/size, and content digest; compare these before backup/promotion.
-- Write journals, markers, and lock metadata through bounded atomic temporaries;
-  flush metadata where supported. `readReleaseMarker` and `writeReleaseMarker`
-  (`src/filesystem/locking.ts`) accept `schema_version` `1`, `2`, and `3`. Record
-  actual v4 workspace device/inode and parent identity before the first staged journal;
-  persist it before destination mutation. Current HOME publication orders bindings via
-  the eight harness entries in `PUBLICATION_BINDING_ORDER` (`.agents/skills`, `.codex`,
-  `.pi`, `.gemini/config`, `.omp`, `.claude`, `.copilot`, `.evcrate-vscode`, without
-  `.evcrate/bin`), while `PREDECESSOR_BINDING_ORDER` retains historical bindings
-  (`.evcrate/bin`, `.gemini`, `.agents`, `.codex`, `.pi`, `.gemini/config`, `.omp`,
-  `.claude`, `.copilot`, `.evcrate-vscode`) strictly for predecessor state admission
-  and recovery. Do not infer trust or ownership from mode bits.
-- **Scope-isolated recovery**: Recover only validated, scope-bound, contained journal
-  paths matching the requested scope (`--scope home` reads only HOME state;
+  validate and write atomic `.evcrate-tmp-<pid>-<16hex>.tmp` files directly beside each
+  destination on the same volume, then commit `ownership.json` v4. Project work never
+  first commits HOME infrastructure. Failures use ordinary structured errors without
+  automatic rollback; users run `evcrate publish --clean` (or `evcrate recover`) then
+  re-run `evcrate publish --apply`.
+- Publication snapshots bind physical kind, device/inode/size, and content digest;
+  compare these via `assertBefore` (`CAS_CONFLICT`) before each write or `unlinkSync` delete.
+- Write `ownership.json` v4, transient `intent.json` v1, and lock metadata through
+  bounded atomic temporaries; batch `syncDirectory` per touched directory while keeping
+  intentional Linux per-file `fsyncSync`. `readReleaseMarker` and `writeReleaseMarker`
+  (`src/filesystem/locking.ts`) stay intact through `3.x` for legacy marker migration.
+  Current HOME publication orders bindings via the eight harness entries in
+  `PUBLICATION_BINDING_ORDER` (without `.evcrate/bin`). Do not infer trust or ownership
+  from mode bits.
+- **Scope-isolated cleanup**: `publish --clean` reads only validated, scope-bound,
+  contained state matching the requested scope (`--scope home` reads only HOME state;
   `--scope project` validates canonical `projectIdentity` and reads only
-  `stateRoot/project-publication/<canonical SHA-256 identity>`). Restore the complete
-  prior set for an interrupted transaction; leave unexpected state and user data
-  untouched. Recovery never crosses scope boundaries.
+  `stateRoot/project-publication/<canonical SHA-256 identity>`). Corrupt `ownership.json`
+  and corrupt `release-marker.json` fail closed (`PUBLICATION_FAILED`) without deletion;
+  cleanup never crosses scope boundaries.
 - Publication and scope locks are separate transactions. Lock release requires
   matching token and device/inode identity; uncertain release leaves evidence for recovery.
 

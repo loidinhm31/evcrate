@@ -162,20 +162,20 @@ For full repository manifest generation, `scripts/build-manifests.mjs` executes 
 - **Benchmark metric**: `scripts/benchmark-build-generation.mjs` measures post-build parent process RSS (`memoryUsage().rss`), not worker process-tree peak.
 
 Publication consumes a verified build and publishes only selected harness bindings
-in HOME or project scope. Current HOME bindings follow the eight-entry
-`PUBLICATION_BINDING_ORDER` (`.agents/skills`, `.codex`, `.pi`, `.gemini/config`,
-`.omp`, `.claude`, `.copilot`, `.evcrate-vscode`, without `.evcrate/bin`), while
-`PREDECESSOR_BINDING_ORDER` retains historical bindings (`.evcrate/bin`, `.gemini`,
-`.agents`, `.codex`, `.pi`, `.gemini/config`, `.omp`, `.claude`, `.copilot`,
-`.evcrate-vscode`) for predecessor state admission and recovery. Each scope has one
-harness transaction; project publication does not first commit HOME infrastructure.
-Journal v4 and marker v3 contain only `records: {harness}`; `readReleaseMarker` and
-`writeReleaseMarker` (`src/filesystem/locking.ts`) support `schema_version` 1, 2, and 3.
-Actual workspace identity precedes the first staged journal and destination mutation.
-CAS, scoped locks, backup/progress checks, rollback, and strict historical journal
-v1/v2/v3 and marker v1/v2 admission remain. Python-era publication-marker parsing does
-not add publication recovery; the separate existing `.evcrate-promotion-journal.json`
-recovery retains its own boundary.
+in HOME or project scope using a convergent engine (`src/distribution/publication.ts`,
+`publication-state.ts`, `publication-legacy-state.ts`). It persists `ownership.json` v4
+and transient `intent.json` v1 (retired modules: `publication-recovery.ts`,
+`publication-file-plan.ts`, `publication-set-aside.ts`, `publication-recovery-evidence.ts`,
+`publication-cleanup.ts`; net Phase 3 delta across `5d98a48c..7e2a5f8b`: `-4` lines
+including `+806` new test lines, initial `8f373544` alone was `-587`).
+Current HOME bindings follow the eight-entry `PUBLICATION_BINDING_ORDER`
+(`.agents/skills`, `.codex`, `.pi`, `.gemini/config`, `.omp`, `.claude`, `.copilot`,
+`.evcrate-vscode`, without `.evcrate/bin`). Default `changesMode: "summary"` emits
+compact receipts (< 64 KiB even at 15,050+ files). `evcrate publish --clean` (and the
+`evcrate recover` alias through `3.x`) adopts hash-matched writes, sweeps `.evcrate-tmp-*`
+artifacts, and migrates/cleans legacy v1–v3 markers and v1–v4 journals. `readReleaseMarker`
+and `writeReleaseMarker` (`src/filesystem/locking.ts`) stay intact through `3.x`.
+Linux retains intentional per-file `fsyncSync` durability in `src/filesystem/atomic.ts`.
 
 The standalone installers unpack verified package snapshots and smoke the staged
 CLI. Release metadata writes `evcrate-private-release/v2`; installer receipts/current

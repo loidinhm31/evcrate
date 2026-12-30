@@ -43,20 +43,17 @@ export function chooseDestination(
   });
 }
 
-/** Runs the recovery of an interrupted publish. It always asks first. */
+/** Runs cleanup of an interrupted publish so the next publish can converge. It always asks first. */
 export async function recoverDestination(
   { terminal, bridge }: MenuContext, destination: Destination
 ): Promise<AreaOutcome> {
-  const folder = destination.scope === 'home'
-    ? '~/.evcrate/publication/recovered-<id>/' : '.evcrate-recovered-<id>/ in the project';
   writeLines(terminal, [
-    `Recovery finishes or undoes an interrupted publish to ${destination.name}.`,
-    'Files you changed since then stay as they are, and files you deleted stay missing.',
-    'A deleted file comes back only if evcrate still has to put its old version back.',
-    `Copies of changed files go to ${folder}. Do not commit that folder: it can hold settings.`,
+    `This cleans up an interrupted publish to ${destination.name} and records files evcrate finished writing.`,
+    'Files you changed since then stay as they are, and no rollback copies are created.',
+    'Run Publish again afterward to finish updating the remaining files.',
     'Stop all agent processes that use these harnesses first.'
   ]);
-  const answer = await confirm(terminal, 'Recover now?');
+  const answer = await confirm(terminal, 'Clean up now?');
   if (answer.kind === 'interrupt') return 'interrupt';
   if (answer.kind === 'value' && answer.value) await bridge.run(['recover', ...destination.options]);
   else writeLines(terminal, ['Nothing was changed.']);

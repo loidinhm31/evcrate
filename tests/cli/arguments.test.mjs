@@ -83,6 +83,23 @@ test('parses exact publication and recovery command grammar', () => {
   assert.equal(codeOf(() => parseArguments(['distribute', 'publish', '--scope', 'home', '--scope', 'project'])), 'USAGE_INVALID');
 });
 
+test('changes mode accepts summary|full on publish and distribute publish|all only', () => {
+  assert.equal(parseArguments(['publish', '--dry-run']).options.changesMode, undefined);
+  assert.equal(parseArguments(['publish', '--dry-run', '--changes', 'summary']).options.changesMode, 'summary');
+  assert.equal(parseArguments(['publish', '--apply', '--changes=full']).options.changesMode, 'full');
+  for (const action of ['publish', 'all']) {
+    assert.equal(parseArguments(['distribute', action, '--changes', 'full']).options.changesMode, 'full');
+  }
+  assert.equal(codeOf(() => parseArguments(['publish', '--apply', '--changes', 'bogus'])), 'VALIDATION_INVALID');
+  assert.equal(codeOf(() => parseArguments(['publish', '--apply', '--changes', 'summary', '--changes=full'])), 'USAGE_INVALID');
+  for (const cmd of [
+    ['version'], ['recover'], ['distribute', 'build'], ['distribute', 'check'],
+    ['distribute', 'recover'], ['--request-file', 'request.json']
+  ]) {
+    assert.equal(codeOf(() => parseArguments([...cmd, '--changes', 'full'])), 'USAGE_INVALID', cmd.join(' '));
+  }
+});
+
 test('orchestration mode is an explicit publish-apply option with exact values', () => {
   assert.equal(parseArguments(['publish', '--apply', '--orchestration-mode', 'orca']).options.orchestrationMode, 'orca');
   assert.equal(parseArguments(['publish', '--apply', '--orchestration-mode=native']).options.orchestrationMode, 'native');

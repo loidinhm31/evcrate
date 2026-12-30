@@ -113,9 +113,12 @@ test('installed registry-free unpacked snapshot runs publish dry-run and apply w
     const dryRunResult = JSON.parse(dryRun.stdout);
     assert.equal(dryRunResult.status, 'preview');
     assert.equal(dryRunResult.operation, 'publish.dry-run');
-    const dryRunChanges = dryRunResult.payload.phases.flatMap(({ changes }) => changes);
-    assert.ok(Array.isArray(dryRunChanges));
-    assert.ok(dryRunChanges.length > 0);
+    assert.equal(dryRunResult.payload.phases[0].changesMode, 'summary');
+    assert.equal('changes' in dryRunResult.payload.phases[0], false);
+    const dryRunSummaries = dryRunResult.payload.phases[0].summaries;
+    assert.equal(dryRunSummaries.length, PERSISTED_TARGETS.length);
+    assert.ok(dryRunSummaries.reduce((sum, item) => sum + item.counts.create, 0) > 0);
+    assert.ok(Buffer.byteLength(dryRun.stdout, 'utf8') < 4096, `expected compact dry-run receipt < 4 KiB, got ${Buffer.byteLength(dryRun.stdout, 'utf8')}`);
 
     assert.deepEqual([...dryRunResult.payload.phases[0].bindingOrder], [
       '.agents/skills', '.codex', '.pi', '.gemini/config', '.omp', '.claude', '.copilot', '.evcrate-vscode'

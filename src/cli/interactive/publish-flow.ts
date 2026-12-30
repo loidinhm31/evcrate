@@ -44,7 +44,7 @@ async function endWithError(
 ): Promise<{ readonly end: AreaOutcome }> {
   writeLines(context.terminal, [text]);
   if (code === 'RECOVERY_FAILED') {
-    writeLines(context.terminal, ['An earlier publish was interrupted. Recover it before you publish again.']);
+    writeLines(context.terminal, ['An earlier publish left legacy or corrupt state. Clean it up before you publish again.']);
     return { end: await recoverDestination(context, destination) };
   }
   writeLines(context.terminal, ['Nothing was published.', DEBUG_HINT]);
@@ -94,7 +94,7 @@ function listNotes(
   const summaries = harnesses.filter((harness): harness is HarnessSummary => !('failure' in harness));
   const installed = summaries.filter((summary) => summary.installed);
   const upToDate = summaries.length === harnesses.length && installed.length > 0
-    && installed.every((summary) => !hasChanges(summary) && summary.conflicts.length === 0);
+    && installed.every((summary) => !hasChanges(summary) && summary.conflictsTotal === 0);
   return [
     ...summaries.flatMap(conflictLines),
     ...(upToDate ? ['Every installed harness is up to date.'] : []),
@@ -117,7 +117,8 @@ async function previewSelection(
   const summaries = summarizePublish(preview.payload, installed);
   writeLines(terminal, summaries.flatMap(previewLines));
   const conflicts = summaries.flatMap(conflictLines);
-  if (conflicts.length === 0) return { value: true };
+  const conflictCount = summaries.reduce((sum, summary) => sum + summary.conflictsTotal, 0);
+  if (conflictCount === 0) return { value: true };
   writeLines(terminal, [...conflicts, 'Nothing was published.']);
   return { end: 'back' };
 }
@@ -171,7 +172,7 @@ export async function publishFlow(context: MenuContext): Promise<AreaOutcome> {
     ...publishArguments('--apply', destination, picked.value), ...(orcaMode.value ? ORCA_MODE_OPTIONS : [])
   ]);
   if (bridge.stopCode() !== undefined) return 'interrupt';
-  if (exitCode !== 0) writeLines(terminal, ['If the publish was interrupted, choose Recover in the Targets menu.']);
+  if (exitCode !== 0) writeLines(terminal, ['If the publish was interrupted, choose Recover in the Targets menu to clean up, then publish again.']);
   else if (orcaMode.value) writeRolesHint(context);
   return 'back';
 }

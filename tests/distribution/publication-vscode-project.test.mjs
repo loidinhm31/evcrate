@@ -11,8 +11,15 @@ import {
   publishApply, publishDryRun, recoverPublication,
   resolveInvocationContext, resolvePublicationProjectContext
 } from '../../dist/index.js';
+import { createSyntheticPackage } from './synthetic-package-fixture.mjs';
 
-const packageRoot = fileURLToPath(new URL('../..', import.meta.url)).replace(/[/\\]$/u, '');
+let packageRoot;
+let synth;
+test.before(() => {
+  synth = createSyntheticPackage({ activeTargets: ['vscode'], filesPerTarget: 4 });
+  packageRoot = synth.packageRoot;
+});
+test.after(() => synth?.cleanup());
 
 function directory(path) {
   mkdirSync(path, { recursive: true, mode: 0o700 });
@@ -59,12 +66,12 @@ test('VS Code target project publication commits scoped .evcrate-vscode without 
     assert.equal(existsSync(join(home, '.evcrate-vscode')), false);
 
     const projectState = join(context.stateRoot, 'project-publication', identity);
-    const marker = JSON.parse(readFileSync(join(projectState, 'release-marker.json'), 'utf8'));
-    assert.equal(marker.schema_version, 3);
-    assert.equal(marker.scope, 'project');
-    assert.equal(marker.records.harness.status, 'complete');
-    assert.equal(marker.records.harness.destination_root, project);
-    assert.equal(marker.records.harness.retention, 'none');
+    const ownership = JSON.parse(readFileSync(join(projectState, 'ownership.json'), 'utf8'));
+    assert.equal(ownership.schema_version, 4);
+    assert.equal(ownership.scope, 'project');
+    assert.equal(ownership.status, 'complete');
+    assert.equal(ownership.destination_root, project);
+    assert.deepEqual(ownership.selected_targets, ['vscode']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

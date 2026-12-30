@@ -11,8 +11,15 @@ import {
   ControlPlaneError, publishApply, publishDryRun,
   publicationStateRoot, resolveInvocationContext
 } from '../../dist/index.js';
+import { createSyntheticPackage } from './synthetic-package-fixture.mjs';
 
-const packageRoot = fileURLToPath(new URL('../..', import.meta.url)).replace(/[/\\]$/u, '');
+let packageRoot;
+let synth;
+test.before(() => {
+  synth = createSyntheticPackage({ activeTargets: ['vscode'], filesPerTarget: 4 });
+  packageRoot = synth.packageRoot;
+});
+test.after(() => synth?.cleanup());
 const policyBytes = Buffer.from('{"version":1,"advisor":{"backend":"codex","model":"m","effort":"low","timeout_ms":60000}}\n');
 
 function directory(path) {
@@ -30,7 +37,7 @@ test('VS Code target HOME publication is isolated, idempotent, and retention-bou
     chmodSync(policy, 0o600);
 
     const state = publicationStateRoot(home);
-    const preview = publishDryRun(context);
+    const preview = publishDryRun(context, { scope: 'home', selectedTargets: ['vscode'], changesMode: 'full' });
 
     assert.equal(preview.scope, 'home');
     assert.deepEqual(preview.phases[0].selectedTargets, ['vscode']);
@@ -62,12 +69,13 @@ test('VS Code target HOME publication is isolated, idempotent, and retention-bou
     assert.equal(existsSync(join(home, '.vscode')), false);
     assert.equal(existsSync(join(home, '.evcrate', 'bin')), false);
 
-    const marker = JSON.parse(readFileSync(join(state, 'release-marker.json'), 'utf8'));
-    assert.equal(marker.schema_version, 3);
-    assert.equal(marker.scope, 'home');
-    assert.deepEqual(Object.keys(marker.records), ['harness']);
-    assert.equal(marker.records.harness.status, 'complete');
-    assert.equal(marker.records.harness.retained_release_id, null);
+    const ownership = JSON.parse(readFileSync(join(state, 'ownership.json'), 'utf8'));
+    assert.equal(ownership.schema_version, 4);
+    assert.equal(ownership.scope, 'home');
+    assert.equal(ownership.status, 'complete');
+    assert.deepEqual(ownership.selected_targets, ['vscode']);
+    assert.ok(ownership.managed_hashes.vscode['.evcrate-vscode']['plugin.json']);
+    assert.equal(ownership.managed_hashes.vscode['.evcrate-vscode']['.evcrate.json'], undefined);
 
     const second = publishApply(context);
     assert.equal(second.phases[0].selectedTargets[0], 'vscode');
@@ -86,7 +94,7 @@ test('VS Code publication rejects unmanaged collision when reject_unmanaged_coll
     const collidingFile = join(vscodeRoot, 'plugin.json');
     writeFileSync(collidingFile, '{"unmanagedCollision": true}\n', { mode: 0o600 });
 
-    const preview = publishDryRun(context);
+    const preview = publishDryRun(context, { scope: 'home', selectedTargets: ['vscode'], changesMode: 'full' });
     const harnessPhase = preview.phases[0];
     const collisionOp = harnessPhase.changes.find((c) => c.path === '.evcrate-vscode/plugin.json');
     assert.ok(collisionOp, 'must plan an operation for .evcrate-vscode/plugin.json');

@@ -1,0 +1,211 @@
+{
+  "generatedAt": "2026-12-30T02:04:48.120Z",
+  "nodeVersion": "v24.21.0",
+  "platform": "win32",
+  "arch": "x64",
+  "defenderNote": "Windows Defender RealTimeProtectionEnabled=True",
+  "rssMethod": "isolated child process process.resourceUsage().maxRSS (KiB -> MiB)",
+  "updateScopeNote": "mutates 1 managed file",
+  "warmup": 1,
+  "runs": 3,
+  "results": [
+    {
+      "scope": "project",
+      "targets": [
+        "omp"
+      ],
+      "create": {
+        "wallMs": {
+          "median": 5557.66,
+          "min": 5545.79,
+          "max": 5611.93
+        },
+        "phaseMs": {
+          "verify": {
+            "median": 406.89,
+            "min": 400.02,
+            "max": 409.86
+          },
+          "plan": {
+            "median": 739.45,
+            "min": 722.98,
+            "max": 744.87
+          },
+          "apply": {
+            "median": 4395.85,
+            "min": 4384.14,
+            "max": 4429.36
+          }
+        },
+        "peakRssMb": {
+          "median": 88.41,
+          "min": 88.15,
+          "max": 89.07
+        },
+        "resultBytes": 181016,
+        "stateBytes": 46261
+      },
+      "update": {
+        "wallMs": {
+          "median": 1692.16,
+          "min": 1678.42,
+          "max": 1704.89
+        },
+        "phaseMs": {
+          "verify": {
+            "median": 405.27,
+            "min": 404.8,
+            "max": 410.22
+          },
+          "plan": {
+            "median": 1140.21,
+            "min": 1130.92,
+            "max": 1153.55
+          },
+          "apply": {
+            "median": 103.94,
+            "min": 103.1,
+            "max": 107.11
+          }
+        },
+        "peakRssMb": {
+          "median": 106.43,
+          "min": 106.38,
+          "max": 106.73
+        },
+        "resultBytes": 236338,
+        "stateBytes": 91290
+      },
+      "noop": {
+        "wallMs": {
+          "median": 1673.94,
+          "min": 1652.78,
+          "max": 1725.2
+        },
+        "phaseMs": {
+          "verify": {
+            "median": 408.06,
+            "min": 394.52,
+            "max": 410
+          },
+          "plan": {
+            "median": 1125.69,
+            "min": 1121.52,
+            "max": 1179.56
+          },
+          "apply": {
+            "median": 93.94,
+            "min": 90.86,
+            "max": 94.35
+          }
+        },
+        "peakRssMb": {
+          "median": 105.91,
+          "min": 105.49,
+          "max": 106.07
+        },
+        "resultBytes": 236336,
+        "stateBytes": 91290
+      }
+    },
+    {
+      "scope": "home",
+      "targets": [
+        "omp"
+      ],
+      "create": {
+        "wallMs": {
+          "median": 5927.3,
+          "min": 5770.62,
+          "max": 6015.82
+        },
+        "phaseMs": {
+          "verify": {
+            "median": 434.2,
+            "min": 401.15,
+            "max": 459.73
+          },
+          "plan": {
+            "median": 742.62,
+            "min": 726.92,
+            "max": 869.91
+          },
+          "apply": {
+            "median": 4655.72,
+            "min": 4565.05,
+            "max": 4772.51
+          }
+        },
+        "peakRssMb": {
+          "median": 88.91,
+          "min": 88.69,
+          "max": 92.58
+        },
+        "resultBytes": 186480,
+        "stateBytes": 51679
+      },
+      "update": {
+        "wallMs": {
+          "median": 1760.92,
+          "min": 1726.32,
+          "max": 1897.97
+        },
+        "phaseMs": {
+          "verify": {
+            "median": 410.13,
+            "min": 401.26,
+            "max": 423.53
+          },
+          "plan": {
+            "median": 1194.39,
+            "min": 1184.01,
+            "max": 1335.82
+          },
+          "apply": {
+            "median": 104.73,
+            "min": 102.58,
+            "max": 108.1
+          }
+        },
+        "peakRssMb": {
+          "median": 106.4,
+          "min": 105.64,
+          "max": 106.82
+        },
+        "resultBytes": 241832,
+        "stateBytes": 112925
+      },
+      "noop": {
+        "wallMs": {
+          "median": 1723.26,
+          "min": 1717.47,
+          "max": 1856.99
+        },
+        "phaseMs": {
+          "verify": {
+            "median": 427.95,
+            "min": 404.13,
+            "max": 454.26
+          },
+          "plan": {
+            "median": 1167.82,
+            "min": 1151.98,
+            "max": 1259.22
+          },
+          "apply": {
+            "median": 99.65,
+            "min": 98.63,
+            "max": 101.01
+          }
+        },
+        "peakRssMb": {
+          "median": 106.41,
+          "min": 105.98,
+          "max": 106.82
+        },
+        "resultBytes": 241830,
+        "stateBytes": 112925
+      }
+    }
+  ]
+}

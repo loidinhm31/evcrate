@@ -22,12 +22,16 @@ export function assertJsonText(value: string): void {
   }
 }
 function compareCodePoints(left: string, right: string): number {
-  const a = Array.from(left, (char) => char.codePointAt(0) as number);
-  const b = Array.from(right, (char) => char.codePointAt(0) as number);
-  for (let index = 0; index < Math.min(a.length, b.length); index += 1) {
-    if (a[index] !== b[index]) return a[index] - b[index];
+  let i = 0;
+  let j = 0;
+  while (i < left.length && j < right.length) {
+    const a = left.codePointAt(i) as number;
+    const b = right.codePointAt(j) as number;
+    if (a !== b) return a - b;
+    i += a > 0xffff ? 2 : 1;
+    j += b > 0xffff ? 2 : 1;
   }
-  return a.length - b.length;
+  return (i < left.length ? 1 : 0) - (j < right.length ? 1 : 0);
 }
 function expandExponent(raw: string): string {
   const sign = raw.startsWith('-') ? '-' : '';

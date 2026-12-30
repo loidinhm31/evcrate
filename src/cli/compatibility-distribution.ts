@@ -1,9 +1,10 @@
 import { ControlPlaneError, serializeControlPlaneError } from '../errors/control-plane-error.js';
 import {
-  type PublishApplyResultPayload, type PublishDryRunResultPayload, type PublicationRequestPayload,
-  type PublishRequestPayload, type RecoverRequestPayload, type RecoverResultPayload
+  type CleanRequestPayload, type CleanResultPayload, type PublishApplyResultPayload,
+  type PublishDryRunResultPayload, type PublicationRequestPayload, type PublishRequestPayload,
+  type RecoverRequestPayload, type RecoverResultPayload
 } from '../protocol/publication-payloads.js';
-import { publishDryRun, publishApply, recoverPublication } from '../distribution/publication.js';
+import { cleanPublication, publishDryRun, publishApply, recoverPublication } from '../distribution/publication.js';
 import { runLocalDistribution } from '../distribution/local-build.js';
 import { assertUniformAuthoritativeEngine } from '../distribution/cutover.js';
 import { projectIdentity } from '../scopes/identity.js';
@@ -33,20 +34,20 @@ function errorResult(requestId: string, operation: ResourceOperation, error: unk
 }
 
 function defaultTypedRequest(
-  operation: 'publish.dry-run' | 'publish.apply' | 'recover',
+  operation: 'publish.dry-run' | 'publish.apply' | 'publish.clean' | 'recover',
   context: InvocationContext
 ): PublicationRequestPayload {
-  return operation === 'recover'
-    ? { scope: 'home', projectIdentity: null, releaseId: null }
-    : { scope: 'home', selectedTargets: context.selectedTargetIds };
+  if (operation === 'recover') return { scope: 'home', projectIdentity: null, releaseId: null };
+  if (operation === 'publish.clean') return { scope: 'home', projectIdentity: null };
+  return { scope: 'home', selectedTargets: context.selectedTargetIds };
 }
 
 export async function runTypedPublication(
-  operation: 'publish.dry-run' | 'publish.apply' | 'recover',
+  operation: 'publish.dry-run' | 'publish.apply' | 'publish.clean' | 'recover',
   context: InvocationContext,
   runtime: CliRuntime = {},
   request: PublicationRequestPayload = defaultTypedRequest(operation, context)
-): Promise<PublishDryRunResultPayload | PublishApplyResultPayload | RecoverResultPayload> {
+): Promise<PublishDryRunResultPayload | PublishApplyResultPayload | CleanResultPayload | RecoverResultPayload> {
   const engine = assertUniformAuthoritativeEngine(context.selectedTargetIds, runtime.engineSelectionOptions);
 
   if (engine === 'typescript') {
@@ -57,6 +58,10 @@ export async function runTypedPublication(
     if (operation === 'publish.apply') {
       if (!('selectedTargets' in request)) throw new ControlPlaneError('PROTOCOL_INVALID');
       return publishApply(context, runtime.publicationOptions ?? {}, request as PublishRequestPayload);
+    }
+    if (operation === 'publish.clean') {
+      if ('selectedTargets' in request || 'releaseId' in request) throw new ControlPlaneError('PROTOCOL_INVALID');
+      return cleanPublication(context, request as CleanRequestPayload);
     }
     if (!('releaseId' in request)) throw new ControlPlaneError('PROTOCOL_INVALID');
     return recoverPublication(context, request as RecoverRequestPayload);
@@ -79,7 +84,9 @@ function compatibilityRequest(
   }
   if (action === 'publish' || action === 'all') {
     const publish: PublishRequestPayload = {
-      scope: invocation.options.scope, selectedTargets: [...context.selectedTargetIds]
+      scope: invocation.options.scope,
+      selectedTargets: [...context.selectedTargetIds],
+      ...(invocation.options.changesMode === undefined ? {} : { changesMode: invocation.options.changesMode })
     };
     return publish;
   }
@@ -114,6 +121,13 @@ function compatibilityResult(
         protocol: 'evcrate-resource-control', protocolVersion: PROTOCOL_VERSION, requestId,
         operation, status: 'recovered', payload,
         recovery: { kind: 'none', identity: 'none' }
+      });
+    }
+    if (payload.action === 'cleaned') {
+      return validateResourceResult({
+        protocol: 'evcrate-resource-control', protocolVersion: PROTOCOL_VERSION, requestId,
+        operation, status: 'recovered', payload,
+        recovery: { kind: 'required', identity: 'cleaned' }
       });
     }
     const releaseId = payload.phases[0]?.releaseId;

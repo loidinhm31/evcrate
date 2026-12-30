@@ -10,7 +10,7 @@ This document specifies the operational guidance and architectural invariants fo
 - **Recorded Ownership Controls Deletion**: Deletion of obsolete artifacts during publication is governed strictly by recorded ownership markers (`managed_paths` in publication markers), **not** by file modification timestamps, checksum divergence, or content freshness.
 - **Edited Managed Files Will Be Deleted**: If a user locally edited an owned legacy file (for example, a command under `.claude/commands/`, `.omp/commands/`, `.agents/skills/`, or a document like `CLAUDE.md`), that file **will still be deleted** during upgrade because its legacy identifier is obsolete and absent from the new release plan.
 - **Mandatory User Backup**: Users and automation systems must back up any local customizations made to managed files **before** running `publish --apply`, `distribute publish`, `distribute all`, or the automated platform installer scripts (`install.sh`, `install.ps1`).
-- **Limitation of Automatic Rollback**: Installer recovery and publication transaction journals provide crash recovery and rollback for failed transactions, but they do **not** preserve obsolete files once a transaction successfully commits.
+- **No Automatic Rollback**: Publication uses **publish, or clean and republish** (`ownership.json` v4 + transient `intent.json` v1). Interrupted publishes do not roll back or create `recovered-<id>/` backups; run `evcrate publish --clean` (or `evcrate recover`) to adopt hash-matched writes and remove transient state, then re-run `evcrate publish --apply`. Obsolete owned files are deleted on commit.
 
 ### Whole-File Config Replacement (No Merge)
 `publish --apply` replaces these projected user-config files instead of merging them. User keys and third-party hooks in them are lost on apply:
@@ -57,8 +57,8 @@ During publication planning across all active targets (`claude`, `codex`, `antig
 When upgrading an older publication and selecting Antigravity:
 - **Owned Predecessor Sweep**: `reconcileRetiredBindings` plans deletion only for exact recorded Gemini predecessor files: `.gemini` leaves in HOME/project scopes and owned `GEMINI.md` in project scope. Existing active-binding pruning handles obsolete owned leaves such as `.claude/CLAUDE.md`.
 - **Safe Predecessor Retention**: Untracked files and inherited Codex `.agents` residuals are preserved; there is no generic sweep of arbitrary old bindings.
-- **Recoverable Application**: Retired deletions carry `cleanup: "retired-binding"` in current schema-4 journals (historical schema-3 recovery retains the same file-only authorization). Exact predecessor ownership, snapshot, backup, workspace, progress, and path checks remain strict; operation faults and process interruptions can restore admitted owned files.
-- **Scope Boundary**: HOME and project each have a single scoped harness transaction. Project rollback/recovery cannot compensate or mutate HOME publication state.
+- **Convergent Application**: Retired deletions run directly via `unlinkSync` after `assertBefore` snapshot checks (never recursive delete). Once `ownership.json` v4 commits, settled legacy `release-marker.json` and retired `legacy_ownership` entries are removed.
+- **Scope Boundary**: HOME and project each maintain isolated `ownership.json` v4 / `intent.json` v1 state. Project cleanup cannot mutate HOME publication state.
 
 ---
 

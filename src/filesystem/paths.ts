@@ -47,14 +47,25 @@ export function containedPath(root: string, value: unknown, mustExist = false): 
   const normalized = normalizeRelativePath(normalizedValue);
   const resolvedRoot = resolve(root);
   assertNoSymlinkAncestors(resolvedRoot);
-  const candidate = join(resolvedRoot, ...normalized.split('/'));
-  assertNoSymlinkAncestors(candidate);
+  const segments = normalized.split('/');
+  const candidate = join(resolvedRoot, ...segments);
   const resolvedCandidate = resolve(candidate);
   const escaped = relative(resolvedRoot, resolvedCandidate);
   if (!escaped || escaped === '..' || escaped.startsWith(`..${sep}`) || isAbsolute(escaped)) unsafe();
-  const candidateStat = inspect(candidate);
+  // Walk only relative segments below resolvedRoot so intermediate symlink dirs are rejected even when leaf is absent.
+  let current = resolvedRoot;
+  let candidateStat: Stats | null = null;
+  for (let i = 0; i < segments.length; i += 1) {
+    current = join(current, segments[i]);
+    const stat = inspect(current);
+    if (stat?.isSymbolicLink()) unsafe(`symlink or reparse point detected in path: "${current}"`);
+    if (stat === null) {
+      candidateStat = null;
+      break;
+    }
+    if (i === segments.length - 1) candidateStat = stat;
+  }
   if (mustExist && candidateStat === null) unsafe();
-  if (candidateStat?.isSymbolicLink()) unsafe();
   if (candidateStat && !candidateStat.isFile() && !candidateStat.isDirectory()) unsafe();
   return candidate;
 }

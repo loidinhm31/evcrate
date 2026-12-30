@@ -1,7 +1,10 @@
 import { ControlPlaneError } from '../errors/control-plane-error.js';
 import { normalizeTarget, PROTOCOL_VERSION } from '../protocol/validation.js';
 import type { PersistedTarget } from '../protocol/validation.js';
-import { validatePublicationScope, type PublicationScope } from '../protocol/publication-payloads.js';
+import {
+  PUBLICATION_CHANGES_MODES, validatePublicationScope,
+  type PublicationChangesMode, type PublicationScope
+} from '../protocol/publication-payloads.js';
 import { validateCompanionCliOptions } from '../adapters/vscode/companion-cli-contracts.js';
 import { ContractValidationError } from '../adapters/vscode/companion-package-contracts.js';
 import type { ControlPlaneErrorCode } from '../errors/control-plane-error.js';
@@ -13,7 +16,7 @@ export const MAX_CLI_TIMEOUT_MS = 900_000;
 export type CliCommand =
   | { readonly kind: 'version' }
   | { readonly kind: 'distribute'; readonly action: 'build' | 'check' | 'publish' | 'all' | 'recover' }
-  | { readonly kind: 'publish'; readonly action: 'dry-run' | 'apply' }
+  | { readonly kind: 'publish'; readonly action: 'dry-run' | 'apply' | 'clean' }
   | { readonly kind: 'recover' }
   | { readonly kind: 'resources'; readonly action: 'list' | 'get' }
   | { readonly kind: 'imports'; readonly action: 'preview' | 'apply' }
@@ -30,6 +33,7 @@ export interface CliOptions {
   readonly projectId?: string;
   readonly projectRoot?: string;
   readonly scope: PublicationScope;
+  readonly changesMode?: PublicationChangesMode;
   readonly orchestrationMode?: 'native' | 'orca';
   readonly targets: readonly PersistedTarget[];
   readonly registerVscodeSettings?: boolean;
@@ -72,7 +76,7 @@ export interface CliInvocation {
 }
 
 const VALUE_OPTIONS = new Set([
-  '--source', '--home', '--state-home', '--project-id', '--project-root', '--scope', '--target',
+  '--source', '--home', '--state-home', '--project-id', '--project-root', '--scope', '--changes', '--target',
   '--id', '--kind', '--import-source', '--destination', '--provenance', '--approve-capability',
   '--preview-token', '--mutation', '--expected-revision', '--expiry', '--limit', '--cursor', '--request-file', '--protocol-version', '--timeout',
   '--vscode-editor', '--vscode-profile', '--orchestration-mode',
@@ -111,17 +115,18 @@ function protocolInteger(value: string): number {
   return parsed;
 }
 function commandFromPositionals(
-  positionals: readonly string[], hasRequestFile: boolean, dryRun: boolean, apply: boolean
+  positionals: readonly string[], hasRequestFile: boolean, dryRun: boolean, apply: boolean, clean: boolean
 ): CliCommand {
   if (hasRequestFile) {
-    if (positionals.length === 0 && !dryRun && !apply) return { kind: 'request-file' };
+    if (positionals.length === 0 && !dryRun && !apply && !clean) return { kind: 'request-file' };
     fail('USAGE_INVALID');
   }
-  if (positionals.length === 1 && positionals[0] === 'version' && !dryRun && !apply) return { kind: 'version' };
-  if (positionals.length === 1 && positionals[0] === 'recover' && !dryRun && !apply) return { kind: 'recover' };
-  if (positionals.length === 1 && positionals[0] === 'publish' && dryRun !== apply) {
-    return { kind: 'publish', action: dryRun ? 'dry-run' : 'apply' };
+  if (positionals.length === 1 && positionals[0] === 'version' && !dryRun && !apply && !clean) return { kind: 'version' };
+  if (positionals.length === 1 && positionals[0] === 'recover' && !dryRun && !apply && !clean) return { kind: 'recover' };
+  if (positionals.length === 1 && positionals[0] === 'publish' && (Number(dryRun) + Number(apply) + Number(clean)) === 1) {
+    return { kind: 'publish', action: dryRun ? 'dry-run' : apply ? 'apply' : 'clean' };
   }
+  if (clean) fail('USAGE_INVALID');
   if (positionals.length === 2 && !dryRun && !apply && positionals[0] === 'distribute'
     && ['build', 'check', 'publish', 'all', 'recover'].includes(positionals[1])) {
     return { kind: 'distribute', action: positionals[1] as 'build' | 'check' | 'publish' | 'all' | 'recover' };
@@ -162,6 +167,7 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
   let debug = false;
   let dryRun = false;
   let apply = false;
+  let clean = false;
   let registerVscodeSettings: boolean | undefined;
   let installVscodeCompanion: boolean | undefined;
   const seen = new Set<string>();
@@ -182,11 +188,12 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
       debug = true;
       continue;
     }
-    if (token === '--dry-run' || token === '--apply') {
-      if (seen.has(token) || (token === '--dry-run' && apply) || (token === '--apply' && dryRun)) fail('USAGE_INVALID');
+    if (token === '--dry-run' || token === '--apply' || token === '--clean') {
+      if (seen.has(token) || seen.has('--dry-run') || seen.has('--apply') || seen.has('--clean')) fail('USAGE_INVALID');
       seen.add(token);
       if (token === '--dry-run') dryRun = true;
-      else apply = true;
+      else if (token === '--apply') apply = true;
+      else clean = true;
       continue;
     }
     if (token === '--register-vscode-settings' || token === '--no-register-vscode-settings') {
@@ -229,13 +236,22 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
       values[option.slice(2).replaceAll('-', '')] = value;
     }
   }
-  const command = commandFromPositionals(positionals, values.requestfile !== undefined, dryRun, apply);
+  const command = commandFromPositionals(positionals, values.requestfile !== undefined, dryRun, apply, clean);
   validateBotsOptions(command.kind === 'bots' ? command.action : null, seen, values.template);
   if (command.kind === 'orchestration') validateOrchestrationOptions(seen);
   const scope = values.scope === undefined ? 'home' : validatePublicationScope(values.scope);
   const acceptsScope = command.kind === 'publish' || command.kind === 'recover' || command.kind === 'orchestration'
     || (command.kind === 'distribute' && ['publish', 'all', 'recover'].includes(command.action));
   if (values.scope !== undefined && !acceptsScope) fail('USAGE_INVALID');
+  const rawChangesMode = values.changes;
+  let changesMode: PublicationChangesMode | undefined;
+  if (rawChangesMode !== undefined) {
+    const acceptsChanges = (command.kind === 'publish' && command.action !== 'clean')
+      || (command.kind === 'distribute' && ['publish', 'all'].includes(command.action));
+    if (!acceptsChanges) fail('USAGE_INVALID');
+    if (!PUBLICATION_CHANGES_MODES.includes(rawChangesMode as PublicationChangesMode)) fail('VALIDATION_INVALID');
+    changesMode = rawChangesMode as PublicationChangesMode;
+  }
   const orchestrationMode = values.orchestrationmode;
   if (orchestrationMode !== undefined) {
     const acceptsMode = command.kind === 'orchestration' || (command.kind === 'publish' && command.action === 'apply');
@@ -279,6 +295,7 @@ export function parseArguments(argv: readonly string[]): CliInvocation {
     projectId: values.projectid,
     projectRoot: values.projectroot,
     scope,
+    ...(changesMode === undefined ? {} : { changesMode }),
     ...(orchestrationMode === undefined ? {} : { orchestrationMode }),
     targets: Object.freeze([...targets]),
     registerVscodeSettings,

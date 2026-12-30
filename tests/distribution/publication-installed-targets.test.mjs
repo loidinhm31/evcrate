@@ -9,9 +9,16 @@ import { fileURLToPath } from 'node:url';
 import entry from '../../dist/index.js';
 import publication from '../../dist/distribution/publication.js';
 import { installedPublicationTargets } from '../../dist/distribution/publication-installed-targets.js';
+import { createSyntheticPackage } from './synthetic-package-fixture.mjs';
 
 const { publicationStateRoot, publishDryRun, resolveInvocationContext, resolvePublicationProjectContext } = entry;
-const packageRoot = fileURLToPath(new URL('../..', import.meta.url)).replace(/[/\\]+$/u, '');
+let packageRoot;
+let synth;
+test.before(() => {
+  synth = createSyntheticPackage({ activeTargets: ['claude'], filesPerTarget: 3 });
+  packageRoot = synth.packageRoot;
+});
+test.after(() => synth?.cleanup());
 const RELEASE = 'earlier';
 
 /** A context with a temp home, state folder and project, and the state root of each scope. */
@@ -182,7 +189,7 @@ test('the package entry point exports the same publication names as before the r
   const names = Object.keys(publication);
   assert.deepEqual(names.filter((name) => Object.hasOwn(entry, name)).sort(), [
     'MAX_RETAINED_RELEASE_AGE_MS', 'MAX_RETAINED_RELEASE_BYTES', 'PUBLICATION_STATE_DIRECTORY',
-    'defaultPublicationHandler', 'publicationStateRoot', 'publishApply', 'publishDryRun', 'recoverPublication'
+    'cleanPublication', 'defaultPublicationHandler', 'publicationStateRoot', 'publishApply', 'publishDryRun', 'recoverPublication'
   ]);
   assert.deepEqual(names.filter((name) => !Object.hasOwn(entry, name)).sort(), [
     'assertProjectMarkerBinding', 'homePriorOwnership', 'markerPath', 'projectPriorOwnership', 'projectStateRoot'

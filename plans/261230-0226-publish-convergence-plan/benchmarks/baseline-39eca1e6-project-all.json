@@ -1,0 +1,70 @@
+{
+  "generatedAt": "2026-12-30T02:45:58.173Z",
+  "nodeVersion": "v24.21.0",
+  "platform": "win32",
+  "arch": "x64",
+  "defenderNote": "Windows Defender RealTimeProtectionEnabled=True",
+  "rssMethod": "isolated child process process.resourceUsage().maxRSS (KiB -> MiB)",
+  "updateScopeNote": "mutates 1 managed file under targets[0]",
+  "warmup": 1,
+  "runs": 3,
+  "results": [
+    {
+      "scope": "project",
+      "targets": [
+        "claude",
+        "codex",
+        "antigravity",
+        "pi",
+        "omp",
+        "copilot",
+        "vscode"
+      ],
+      "create": {
+        "wallMs": {
+          "median": 100635.72,
+          "min": 100556.7,
+          "max": 105390.95
+        },
+        "phaseMs": null,
+        "peakRssMb": {
+          "median": 497.07,
+          "min": 496.61,
+          "max": 499.3
+        },
+        "resultBytes": 1193868,
+        "stateBytes": 294942
+      },
+      "update": {
+        "wallMs": {
+          "median": 54299.82,
+          "min": 47990.19,
+          "max": 59203.38
+        },
+        "phaseMs": null,
+        "peakRssMb": {
+          "median": 547.48,
+          "min": 544.02,
+          "max": 550.45
+        },
+        "resultBytes": 1543664,
+        "stateBytes": 588405
+      },
+      "noop": {
+        "wallMs": {
+          "median": 52188.38,
+          "min": 50759.87,
+          "max": 57412.49
+        },
+        "phaseMs": null,
+        "peakRssMb": {
+          "median": 551.07,
+          "min": 550.04,
+          "max": 554.61
+        },
+        "resultBytes": 1543662,
+        "stateBytes": 588405
+      }
+    }
+  ]
+}

@@ -173,7 +173,9 @@ test('each change action is counted once, and only an update of a settings file 
   const [summary, ...others] = summarizePublish(payloadOf(plan, 'home', ['claude']), ['claude']);
   assert.deepEqual(others, []);
   assert.deepEqual(summary, {
-    target: 'claude', installed: true, add: 2, update: 2, deletions: ['.claude/d'], conflicts: ['.claude/g'],
+    target: 'claude', installed: true, add: 2, update: 2,
+    deletions: ['.claude/d'], deletionsTotal: 1,
+    conflicts: ['.claude/g'], conflictsTotal: 1,
     replacedSettings: ['.claude/settings.json'], leftovers: ['skills/old']
   });
   assert.equal(summaryText(summary), 'claude: installed, 2 to add, 2 to update, 1 to delete, 1 in conflict');
@@ -233,7 +235,7 @@ async function dryRunChanges({ runtime, env }, scope) {
   const printed = [];
   const output = { isTTY: false, write: (value) => printed.push(value) };
   const options = scope === 'home' ? [] : [`--project-root=${env.projectRoot}`];
-  const exitCode = await main(['publish', '--dry-run', '--scope', scope, ...options, '--json'], { ...runtime, output });
+  const exitCode = await main(['publish', '--dry-run', '--changes=full', '--scope', scope, ...options, '--json'], { ...runtime, output });
   assert.equal(exitCode, 0, printed.join(''));
   return JSON.parse(printed.join('')).payload.phases[0].changes;
 }
@@ -278,7 +280,7 @@ test('the preview names settings, at most ten deletions and the files evcrate le
   };
   const lines = (count) => {
     const [summary] = summarizePublish(payloadOf(plan, 'home', ['claude']), ['claude']);
-    return previewLines({ ...summary, deletions: deletions.slice(0, count) });
+    return previewLines({ ...summary, deletions: deletions.slice(0, count), deletionsTotal: count });
   };
   assert.deepEqual(lines(12), [
     'claude: installed, 1 to update, 12 to delete', '  replaces your settings file .claude/settings.json',
@@ -286,6 +288,45 @@ test('the preview names settings, at most ten deletions and the files evcrate le
     '  leaves the old file skills/old, evcrate will not remove it'
   ]);
   assert.equal(lines(10).some((line) => line.includes('more file(s)')), false);
+});
+
+test('summarizePublish uses phase.summaries totals past 50/500 preview caps', () => {
+  const deletions50 = Array.from({ length: 50 }, (_, i) => `.claude/del-${i}`);
+  const conflicts500 = Array.from({ length: 500 }, (_, i) => `.claude/conf-${i}`);
+  const payload = {
+    scope: 'home',
+    projectIdentity: null,
+    buildManifestPath: '.evcrate/build-manifest.json',
+    buildManifestDigest: HASH,
+    phases: [{
+      phase: 'harness',
+      scope: 'home',
+      selectedTargets: ['claude'],
+      bindingOrder: ['.claude'],
+      changesMode: 'summary',
+      summaries: [{
+        target: 'claude',
+        counts: { create: 1, update: 2, delete: 55, preserve: 0, 'merge-create': 0, 'merge-update': 0, noop: 0, conflict: 505 },
+        conflicts: conflicts500,
+        conflictsTotal: 505,
+        replacedSettings: ['.claude/settings.json'],
+        replacedSettingsTotal: 1,
+        deletions: deletions50,
+        deletionsTotal: 55,
+        targetDigest: HASH
+      }]
+    }],
+    legacyLeftovers: []
+  };
+  const [summary] = summarizePublish(payload, ['claude']);
+  assert.equal(summary.deletionsTotal, 55);
+  assert.equal(summary.conflictsTotal, 505);
+  assert.equal(summaryText(summary), 'claude: installed, 1 to add, 2 to update, 55 to delete, 505 in conflict');
+  assert.equal(harnessRow(summary).disabledReason, 'conflict');
+  const conflicts = conflictLines(summary);
+  assert.equal(conflicts.at(-1), '  and 5 more conflict(s)');
+  const preview = previewLines(summary);
+  assert.ok(preview.includes('  and deletes 45 more file(s)'));
 });
 
 // --- publish ---
@@ -614,17 +655,17 @@ test('Recover asks first, for the home and for the project', async (t) => {
   const refused = await runMenu(context.runtime, [...RECOVER, ENTER, ...NO, ...QUIT]);
   assert.deepEqual([refused.commands, calls], [[], []]);
   assertInOrder(refused.text, [
-    'Files you changed since then stay as they are, and files you deleted stay missing.',
-    'A deleted file comes back only if evcrate still has to put its old version back.',
-    'Copies of changed files go to ~/.evcrate/publication/recovered-<id>/. Do not commit that folder',
-    'Stop all agent processes', 'Recover now?', 'Nothing was changed.'
+    'This cleans up an interrupted publish to your home and records files evcrate finished writing.',
+    'Files you changed since then stay as they are, and no rollback copies are created.',
+    'Run Publish again afterward to finish updating the remaining files.',
+    'Stop all agent processes', 'Clean up now?', 'Nothing was changed.'
   ]);
 
   const home = await runMenu(context.runtime, [...RECOVER, ENTER, ...YES, ...QUIT]);
   assert.deepEqual(home.commands, [shown('recover --scope home')]);
   const project = await runMenu(context.runtime, [...RECOVER, DOWN, ENTER, ...YES, ...QUIT]);
   assert.deepEqual(project.commands, [shown('recover --scope project', `--project-root=${context.env.projectRoot}`)]);
-  assertInOrder(project.text, ['Copies of changed files go to .evcrate-recovered-<id>/ in the project.', 'Recover now?']);
+  assertInOrder(project.text, [`the project ${context.env.projectRoot}`, 'Clean up now?']);
   assert.deepEqual(calls, ['recover home', 'recover project']);
 });
 
@@ -633,10 +674,10 @@ test('Esc and Ctrl-C on the Recover question change nothing', async (t) => {
   const calls = fakeEngine(context, {});
   const back = await runMenu(context.runtime, [...RECOVER, ENTER, ESC, ...QUIT]);
   assert.equal(back.exitCode, 0);
-  assertInOrder(back.text, ['Recover now?', 'Nothing was changed.']);
+  assertInOrder(back.text, ['Clean up now?', 'Nothing was changed.']);
   const stopped = await runMenu(context.runtime, [...RECOVER, ENTER, CTRL_C]);
   assert.equal(stopped.exitCode, 130);
-  assert.match(stopped.text, /Recover now\?/u);
+  assert.match(stopped.text, /Clean up now\?/u);
   assert.deepEqual([back.commands, stopped.commands, calls], [[], [], []]);
 });
 
@@ -648,7 +689,8 @@ test('an interrupted publish leads to Recover, which has its own question', asyn
   writeFileSync(join(state, 'publication-journal.json'), '{', { mode: 0o600 });
   const refused = await runMenu(context.runtime, [...PUBLISH_HOME, ...NO, ...QUIT]);
   assertInOrder(refused.text, [
-    'error RECOVERY_FAILED: ', 'An earlier publish was interrupted.', 'Recover now?', 'Nothing was changed.'
+    'error RECOVERY_FAILED: ', 'An earlier publish left legacy or corrupt state. Clean it up before you publish again.',
+    'Clean up now?', 'Nothing was changed.'
   ]);
   assert.deepEqual([refused.commands, calls], [[], []]);
   const accepted = await runMenu(context.runtime, [...PUBLISH_HOME, ...YES, ...QUIT]);
