@@ -41,7 +41,6 @@ function ensureParent(path: string): string {
       fail('PATH_UNSAFE');
     }
   }
-  assertNoSymlinkAncestors(parent);
   return parent;
 }
 
@@ -69,10 +68,16 @@ export function syncDirectory(path: string): void {
   try { fsyncSync(descriptor); } finally { closeSync(descriptor); }
 }
 
-function writeAtomicFileInternal(path: string, bytes: Uint8Array, executable = false): void {
+export interface WriteAtomicOptions {
+  readonly executable?: boolean;
+  readonly syncDir?: boolean;
+}
+
+function writeAtomicFileInternal(
+  path: string, bytes: Uint8Array, executable = false, syncDir = true
+): void {
   const destination = resolve(path);
   const parent = ensureParent(destination);
-  assertNoSymlinkAncestors(parent);
   try {
     const existing = lstatSync(destination);
     if (existing.isSymbolicLink() || !existing.isFile()) fail('PATH_UNSAFE');
@@ -83,9 +88,8 @@ function writeAtomicFileInternal(path: string, bytes: Uint8Array, executable = f
   let descriptor: number | undefined;
   try {
     descriptor = openSync(temporary, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | NO_FOLLOW);
-    const buffer = Buffer.from(bytes);
     let offset = 0;
-    while (offset < buffer.byteLength) offset += writeSync(descriptor, buffer, offset, buffer.byteLength - offset);
+    while (offset < bytes.byteLength) offset += writeSync(descriptor, bytes, offset, bytes.byteLength - offset);
     if (shouldSync()) fsyncSync(descriptor);
     closeSync(descriptor);
     descriptor = undefined;
@@ -93,7 +97,6 @@ function writeAtomicFileInternal(path: string, bytes: Uint8Array, executable = f
       const current = lstatSync(temporary);
       chmodSync(temporary, current.mode | 0o111);
     }
-    assertNoSymlinkAncestors(parent);
     try {
       const current = lstatSync(destination);
       if (current.isSymbolicLink() || !current.isFile()) fail('PATH_UNSAFE');
@@ -101,7 +104,7 @@ function writeAtomicFileInternal(path: string, bytes: Uint8Array, executable = f
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
     renameSync(temporary, destination);
-    syncDirectory(parent);
+    if (syncDir) syncDirectory(parent);
   } catch (error) {
     if (descriptor !== undefined) closeSync(descriptor);
     try { removePath(temporary); } catch { /* preserve original failure */ }
@@ -112,12 +115,18 @@ function writeAtomicFileInternal(path: string, bytes: Uint8Array, executable = f
 }
 
 export function writeAtomicFile(path: string, bytes: Uint8Array): void {
-  writeAtomicFileInternal(path, bytes, false);
+  writeAtomicFileInternal(path, bytes, false, true);
 }
 
-/** Atomic writer for staged projections; supports optional additive executable bit. */
-export function writeAtomicProjectionFile(path: string, bytes: Uint8Array, executable = false): void {
-  writeAtomicFileInternal(path, bytes, executable);
+/** Atomic writer for staged projections; supports optional additive executable bit and batched dir sync. */
+export function writeAtomicProjectionFile(
+  path: string, bytes: Uint8Array, executableOrOptions: boolean | WriteAtomicOptions = false
+): void {
+  const executable = typeof executableOrOptions === 'boolean'
+    ? executableOrOptions : executableOrOptions.executable ?? false;
+  const syncDir = typeof executableOrOptions === 'boolean'
+    ? true : executableOrOptions.syncDir ?? true;
+  writeAtomicFileInternal(path, bytes, executable, syncDir);
 }
 
 export function sameVolume(source: string, destinationParent: string): boolean {

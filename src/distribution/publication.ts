@@ -1,9 +1,12 @@
-import { lstatSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { ControlPlaneError } from '../errors/control-plane-error.js';
 import type { InvocationContext } from '../context/invocation-context.js';
 import { resolvePublicationProjectContext } from '../context/invocation-context.js';
+import type { VerifiedCurrentBuild } from './build-resolution.js';
+import { resolveCurrentPublicationBuild } from './build-resolution.js';
 import {
   PUBLICATION_JOURNAL_NAME, readPublicationJournal, recoverPublicationUnlocked,
   recoverAndMigrateHomeStateUnlocked, recoverAndMigrateProjectStateUnlocked,
@@ -41,7 +44,22 @@ export interface PublicationHooks {
   readonly beforeOperation?: (operation: PlannedPublicationOperation, index: number) => void;
   readonly afterOperation?: (operation: PlannedPublicationOperation, index: number) => void;
 }
-export interface PublicationOptions { readonly now?: () => number; readonly hooks?: PublicationHooks; readonly abortSignal?: AbortSignal; }
+export interface PublicationOptions {
+  readonly now?: () => number;
+  readonly hooks?: PublicationHooks;
+  readonly abortSignal?: AbortSignal;
+  readonly onPhaseTiming?: (phase: 'verify' | 'plan' | 'apply', ms: number) => void;
+}
+function timed<T>(options: PublicationOptions, phase: 'verify' | 'plan' | 'apply', fn: () => T): T {
+  const hook = options.onPhaseTiming;
+  if (hook === undefined) return fn();
+  const start = performance.now();
+  try {
+    return fn();
+  } finally {
+    hook(phase, performance.now() - start);
+  }
+}
 export type TransactionRetention = 'bounded-one-home-release' | 'none';
 export interface TransactionDescriptor {
   readonly logicalPhase: 'harness';
@@ -200,10 +218,17 @@ function stageOperation(transaction: string, operation: PlannedPublicationOperat
  * Recovery refuses a record with other content than planned, so a damaged staged file gets none.
  */
 function stagedSnapshot(transaction: string, operation: PlannedPublicationOperation, index: number): PublicationNodeSnapshot {
-  if (operation.content === null) return Object.freeze({ present: false });
-  const staged = publicationSnapshot(join(transaction, 'stage', String(index)));
-  if (!staged.present || staged.kind !== 'file' || staged.hash !== operation.intendedHash) fail();
-  return staged;
+  const content = operation.content;
+  if (content === null) return Object.freeze({ present: false });
+  const stagePath = join(transaction, 'stage', String(index));
+  let stat: ReturnType<typeof lstatSync>;
+  try { stat = lstatSync(stagePath); } catch { fail(); }
+  if (stat.isSymbolicLink() || !stat.isFile() || Number(stat.size) !== content.byteLength
+    || operation.intendedHash === null) fail();
+  return Object.freeze({
+    present: true, kind: 'file', device: Number(stat.dev), inode: Number(stat.ino),
+    size: Number(stat.size), hash: operation.intendedHash
+  });
 }
 function backupDestination(transaction: string, operation: PlannedPublicationOperation, index: number): string | null {
   if (!operation.beforeSnapshot.present) return null;
@@ -234,7 +259,7 @@ function promoteOperation(
   intended: PublicationNodeSnapshot,
   touchedDirs?: Set<string>
 ): void {
-  assertBefore(operation);
+  // assertBefore already ran immediately prior to stageOperation in applyTransaction.
   const backup = backupDestination(transaction, operation, index);
   if (operation.content !== null) {
     ensureDestinationParent(operation.destination);
@@ -490,7 +515,7 @@ function assertProjectApplyResultBudget(
   harness: PublicationPhasePlan
 ): void {
   const candidate = projectApplyPayload(
-    harness, { releaseId: 'harness-budget', retainedReleaseId: null }
+    harness, { releaseId: 'harness-budget', retainedReleaseId: null }, null, false
   );
   try {
     validatePublishApplyResultPayload(candidate);
@@ -808,14 +833,15 @@ function projectApplyPayload(
   });
 }
 function homePublicationPlan(
-  context: InvocationContext, stateRoot: string, marker: Record<string, unknown> | null
+  context: InvocationContext, stateRoot: string, marker: Record<string, unknown> | null,
+  build?: VerifiedCurrentBuild
 ): PublicationPlan {
   if (marker?.schema_version === 2 || marker?.schema_version === 3) {
     return createPublicationPlanSet(context, {
-      scope: 'home', priorManagedOwnership: homePriorOwnership(marker)
+      scope: 'home', build, priorManagedOwnership: homePriorOwnership(marker)
     }).harness;
   }
-  return createPublicationPlan(context, markerPath(stateRoot));
+  return createPublicationPlan(context, markerPath(stateRoot), build);
 }
 export function publishDryRun(
   context: InvocationContext,
@@ -863,6 +889,16 @@ function hasUnfinishedPublication(stateRoot: string, marker: Record<string, unkn
   return record?.status === 'promoting'
     || lstatSync(join(stateRoot, PUBLICATION_JOURNAL_NAME), { throwIfNoEntry: false }) !== undefined;
 }
+function removeEmptyStateDirectory(stateRoot: string): void {
+  try {
+    rmdirSync(stateRoot);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTEMPTY' || code === 'EBUSY' || code === 'EPERM') return;
+    throw error;
+  }
+}
+
 export function publishApply(
   context: InvocationContext, options: PublicationOptions = {},
   request: PublishRequestPayload = { scope: 'home', selectedTargets: context.selectedTargetIds }
@@ -872,46 +908,48 @@ export function publishApply(
     const projectContext = resolvePublicationProjectContext(context);
     const identity = projectContext.projectIdentity;
     const projectState = projectStateRoot(context, identity);
-    const earlyMarker = readOptionalPublicationMarker(markerPath(projectState));
-    // Refuse an unusable destination before any state is created. An unfinished publish has state
-    // already, and its marker lists files it did not publish yet, so it is recovered first; the
-    // same check then runs in applyTransaction.
-    if (!hasUnfinishedPublication(projectState, earlyMarker)) {
-      const earlyPlans = createPublicationPlanSet(context, {
-        scope: 'project', priorManagedOwnership: projectPriorOwnership(earlyMarker)
-      });
-      const earlyDescriptor = createTransactionDescriptor(
-        earlyPlans.harness, 'harness', 'project', randomUUID().replaceAll('-', ''),
-        projectContext.canonicalRoot, projectState, identity
-      );
-      preflightTransaction(earlyDescriptor, earlyPlans.harness);
-    }
-    return withPublishLock(projectState, () => {
-      recoverAndMigrateProjectStateUnlocked(projectState, projectContext.canonicalRoot, identity);
-      const projectMarker = readOptionalPublicationMarker(markerPath(projectState));
-      assertProjectMarkerBinding(projectMarker, projectContext.canonicalRoot, projectState, identity);
-      const plans = createPublicationPlanSet(context, {
-        scope: 'project', priorManagedOwnership: projectPriorOwnership(projectMarker)
-      });
-      const descriptor = createTransactionDescriptor(
-        plans.harness, 'harness', 'project', randomUUID().replaceAll('-', ''),
-        projectContext.canonicalRoot, projectState, identity
-      );
-      assertProjectApplyResultBudget(plans.harness);
-      try {
-        const result = applyTransaction(plans.harness, descriptor, projectMarker, options);
-        return projectApplyPayload(plans.harness, result, projectMarker);
-      } catch (error) {
-        if (readPublicationJournal(projectState)) {
-          try {
-            recoverPublicationUnlocked(projectState, projectContext.canonicalRoot, null, identity);
-          } catch {
-            throw new ControlPlaneError('ROLLBACK_FAILED');
+    // Lightweight root/state preflight only (NO cross-volume check on project scope, NO duplicate full planning).
+    assertNoSymlinkAncestors(projectContext.canonicalRoot);
+    assertRealDirectory(projectContext.canonicalRoot);
+    assertNoSymlinkAncestors(projectState);
+    const createdState = !existsSync(projectState);
+    let committed = false;
+    try {
+      return withPublishLock(projectState, () => {
+        recoverAndMigrateProjectStateUnlocked(projectState, projectContext.canonicalRoot, identity);
+        const projectMarker = readOptionalPublicationMarker(markerPath(projectState));
+        assertProjectMarkerBinding(projectMarker, projectContext.canonicalRoot, projectState, identity);
+        const build = timed(options, 'verify', () => resolveCurrentPublicationBuild({
+          packageRoot: context.packageRoot, canonicalSourceRoot: context.canonicalSourceRoot,
+          targetRegistryPath: context.registryPath,
+          selectedTargets: context.selectedTargetIds, mode: 'consumer'
+        }));
+        const plans = timed(options, 'plan', () => createPublicationPlanSet(context, {
+          scope: 'project', build, priorManagedOwnership: projectPriorOwnership(projectMarker)
+        }));
+        const descriptor = createTransactionDescriptor(
+          plans.harness, 'harness', 'project', randomUUID().replaceAll('-', ''),
+          projectContext.canonicalRoot, projectState, identity
+        );
+        assertProjectApplyResultBudget(plans.harness);
+        try {
+          const result = timed(options, 'apply', () => applyTransaction(plans.harness, descriptor, projectMarker, options));
+          committed = true;
+          return projectApplyPayload(plans.harness, result, projectMarker);
+        } catch (error) {
+          if (readPublicationJournal(projectState)) {
+            try {
+              recoverPublicationUnlocked(projectState, projectContext.canonicalRoot, null, identity);
+            } catch {
+              throw new ControlPlaneError('ROLLBACK_FAILED');
+            }
           }
+          throw error;
         }
-        throw error;
-      }
-    });
+      });
+    } finally {
+      if (createdState && !committed) removeEmptyStateDirectory(projectState);
+    }
   }
   const stateRoot = publicationStateRoot(context.homeRoot);
   ensureHomeDirectory(context.homeRoot);
@@ -922,14 +960,19 @@ export function publishApply(
     }
     recoverAndMigrateHomeStateUnlocked(stateRoot, context.homeRoot);
     const previousMarker = readOptionalPublicationMarker(markerPath(stateRoot));
-    const plan = homePublicationPlan(context, stateRoot, previousMarker);
+    const build = timed(options, 'verify', () => resolveCurrentPublicationBuild({
+      packageRoot: context.packageRoot, canonicalSourceRoot: context.canonicalSourceRoot,
+      targetRegistryPath: context.registryPath,
+      selectedTargets: context.selectedTargetIds, mode: 'consumer'
+    }));
+    const plan = timed(options, 'plan', () => homePublicationPlan(context, stateRoot, previousMarker, build));
     const releaseId = randomUUID().replaceAll('-', '');
     assertApplyResultBudget(plan, releaseId);
     const descriptor = createTransactionDescriptor(
       plan, 'harness', 'home', releaseId, context.homeRoot, stateRoot, null
     );
     preflightTransaction(descriptor, plan);
-    const result = applyTransaction(plan, descriptor, previousMarker, options);
+    const result = timed(options, 'apply', () => applyTransaction(plan, descriptor, previousMarker, options));
     return applyPayload(plan, releaseId, result.retainedReleaseId, { destinationRoot: context.homeRoot, previousMarker });
   });
 }

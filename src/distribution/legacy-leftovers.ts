@@ -308,8 +308,23 @@ const TARGET_ROOT_BINDINGS: Readonly<Record<PublicationStateTarget, readonly str
   gemini: Object.freeze(['.gemini'])
 });
 
+type OwnershipSets = Readonly<Record<string, Readonly<Record<string, ReadonlySet<string>>>>>;
+
+function buildOwnershipSets(ownership: PriorManagedOwnership | undefined): OwnershipSets | undefined {
+  if (!ownership) return undefined;
+  const result: Record<string, Record<string, ReadonlySet<string>>> = {};
+  for (const [target, bindings] of Object.entries(ownership)) {
+    const bindingSets: Record<string, ReadonlySet<string>> = {};
+    for (const [binding, paths] of Object.entries(bindings)) {
+      bindingSets[binding] = new Set(paths);
+    }
+    result[target] = bindingSets;
+  }
+  return result;
+}
+
 function isPathRecorded(
-  ownership: PriorManagedOwnership | undefined,
+  ownership: OwnershipSets | undefined,
   target: string,
   path: string,
   bindings?: readonly string[]
@@ -318,10 +333,10 @@ function isPathRecorded(
   const targetBindings = ownership[target];
   if (!targetBindings) return false;
   if (bindings !== undefined) {
-    return bindings.some((binding) => targetBindings[binding]?.includes(path) === true);
+    return bindings.some((binding) => targetBindings[binding]?.has(path) === true);
   }
   for (const paths of Object.values(targetBindings)) {
-    if (paths.includes(path)) return true;
+    if (paths.has(path)) return true;
   }
   return false;
 }
@@ -368,6 +383,21 @@ export function isMigratedDestination(target: PublicationTarget, binding: string
 export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): readonly LegacyLeftoverRecord[] {
   const leftovers: LegacyLeftoverRecord[] = [];
   const seen = new Set<string>();
+  const currentSets = buildOwnershipSets(options.currentOwnership);
+  const previousSets = buildOwnershipSets(options.previousOwnership);
+  const dirExists = new Map<string, boolean>();
+  const hasDir = (dir: string): boolean => {
+    const cached = dirExists.get(dir);
+    if (cached !== undefined) return cached;
+    const exists = existsSync(dir);
+    dirExists.set(dir, exists);
+    return exists;
+  };
+  const hasParentAndFile = (fullPath: string): boolean => {
+    const sepIndex = Math.max(fullPath.lastIndexOf('/'), fullPath.lastIndexOf('\\'));
+    if (sepIndex > 0 && !hasDir(fullPath.slice(0, sepIndex))) return false;
+    return existsSync(fullPath);
+  };
 
   for (const target of options.selectedTargets) {
     const targetRoot = resolveTargetRootOnDisk(target, options.destinationRoot, options.scope);
@@ -377,10 +407,10 @@ export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): reado
     const candidateItems = legacyItemsForTarget(target, options.scope);
 
     // Check target-relative items inside the target root directory
-    if (existsSync(targetRoot)) {
+    if (hasDir(targetRoot)) {
       for (const item of candidateItems) {
         const fullPath = join(targetRoot, item.relativePath);
-        if (!existsSync(fullPath)) continue;
+        if (!hasParentAndFile(fullPath)) continue;
 
         try {
           const stat = lstatSync(fullPath);
@@ -395,8 +425,8 @@ export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): reado
         if (seen.has(dedupeKey)) continue;
 
         // Check if recorded as managed in current or previous ownership
-        if (isPathRecorded(options.currentOwnership, target, targetRelPath, rootBindings)) continue;
-        if (isPathRecorded(options.previousOwnership, target, targetRelPath, rootBindings)) continue;
+        if (isPathRecorded(currentSets, target, targetRelPath, rootBindings)) continue;
+        if (isPathRecorded(previousSets, target, targetRelPath, rootBindings)) continue;
 
         seen.add(dedupeKey);
         leftovers.push(Object.freeze({
@@ -410,17 +440,17 @@ export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): reado
     // Also check Codex skills root: .agents/skills (in both HOME and project scope)
     if (target === 'codex') {
       const skillsRoot = join(options.destinationRoot, '.agents', 'skills');
-      if (existsSync(skillsRoot)) {
+      if (hasDir(skillsRoot)) {
         for (const cmd of LEGACY_COMMAND_PATHS) {
           const underscored = toUnderscoredName(cmd);
           const skillFile = join(skillsRoot, `cmd_${underscored}`, 'SKILL.md');
-          if (existsSync(skillFile)) {
+          if (hasParentAndFile(skillFile)) {
             const relPath = normalizeRelativePath(`cmd_${underscored}/SKILL.md`);
             const dedupeKey = `codex:${relPath}`;
             if (!seen.has(dedupeKey)
-              && !isPathRecorded(options.currentOwnership, 'codex', relPath, ['.agents/skills'])
-              && !isPathRecorded(options.previousOwnership, 'codex', relPath, ['.agents/skills'])
-              && !isPathRecorded(options.previousOwnership, 'codex', `skills/${relPath}`, ['.agents'])) {
+              && !isPathRecorded(currentSets, 'codex', relPath, ['.agents/skills'])
+              && !isPathRecorded(previousSets, 'codex', relPath, ['.agents/skills'])
+              && !isPathRecorded(previousSets, 'codex', `skills/${relPath}`, ['.agents'])) {
               seen.add(dedupeKey);
               leftovers.push(Object.freeze({
                 target: 'codex',
@@ -436,10 +466,10 @@ export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): reado
     // Also check Antigravity predecessor root: .gemini in both HOME and project scopes
     if (target === 'antigravity') {
       const geminiRoot = join(options.destinationRoot, '.gemini');
-      if (existsSync(geminiRoot)) {
+      if (hasDir(geminiRoot)) {
         for (const item of candidateItems) {
           const fullPath = join(geminiRoot, item.relativePath);
-          if (!existsSync(fullPath)) continue;
+          if (!hasParentAndFile(fullPath)) continue;
           try {
             const stat = lstatSync(fullPath);
             if (stat.isDirectory()) continue;
@@ -449,9 +479,9 @@ export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): reado
           const targetRelPath = normalizeRelativePath(item.relativePath);
           const dedupeKey = `antigravity:${targetRelPath}`;
           if (seen.has(dedupeKey)) continue;
-          if (isPathRecorded(options.currentOwnership, 'antigravity', targetRelPath, ['.gemini'])) continue;
-          if (isPathRecorded(options.previousOwnership, 'antigravity', targetRelPath, ['.gemini'])) continue;
-          if (isPathRecorded(options.previousOwnership, 'gemini', targetRelPath, ['.gemini'])) continue;
+          if (isPathRecorded(currentSets, 'antigravity', targetRelPath, ['.gemini'])) continue;
+          if (isPathRecorded(previousSets, 'antigravity', targetRelPath, ['.gemini'])) continue;
+          if (isPathRecorded(previousSets, 'gemini', targetRelPath, ['.gemini'])) continue;
           seen.add(dedupeKey);
           leftovers.push(Object.freeze({
             target: 'antigravity',
@@ -468,8 +498,8 @@ export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): reado
         if (existsSync(projectClaude)) {
           const dedupeKey = 'claude:CLAUDE.md';
           if (!seen.has(dedupeKey)
-            && !isPathRecorded(options.currentOwnership, 'claude', 'CLAUDE.md', ['CLAUDE.md'])
-            && !isPathRecorded(options.previousOwnership, 'claude', 'CLAUDE.md', ['CLAUDE.md'])) {
+            && !isPathRecorded(currentSets, 'claude', 'CLAUDE.md', ['CLAUDE.md'])
+            && !isPathRecorded(previousSets, 'claude', 'CLAUDE.md', ['CLAUDE.md'])) {
             try {
               if (!lstatSync(projectClaude).isDirectory()) {
                 seen.add(dedupeKey);
@@ -489,9 +519,9 @@ export function detectLegacyLeftovers(options: LegacyLeftoverScanOptions): reado
         if (existsSync(projectGemini)) {
           const dedupeKey = `${target}:GEMINI.md`;
           if (!seen.has(dedupeKey)
-            && !isPathRecorded(options.currentOwnership, target, 'GEMINI.md', ['GEMINI.md'])
-            && !isPathRecorded(options.previousOwnership, target, 'GEMINI.md', ['GEMINI.md'])
-            && !isPathRecorded(options.previousOwnership, 'gemini', 'GEMINI.md', ['GEMINI.md'])) {
+            && !isPathRecorded(currentSets, target, 'GEMINI.md', ['GEMINI.md'])
+            && !isPathRecorded(previousSets, target, 'GEMINI.md', ['GEMINI.md'])
+            && !isPathRecorded(previousSets, 'gemini', 'GEMINI.md', ['GEMINI.md'])) {
             try {
               if (!lstatSync(projectGemini).isDirectory()) {
                 seen.add(dedupeKey);

@@ -166,3 +166,26 @@ test('resource roots reject sensitive metadata declarations', () => {
   }));
   assert.throws(() => loadTargetManifestRegistry(registryPath), code('PROTOCOL_INVALID'));
 });
+
+test('verifyBuild subsetKeys verifies only selected outputs while full verify catches all', () => {
+  const root = temporaryDirectory();
+  const manifestPath = join(root, '.evcrate', 'build-manifest.json');
+  const dirA = join(root, 'a');
+  const dirB = join(root, 'b');
+  mkdirSync(join(root, '.evcrate'), { recursive: true });
+  mkdirSync(dirA, { recursive: true });
+  mkdirSync(dirB, { recursive: true });
+  writeFileSync(join(dirA, 'a.txt'), 'alpha\n');
+  writeFileSync(join(dirB, 'b.txt'), 'beta\n');
+  const outputRoots = { '.a': dirA, '.b': dirB };
+  writeFileSync(manifestPath, buildManifestBytes({
+    sourceHashes: {}, adapterHashes: {},
+    owners: {}, outputRoots, validation: { complete: true, symlinks: 'rejected', target_registry: 'validated' }, homePolicy: {}
+  }));
+  // Tamper only .b (unselected).
+  writeFileSync(join(dirB, 'b.txt'), 'tampered\n');
+  assert.equal(verifyBuild({ manifestPath, outputRoots, subsetKeys: new Set(['.a']) }).schema_version, 3);
+  assert.throws(() => verifyBuild({ manifestPath, outputRoots }), code('PUBLICATION_FAILED'));
+  assert.throws(() => verifyBuild({ manifestPath, outputRoots, subsetKeys: new Set(['.b']) }), code('PUBLICATION_FAILED'));
+  assert.throws(() => verifyBuild({ manifestPath, outputRoots, subsetKeys: new Set(['.missing']) }), code('PUBLICATION_FAILED'));
+});

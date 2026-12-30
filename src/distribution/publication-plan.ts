@@ -21,7 +21,7 @@ import {
 } from './build-resolution.js';
 import { assertPublicationRules, mapPublicationPath, publishFile } from './publication-rules.js';
 import {
-  MAX_PUBLICATION_FILE_BYTES, listPublicationFiles, publicationNode, safePublicationChild,
+  MAX_PUBLICATION_FILE_BYTES, listPublicationFiles, publicationNode, publicationNodeWithContent, safePublicationChild,
   validatePublicationAncestors, readOptionalPublicationMarker, publicationMarkerRecord,
   type PublicationNode, type PublicationNodeSnapshot
 } from './publication-inventory.js';
@@ -300,28 +300,34 @@ function snapshotFor(
   });
 }
 
-function existing(destination: string): {
+function existing(destination: string, includeContent = false): {
   readonly hash: string | null;
   readonly content: Uint8Array | null;
   readonly directory: boolean;
   readonly snapshot: PublicationNodeSnapshot;
 } {
+  if (includeContent) {
+    const { node, content } = publicationNodeWithContent(destination, MAX_PUBLICATION_FILE_BYTES);
+    const snapshot = snapshotFor(node, destination);
+    if (!node.present) return { hash: null, content: null, directory: false, snapshot };
+    if (node.kind === 'directory') return { hash: snapshot.hash as string, content: null, directory: true, snapshot };
+    return { hash: node.hash as string, content, directory: false, snapshot };
+  }
   const node = publicationNode(destination);
   const snapshot = snapshotFor(node, destination);
   if (!node.present) return { hash: null, content: null, directory: false, snapshot };
   if (node.kind === 'directory') return { hash: snapshot.hash as string, content: null, directory: true, snapshot };
-  const content = readBoundedFile(destination, 16 * 1024 * 1024);
-  return { hash: node.hash as string, content, directory: false, snapshot };
+  return { hash: node.hash as string, content: null, directory: false, snapshot };
 }
 type PlannedOperationFields = Omit<PlannedPublicationOperation, 'content'>;
 
 function plannedOperation(
   fields: PlannedOperationFields, content: Uint8Array | null
 ): PlannedPublicationOperation {
-  const immutableContent = content === null ? null : content.slice();
-  if (immutableContent !== null && immutableContent.byteLength > MAX_PUBLICATION_FILE_BYTES) {
+  if (content !== null && content.byteLength > MAX_PUBLICATION_FILE_BYTES) {
     fail('PUBLICATION_FAILED');
   }
+  const immutableContent = content;
   return Object.freeze({
     ...fields,
     get content(): Uint8Array | null {
@@ -406,7 +412,7 @@ function sharedOperation(
   if (fragment === null) fail();
   const relativePath = normalizeRelativePath(spec.destination);
   const destination = safePublicationChild(descriptor.destinationRoot, relativePath);
-  const current = existing(destination);
+  const current = existing(destination, true);
   if (current.directory) return plannedOperation({
     target: descriptor.target, binding: descriptor.binding, localRoot: descriptor.localRoot,
     relativePath, destination, action: 'conflict', beforeHash: current.hash,
@@ -444,6 +450,7 @@ function directoryBinding(
   const sharedFragment = spec ? normalizeRelativePath(spec.fragment) : null;
   const operations: PlannedPublicationOperation[] = [];
   const managed: string[] = [];
+  const managedSet = new Set<string>();
   const seen = new Set<string>();
   for (const file of files) {
     if (file.relativePath === sharedFragment || file.relativePath === sharedDestination) continue;
@@ -456,7 +463,10 @@ function directoryBinding(
     const preserve = materialization === 'home'
       && (manifest.homePolicy.preservePaths[descriptor.localRoot] ?? [])
         .some((value) => mapPublicationPath(manifest, value) === published.relativePath);
-    if (!preserve) managed.push(published.relativePath);
+    if (!preserve) {
+      managed.push(published.relativePath);
+      managedSet.add(published.relativePath);
+    }
     const isExecutable = deriveLaunchIntent(published.relativePath, published.content, file.relativePath);
     const rejectCollision = manifest.homePolicy.rejectUnmanagedCollisions
       || isMigratedDestination(descriptor.target, descriptor.binding, published.relativePath);
@@ -468,7 +478,7 @@ function directoryBinding(
   }
   // Predecessor-only leaves are retained for Phase08, not implicitly pruned by rebasing.
   for (const stale of [...priorPaths(ownership, descriptor, false)].sort()) {
-    if (seen.has(stale) || managed.includes(stale) || (sharedDestination !== null && stale === sharedDestination)) continue;
+    if (seen.has(stale) || managedSet.has(stale) || (sharedDestination !== null && stale === sharedDestination)) continue;
     const destination = safePublicationChild(descriptor.destinationRoot, stale);
     const current = existing(destination);
     if (!current.hash && !current.directory) continue;
@@ -878,9 +888,9 @@ export function createPublicationPlanSet(
 }
 
 export function createPublicationPlan(
-  context: InvocationContext, markerPath?: string
+  context: InvocationContext, markerPath?: string, verifiedBuild?: VerifiedCurrentBuild
 ): PublicationPlan {
-  const build = resolveCurrentPublicationBuild(context);
+  const build = verifiedBuild ?? resolveCurrentPublicationBuild(context);
   const marker = markerPath === undefined ? null : readOptionalPublicationMarker(markerPath);
   const prior = legacyOwnership(marker, build.selectedManifests);
   const descriptors = homeDescriptors(context, build);

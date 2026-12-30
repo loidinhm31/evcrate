@@ -116,7 +116,25 @@ function sameRecord(left: Readonly<Record<string, string>>, right: Readonly<Reco
   return leftEntries.length === rightEntries.length
     && leftEntries.every(([key, value]) => right[key] === value);
 }
-export function verifyOutputHashes(manifest: BuildManifest, outputs: Readonly<Record<string, string>>): void {
+export function verifyOutputHashes(
+  manifest: BuildManifest,
+  outputs: Readonly<Record<string, string>>,
+  subsetKeys?: ReadonlySet<string>
+): void {
+  if (subsetKeys !== undefined) {
+    for (const rawKey of subsetKeys) {
+      const key = safeKey(rawKey);
+      const outputPath = outputs[key];
+      const expectedDigest = manifest.output_hashes[key];
+      if (outputPath === undefined || expectedDigest === undefined) {
+        fail('PUBLICATION_FAILED');
+      }
+      if (digestPath(outputPath) !== expectedDigest) {
+        fail('PUBLICATION_FAILED');
+      }
+    }
+    return;
+  }
   const actualHashes: Record<string, string> = {};
   for (const [name, path] of Object.entries(outputs)) {
     actualHashes[safeKey(name)] = digestPath(path);
@@ -131,12 +149,13 @@ export interface BuildVerificationOptions {
   readonly sourceHashes?: Readonly<Record<string, string>>;
   readonly adapterHashes?: Readonly<Record<string, string>>;
   readonly manifest?: BuildManifest;
+  readonly subsetKeys?: ReadonlySet<string>;
 }
 export function verifyBuild(options: BuildVerificationOptions): BuildManifest {
   const manifest = options.manifest ?? readBuildManifest(options.manifestPath);
   if (manifest.validation.complete !== true) fail('PUBLICATION_FAILED');
   if (options.sourceHashes !== undefined && !sameRecord(manifest.source_hashes, options.sourceHashes)) fail('PUBLICATION_FAILED');
   if (options.adapterHashes !== undefined && !sameRecord(manifest.adapter_hashes, options.adapterHashes)) fail('PUBLICATION_FAILED');
-  verifyOutputHashes(manifest, options.outputRoots);
+  verifyOutputHashes(manifest, options.outputRoots, options.subsetKeys);
   return manifest;
 }

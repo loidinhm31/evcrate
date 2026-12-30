@@ -152,7 +152,14 @@ function resolveBuild(
   if (!sameJson(Object.keys(manifest.output_hashes).sort(), Object.keys(applicableOutputPaths).sort())) fail('PUBLICATION_FAILED');
   const isConsumer = options.mode === 'consumer' || (options.mode !== 'authoring' && !hasAuthoringSources(options, applicableManifests));
   if (isConsumer) {
-    verifyBuild({ manifestPath, manifest, outputRoots: applicableOutputPaths });
+    const subsetKeys = selected.length < applicableManifests.length
+      ? new Set(
+          Object.keys(applicableOutputPaths).filter((key) =>
+            selected.some((manifest) => manifest.outputRoots.includes(key) || manifest.projectDocs.includes(key))
+          )
+        )
+      : undefined;
+    verifyBuild({ manifestPath, manifest, outputRoots: applicableOutputPaths, subsetKeys });
   } else {
     const sourceHashes = currentSourceHashes(options, applicableManifests, allTargets);
     const adapterHashes = manifestAdapterHashes(applicableManifests, options.packageRoot);
