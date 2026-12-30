@@ -612,3 +612,187 @@ test('H3/M1/M2/M3/L2/L3: symlinked intermediate sweep skipped, corrupt intent sw
   assert.throws(() => readOptionalOwnership(projectState, 'project', project, identity),
     (err) => err?.code === 'PUBLICATION_FAILED');
 });
+
+test('re-review H1: legacy marker migration preserves pending cross-target intent.json', (t) => {
+  const { home, state, project } = makeSandbox(t);
+  const vscodeCtx = resolveInvocationContext({
+    packageRoot: PACKAGE_ROOT, cwd: project, projectRoot: project, targets: ['vscode'],
+    env: { EVCRATE_HOME: home, EVCRATE_STATE_HOME: state }
+  });
+  const claudeCtx = resolveInvocationContext({
+    packageRoot: PACKAGE_ROOT, cwd: project, projectRoot: project, targets: ['claude'],
+    env: { EVCRATE_HOME: home, EVCRATE_STATE_HOME: state }
+  });
+  const identity = resolvePublicationProjectContext(vscodeCtx).projectIdentity;
+  const projectState = join(vscodeCtx.stateRoot, 'project-publication', identity);
+  mkdirSync(projectState, { recursive: true });
+  writeFileSync(join(projectState, 'release-marker.json'), JSON.stringify({
+    schema_version: 3,
+    transaction_type: 'target-publication',
+    scope: 'project',
+    records: {
+      harness: {
+        phase: 'harness',
+        scope: 'project',
+        status: 'complete',
+        release_id: 'legacy-v3',
+        selected_targets: ['claude'],
+        binding_order: ['.claude'],
+        managed_paths: { claude: { '.claude': [] } },
+        previous_managed_paths: {},
+        build_manifest_path: '.evcrate/build-manifest.json',
+        build_manifest_digest: DIGEST_A,
+        transaction_dir: 'release-legacy-v3',
+        retained_release_id: null,
+        destination_root: project,
+        durable_state_root: projectState,
+        workspace_root: join(project, '.evcrate-publish-legacy-v3'),
+        workspace_name: '.evcrate-publish-legacy-v3',
+        project_identity: identity,
+        retention: 'none'
+      }
+    }
+  }));
+
+  let opCount = 0;
+  assert.throws(() => publishApply(vscodeCtx, {
+    hooks: {
+      beforeOperation() {
+        if (opCount === 1) throw new Error('kill vscode at op 1');
+        opCount += 1;
+      }
+    }
+  }, { scope: 'project', selectedTargets: ['vscode'] }), (err) => err?.code === 'PUBLICATION_FAILED');
+  assert.equal(existsSync(join(projectState, INTENT_FILE_NAME)), true);
+
+  // Committing claude migrates and deletes release-marker.json, but MUST preserve vscode intent.json.
+  const claudeRes = publishApply(claudeCtx, {}, { scope: 'project', selectedTargets: ['claude'] });
+  assert.equal(claudeRes.phases[0].status, 'committed');
+  assert.equal(existsSync(join(projectState, 'release-marker.json')), false);
+  const retainedIntent = readOptionalIntent(projectState, 'project', project, identity);
+  assert.ok(retainedIntent !== null);
+  assert.ok(Object.hasOwn(retainedIntent.targets, 'vscode'));
+  assert.equal(Object.hasOwn(retainedIntent.targets, 'claude'), false);
+
+  // Retrying vscode converges cleanly with zero collision deadlock and clears intent.json.
+  const vscodeRes = publishApply(vscodeCtx, {}, { scope: 'project', selectedTargets: ['vscode'] });
+  assert.equal(vscodeRes.phases[0].status, 'committed');
+  assert.equal(existsSync(join(projectState, INTENT_FILE_NAME)), false);
+});
+
+test('re-review M1/M2/L1: malformed journal manifest pair & empty binding_order intent clean safely; HOME v2 shared-only wrong destination fails closed', (t) => {
+  const { root, home, state, project } = makeSandbox(t);
+  const ctx = resolveInvocationContext({
+    packageRoot: PACKAGE_ROOT, cwd: project, projectRoot: project, targets: ['omp'],
+    env: { EVCRATE_HOME: home, EVCRATE_STATE_HOME: state }
+  });
+  const identity = resolvePublicationProjectContext(ctx).projectIdentity;
+  const projectState = join(ctx.stateRoot, 'project-publication', identity);
+  mkdirSync(projectState, { recursive: true });
+  mkdirSync(join(project, '.omp', 'agent'), { recursive: true });
+  writeFileSync(join(project, '.omp', 'agent', 'm1.md'), 'alpha\n');
+
+  // M1: malformed manifest digest and invalid release_id in legacy journal must not crash cleanPublication.
+  writeFileSync(join(projectState, PUBLICATION_JOURNAL_NAME), JSON.stringify({
+    schema_version: 4,
+    transaction_type: 'target-publication',
+    scope: 'project',
+    status: 'promoting',
+    release_id: 'bad/release id!',
+    destination_root: project,
+    project_identity: identity,
+    selected_targets: ['omp'],
+    binding_order: ['.omp'],
+    previous_managed_paths: {},
+    build_manifest_path: '.evcrate/build-manifest.json',
+    build_manifest_digest: 'corrupt-not-sha256',
+    operations: [
+      { kind: 'file', action: 'create', target: 'omp', binding: '.omp', relativePath: 'agent/m1.md', intendedHash: DIGEST_A }
+    ]
+  }));
+  const m1Clean = cleanPublication(ctx, { scope: 'project', projectIdentity: identity });
+  assert.equal(m1Clean.action, 'cleaned');
+  assert.equal(m1Clean.adoptedCount, 1);
+  assert.equal(existsSync(join(projectState, PUBLICATION_JOURNAL_NAME)), false);
+  const m1Ownership = readOptionalOwnership(projectState, 'project', project, identity);
+  assert.equal(m1Ownership.release_id, 'legacy-journal');
+  assert.equal(m1Ownership.build_manifest_path, null);
+  assert.equal(m1Ownership.build_manifest_digest, null);
+
+  // M2: intent.json with empty binding_order or duplicate binding_order fails validateIntentRecord and cleans as corrupt transient.
+  rmSync(join(projectState, OWNERSHIP_FILE_NAME));
+  writeFileSync(join(projectState, INTENT_FILE_NAME), JSON.stringify({
+    schema_version: 1,
+    scope: 'project',
+    project_identity: identity,
+    destination_root: project,
+    release_id: 'rel-m2',
+    build_manifest_path: '.evcrate/build-manifest.json',
+    build_manifest_digest: DIGEST_A,
+    targets: {
+      omp: {
+        binding_order: [],
+        intended_hashes: { '.omp': { 'agent/m1.md': [DIGEST_A] } }
+      }
+    }
+  }));
+  assert.throws(() => readOptionalIntent(projectState, 'project', project, identity),
+    (err) => err?.code === 'RECOVERY_FAILED');
+  const m2Clean = cleanPublication(ctx, { scope: 'project', projectIdentity: identity });
+  assert.equal(m2Clean.action, 'cleaned');
+  assert.equal(existsSync(join(projectState, INTENT_FILE_NAME)), false);
+
+  // Duplicate binding_order also rejected.
+  writeFileSync(join(projectState, INTENT_FILE_NAME), JSON.stringify({
+    schema_version: 1,
+    scope: 'project',
+    project_identity: identity,
+    destination_root: project,
+    release_id: 'rel-m2-dup',
+    build_manifest_path: '.evcrate/build-manifest.json',
+    build_manifest_digest: DIGEST_A,
+    targets: {
+      omp: {
+        binding_order: ['.omp', '.omp'],
+        intended_hashes: { '.omp': { 'agent/m1.md': [DIGEST_A] } }
+      }
+    }
+  }));
+  assert.throws(() => readOptionalIntent(projectState, 'project', project, identity),
+    (err) => err?.code === 'RECOVERY_FAILED');
+
+  // L1: HOME v2 shared-only marker with wrong destination_root fails closed with PATH_UNSAFE without deletion.
+  const homeState = entry.publicationStateRoot(home);
+  mkdirSync(homeState, { recursive: true });
+  writeFileSync(join(homeState, 'release-marker.json'), JSON.stringify({
+    schema_version: 2,
+    transaction_type: 'target-publication',
+    scope: 'home',
+    records: {
+      shared: {
+        phase: 'shared',
+        scope: 'home',
+        status: 'complete',
+        release_id: 'shared-only',
+        selected_targets: [],
+        binding_order: ['.evcrate/bin'],
+        managed_paths: {},
+        previous_managed_paths: {},
+        build_manifest_path: '.evcrate/build-manifest.json',
+        build_manifest_digest: DIGEST_A,
+        transaction_dir: 'release-shared-only',
+        retained_release_id: null,
+        destination_root: join(root, 'other-home'),
+        durable_state_root: homeState,
+        workspace_root: join(homeState, 'release-shared-only'),
+        workspace_name: 'release-shared-only',
+        project_identity: null,
+        retention: 'bounded-one-home-release'
+      },
+      harness: null
+    }
+  }));
+  assert.throws(() => cleanPublication(ctx, { scope: 'home', projectIdentity: null }),
+    (err) => err?.code === 'PATH_UNSAFE');
+  assert.equal(existsSync(join(homeState, 'release-marker.json')), true);
+});

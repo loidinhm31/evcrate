@@ -190,7 +190,12 @@ function assertLegacyMarkerForScope(
   if (hasPhases) {
     if (marker.scope !== 'home') fail('PATH_UNSAFE');
     for (const phase of ['shared', 'harness'] as const) {
-      assertSettledRecord(publicationMarkerRecord(marker, phase));
+      const record = publicationMarkerRecord(marker, phase);
+      if (record !== null && typeof record.destination_root === 'string'
+        && resolve(record.destination_root) !== resolve(destinationRoot)) {
+        fail('PATH_UNSAFE');
+      }
+      assertSettledRecord(record);
     }
     return;
   }
@@ -584,7 +589,7 @@ function applyConvergent(
   }
   if (state.marker !== null) {
     const legacyWorkspaces = collectMarkerWorkspaces(state.marker, stateRoot, plan.destinationRoot, plan.scope);
-    deleteLegacyTransientFiles(stateRoot, true);
+    deleteLegacyTransientFiles(stateRoot, true, false);
     for (const workspace of legacyWorkspaces) {
       try { removeLegacyWorkspaceTree(workspace, plan.scope === 'project' ? plan.destinationRoot : stateRoot, plan.scope); }
       catch { /* best-effort cleanup */ }
@@ -761,10 +766,12 @@ export function cleanPublication(
         assertProjectMarkerBinding(marker, destinationRoot, stateRoot, request.projectIdentity!);
       } else if (marker.schema_version === 2 || marker.schema_version === 3) {
         if (marker.scope !== 'home') fail('PATH_UNSAFE');
-        const harnessRecord = publicationMarkerRecord(marker, 'harness');
-        if (harnessRecord !== null && typeof harnessRecord.destination_root === 'string'
-          && resolve(harnessRecord.destination_root) !== resolve(destinationRoot)) {
-          fail('PATH_UNSAFE');
+        for (const phase of ['shared', 'harness'] as const) {
+          const record = publicationMarkerRecord(marker, phase);
+          if (record !== null && typeof record.destination_root === 'string'
+            && resolve(record.destination_root) !== resolve(destinationRoot)) {
+            fail('PATH_UNSAFE');
+          }
         }
       } else if (marker.transaction_type === 'target-publication' && marker.scope !== undefined) {
         fail('PATH_UNSAFE');

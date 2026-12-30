@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import type { InvocationContext } from '../context/invocation-context.js';
 import { resolvePublicationProjectContext } from '../context/invocation-context.js';
 import { ControlPlaneError } from '../errors/control-plane-error.js';
@@ -41,7 +42,14 @@ function readOwnershipForScope(
       assertSettled(hasPhases(marker) ? publicationMarkerRecord(marker, 'harness') : marker);
     } else if (hasPhases(marker)) {
       if (marker.scope !== 'home') throw new ControlPlaneError('PATH_UNSAFE');
-      for (const phase of ['shared', 'harness'] as const) assertSettled(publicationMarkerRecord(marker, phase));
+      for (const phase of ['shared', 'harness'] as const) {
+        const record = publicationMarkerRecord(marker, phase);
+        if (record !== null && typeof record.destination_root === 'string'
+          && resolve(record.destination_root) !== resolve(destinationRoot)) {
+          throw new ControlPlaneError('PATH_UNSAFE');
+        }
+        assertSettled(record);
+      }
     } else if (marker.transaction_type === 'target-publication') {
       if (marker.scope !== undefined) throw new ControlPlaneError('RECOVERY_FAILED');
       assertSettled(marker);

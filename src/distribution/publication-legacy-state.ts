@@ -20,6 +20,7 @@ export const PUBLICATION_JOURNAL_NAME = 'publication-journal.json';
 export const LEGACY_CLEANUP_FILE = '.legacy-cleanup.json';
 const RELEASE_MARKER_NAME = 'release-marker.json';
 const HASH_PATTERN = /^[a-f0-9]{64}$/u;
+const RELEASE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const HOME_WORKSPACE_NAME = /^release-[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const PROJECT_WORKSPACE_NAME = /^\.evcrate-publish-[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
@@ -487,13 +488,27 @@ export function importLegacyJournalForClean(
     }
   }
 
-  const releaseId = typeof parsed.release_id === 'string' && parsed.release_id
-    ? parsed.release_id : baseOwnership?.release_id ?? 'legacy-journal';
-  const manifestPath = baseOwnership?.build_manifest_path
-    ?? (typeof parsed.build_manifest_path === 'string' ? parsed.build_manifest_path : null);
-  const manifestDigest = baseOwnership?.build_manifest_digest
-    ?? (typeof parsed.build_manifest_digest === 'string' && HASH_PATTERN.test(parsed.build_manifest_digest)
-      ? parsed.build_manifest_digest : null);
+  const rawReleaseId = typeof parsed.release_id === 'string' && RELEASE_ID_PATTERN.test(parsed.release_id)
+    ? parsed.release_id : null;
+  const releaseId = rawReleaseId ?? baseOwnership?.release_id ?? 'legacy-journal';
+  let manifestPath: string | null = baseOwnership?.build_manifest_path ?? null;
+  let manifestDigest: string | null = baseOwnership?.build_manifest_digest ?? null;
+  if (manifestPath === null || manifestDigest === null) {
+    let candidatePath: string | null = null;
+    if (typeof parsed.build_manifest_path === 'string') {
+      try { candidatePath = normalizeRelativePath(parsed.build_manifest_path); } catch { candidatePath = null; }
+    }
+    const candidateDigest = typeof parsed.build_manifest_digest === 'string'
+      && HASH_PATTERN.test(parsed.build_manifest_digest)
+      ? parsed.build_manifest_digest : null;
+    if (candidatePath !== null && candidateDigest !== null) {
+      manifestPath = candidatePath;
+      manifestDigest = candidateDigest;
+    } else {
+      manifestPath = null;
+      manifestDigest = null;
+    }
+  }
   const seedOwnership = freezeOwnershipResult(
     scope, destinationRoot, projectIdentity, releaseId,
     managedHashes, legacy, manifestPath, manifestDigest
@@ -530,10 +545,17 @@ export function collectMarkerWorkspaces(
   return [...valid];
 }
 
-export function deleteLegacyTransientFiles(stateRoot: string, includeReleaseMarker: boolean): number {
+export function deleteLegacyTransientFiles(
+  stateRoot: string,
+  includeReleaseMarker: boolean,
+  includeIntent = true
+): number {
   assertNoSymlinkAncestors(stateRoot);
   let removed = 0;
-  for (const name of [INTENT_FILE_NAME, PUBLICATION_JOURNAL_NAME, LEGACY_CLEANUP_FILE]) {
+  const names = includeIntent
+    ? [INTENT_FILE_NAME, PUBLICATION_JOURNAL_NAME, LEGACY_CLEANUP_FILE]
+    : [PUBLICATION_JOURNAL_NAME, LEGACY_CLEANUP_FILE];
+  for (const name of names) {
     if (safeUnlink(join(stateRoot, name))) removed += 1;
   }
   if (includeReleaseMarker && safeUnlink(join(stateRoot, RELEASE_MARKER_NAME))) removed += 1;

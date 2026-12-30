@@ -242,9 +242,13 @@ export function validateIntentRecord(
       if (!allowed.includes(normalized)) fail('RECOVERY_FAILED');
       return normalized;
     });
+    const bindingOrderSet = new Set(bindingOrder);
+    if (bindingOrderSet.size !== bindingOrder.length) fail('RECOVERY_FAILED');
     const intendedHashes: Record<string, Readonly<Record<string, readonly string[]>>> = {};
     for (const [binding, rawFiles] of Object.entries(rawTarget.intended_hashes)) {
-      if (!allowed.includes(binding) || !isPlainObject(rawFiles)) fail('RECOVERY_FAILED');
+      if (!allowed.includes(binding) || !bindingOrderSet.has(binding) || !isPlainObject(rawFiles)) {
+        fail('RECOVERY_FAILED');
+      }
       const files: Record<string, readonly string[]> = {};
       for (const [relPath, rawList] of Object.entries(rawFiles)) {
         const normalized = safeRelPath(relPath, 'RECOVERY_FAILED');
@@ -523,6 +527,7 @@ export function adoptIntentMatches(
         if (previousHash === undefined) adoptedCount += 1;
         else if (previousHash !== currentHash) hashUpdated = true;
         managed[targetName][binding][relPath] = currentHash;
+        bindingOrder.add(binding);
         targetAdopted = true;
       }
     }
