@@ -116,7 +116,8 @@ export function hashFile(path: string, maxBytes?: number): string {
     const current = assertRegularFile(path);
     if (Number(final.dev) !== Number(opened.dev) || Number(final.ino) !== Number(opened.ino)
       || Number(final.size) !== size
-      || Number(current.dev) !== Number(opened.dev) || Number(current.ino) !== Number(opened.ino)
+      || (process.platform !== 'win32' && Number(current.dev) !== Number(opened.dev))
+      || Number(current.ino) !== Number(opened.ino)
       || Number(current.size) !== size) {
       unsafe();
     }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -276,8 +276,39 @@ test('resolveCurrentPublicationBuild and publishApply enforce selected-target su
   assert.throws(() => resolveCurrentPublicationBuild({ ...baseOptions, selectedTargets: ['omp'] }), code('PUBLICATION_FAILED'));
   assert.throws(() => publishApply(ompCtx, {}, { scope: 'project', selectedTargets: ['omp'] }), code('PUBLICATION_FAILED'));
 
-  // Restore .omp and remove unselected .claude root: key equality must reject missing root.
+  // Restore .omp and tamper copilot's projectDoc (.github/copilot-instructions.md):
+  // omp ignores it, while selecting copilot fails subset verification.
   writeFileSync(join(ompOut, 'omp.md'), 'omp clean\n');
+  const copilotDoc = outputRoots['.github/copilot-instructions.md'];
+  assert.ok(copilotDoc);
+  const originalCopilotDoc = readFileSync(copilotDoc, 'utf8');
+  writeFileSync(copilotDoc, 'copilot doc tampered\n');
+  assert.equal(resolveCurrentPublicationBuild({ ...baseOptions, selectedTargets: ['omp'] }).selectedManifests[0].id, 'omp');
+  assert.throws(() => resolveCurrentPublicationBuild({ ...baseOptions, selectedTargets: ['copilot'] }), code('PUBLICATION_FAILED'));
+  writeFileSync(copilotDoc, originalCopilotDoc);
+
+  // Remove unselected .claude root: key equality must reject missing root.
   rmSync(claudeOut, { recursive: true, force: true });
   assert.throws(() => resolveCurrentPublicationBuild({ ...baseOptions, selectedTargets: ['omp'] }), code('PUBLICATION_FAILED'));
+});
+
+test('project preflight failure cleans empty project-publication parent and preserves siblings', () => {
+  const root = temporaryDirectory();
+  const home = join(root, 'home');
+  const stateClean = join(root, 'state-clean');
+  const stateSibling = join(root, 'state-sibling');
+  const project = join(root, 'project');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(stateClean, { recursive: true });
+  mkdirSync(join(stateSibling, 'project-publication', 'other-project'), { recursive: true });
+  mkdirSync(project, { recursive: true });
+  writeFileSync(join(project, '.omp'), 'not-a-directory');
+
+  const cleanCtx = resolveInvocationContext({ packageRoot, cwd: project, home, stateHome: stateClean, projectRoot: project, targets: ['omp'] });
+  assert.throws(() => publishApply(cleanCtx, {}, { scope: 'project', selectedTargets: ['omp'] }), code('PATH_UNSAFE'));
+  assert.equal(existsSync(join(stateClean, 'project-publication')), false);
+
+  const siblingCtx = resolveInvocationContext({ packageRoot, cwd: project, home, stateHome: stateSibling, projectRoot: project, targets: ['omp'] });
+  assert.throws(() => publishApply(siblingCtx, {}, { scope: 'project', selectedTargets: ['omp'] }), code('PATH_UNSAFE'));
+  assert.equal(existsSync(join(stateSibling, 'project-publication', 'other-project')), true);
 });

@@ -123,7 +123,7 @@ function pickManagedSampleFile(destinationRoot, target) {
   return null;
 }
 
-function measureOnceInSandbox(sandbox, scope, targets) {
+function measureOnceInSandbox(sandbox, scope, targets, mode) {
   const home = join(sandbox, 'home');
   const state = join(sandbox, 'state');
   const project = join(sandbox, 'project');
@@ -149,6 +149,12 @@ function measureOnceInSandbox(sandbox, scope, targets) {
   const t0 = performance.now();
   const payload = publishApply(context, options, request);
   const wallMs = performance.now() - t0;
+  if (mode === 'update') {
+    const sawUpdate = payload.phases?.some((phase) => phase.changes?.some((change) => change.action === 'update'));
+    if (!sawUpdate) {
+      throw new Error('Expected update benchmark payload to contain at least one update action');
+    }
+  }
   // process.resourceUsage().maxRSS is reported in KiB on POSIX and Windows in Node.js.
   const maxRssMb = process.resourceUsage().maxRSS / 1024;
   const resultBytes = canonicalBytes(payload).byteLength;
@@ -162,11 +168,12 @@ function runChildScenario(scope, targets, mode) {
   const destinationRoot = scope === 'home' ? join(sandbox, 'home') : join(sandbox, 'project');
   if (mode === 'update') {
     const sample = pickManagedSampleFile(destinationRoot, targets[0]);
-    if (sample !== null) {
-      writeFileSync(sample, `${readFileSync(sample, 'utf8')}\n<!-- bench-update -->\n`);
+    if (sample === null) {
+      throw new Error(`No managed sample file found under ${destinationRoot} for target "${targets[0]}"`);
     }
+    writeFileSync(sample, `${readFileSync(sample, 'utf8')}\n<!-- bench-update -->\n`);
   }
-  const sample = measureOnceInSandbox(sandbox, scope, targets);
+  const sample = measureOnceInSandbox(sandbox, scope, targets, mode);
   process.stdout.write(`${JSON.stringify(sample)}\n`);
 }
 
@@ -242,6 +249,7 @@ function main() {
     arch: process.arch,
     defenderNote: detectAvNote(),
     rssMethod: 'isolated child process process.resourceUsage().maxRSS (KiB -> MiB)',
+    updateScopeNote: args.target === 'all' ? 'mutates 1 managed file under targets[0]' : 'mutates 1 managed file',
     warmup: args.warmup,
     runs: args.runs,
     results

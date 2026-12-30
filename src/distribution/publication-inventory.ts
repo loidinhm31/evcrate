@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ControlPlaneError } from '../errors/control-plane-error.js';
 import {
-  COMPLETE_TREE_HASH_LIMITS, completeTreeHash, hashBytes, hashFile, readBoundedFile,
+  COMPLETE_TREE_HASH_LIMITS, completeTreeHash, hashBytes, readBoundedFile,
   isIgnoredArtifact, compareCanonicalPaths
 } from '../filesystem/hashing.js';
 import {
@@ -74,6 +75,50 @@ function sameMetadata(
 }
 
 const NO_FOLLOW = constants.O_NOFOLLOW ?? 0;
+const INVENTORY_HASH_SCRATCH = Buffer.allocUnsafe(64 * 1024);
+
+/**
+ * Private streaming hash matching readBoundedFile's exact contract for publicationNode:
+ * reuses publicationNode's pre-validated stat & ancestor check, validates only fstatSync(fd)
+ * before/after reading (no post-read lstatSync so publicationNode's finalStat remains the sole
+ * path-swap check mapping swaps/deletes to CAS_CONFLICT), and enforces maxBytes pre-open.
+ */
+function hashNodeFile(
+  path: string, initial: NonNullable<ReturnType<typeof lstatSync>>, maxBytes: number
+): string {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('Invalid byte limit');
+  if (Number(initial.size) > maxBytes) throw new RangeError('File is oversized');
+  const descriptor = openSync(path, constants.O_RDONLY | NO_FOLLOW);
+  try {
+    const opened = fstatSync(descriptor);
+    const size = Number(opened.size);
+    if (!opened.isFile()
+      || (process.platform !== 'win32' && Number(opened.dev) !== Number(initial.dev))
+      || Number(opened.ino) !== Number(initial.ino)
+      || size !== Number(initial.size)
+      || size > maxBytes) {
+      fail('PATH_UNSAFE');
+    }
+    const digest = createHash('sha256');
+    let offset = 0;
+    while (offset < size) {
+      const count = readSync(
+        descriptor, INVENTORY_HASH_SCRATCH, 0, Math.min(INVENTORY_HASH_SCRATCH.byteLength, size - offset), offset
+      );
+      if (count === 0) fail('PATH_UNSAFE');
+      digest.update(INVENTORY_HASH_SCRATCH.subarray(0, count));
+      offset += count;
+    }
+    const final = fstatSync(descriptor);
+    if (Number(final.dev) !== Number(opened.dev) || Number(final.ino) !== Number(opened.ino)
+      || Number(final.size) !== size) {
+      fail('PATH_UNSAFE');
+    }
+    return digest.digest('hex');
+  } finally {
+    closeSync(descriptor);
+  }
+}
 
 /**
  * Private helper for listPublicationFiles after root ancestry and dirent inspection.
@@ -191,8 +236,8 @@ export function publicationNode(path: string): PublicationNode {
     }
     return Object.freeze({ present: true, kind: 'directory', ...metadata });
   }
-  // Stream-hash without retaining file bytes in RAM, enforcing MAX_PUBLICATION_FILE_BYTES pre-open and post-open.
-  const hash = hashFile(path, MAX_PUBLICATION_FILE_BYTES);
+  // Stream-hash reusing pre-validated stat; finalStat() below is the sole post-read lstatSync (CAS_CONFLICT).
+  const hash = hashNodeFile(path, stat, MAX_PUBLICATION_FILE_BYTES);
   const final = finalStat();
   if (final.isSymbolicLink() || !final.isFile() || !sameMetadata(metadata, nodeMetadata(final))) {
     fail('CAS_CONFLICT');

@@ -724,35 +724,74 @@ test('promotion recovery refuses to delete an unexpected destination', () => {
 });
 
 test('hashFile, completeTreeHash, and listPublicationFiles enforce byte bounds before reading', () => {
+  const read = fs.readSync;
+  const countReads = (fn) => {
+    let calls = 0;
+    withFileSystem({ readSync: (...args) => { calls += 1; return read(...args); } }, fn);
+    return calls;
+  };
+
+  // Positive control: prove the readSync spy fires for within-limit files.
+  const okRoot = temporaryDirectory();
+  const small = join(okRoot, 'small.bin');
+  writeFileSync(small, Buffer.alloc(16, 0x61));
+  assert.ok(countReads(() => hashFile(small, 32)) > 0);
+  assert.ok(countReads(() => completeTreeHash(okRoot, {
+    maxFiles: 10, maxDirectories: 10, maxBytes: 1024, maxFileBytes: 32, maxDepth: 4, maxPathBytes: 256
+  })) > 0);
+  assert.ok(countReads(() => listPublicationFiles(okRoot)) > 0);
+
+  // Per-file limit breach must reject before any readSync call.
   const root = temporaryDirectory();
   const oversized = join(root, 'big.bin');
   writeFileSync(oversized, Buffer.alloc(64, 0x61));
-  assert.throws(() => hashFile(oversized, 32), RangeError);
+  assert.equal(countReads(() => assert.throws(() => hashFile(oversized, 32), RangeError)), 0);
+  assert.equal(countReads(() => assert.throws(
+    () => completeTreeHash(root, {
+      maxFiles: 10, maxDirectories: 10, maxBytes: 1024, maxFileBytes: 32, maxDepth: 4, maxPathBytes: 256
+    }),
+    code('PATH_UNSAFE')
+  )), 0);
 
-  const read = fs.readSync;
-  let readCalls = 0;
-  withFileSystem({ readSync: (...args) => { readCalls += 1; return read(...args); } }, () => {
+  // Cumulative maxBytes and maxFiles limits must reject the offending file before reading it.
+  const budgetRoot = temporaryDirectory();
+  writeFileSync(join(budgetRoot, 'a.bin'), Buffer.alloc(20, 0x61));
+  writeFileSync(join(budgetRoot, 'b.bin'), Buffer.alloc(20, 0x62));
+  // First file (a.bin) is within maxFiles=1 (1 read); second (b.bin) is rejected before reading.
+  assert.equal(countReads(() => assert.throws(
+    () => completeTreeHash(budgetRoot, {
+      maxFiles: 1, maxDirectories: 10, maxBytes: 1024, maxFileBytes: 32, maxDepth: 4, maxPathBytes: 256
+    }),
+    code('PATH_UNSAFE')
+  )), 1);
+  // First file (20 B) fits in 30 B cumulative limit; second (20 B) exceeds remaining 10 B and is rejected pre-read.
+  const readPaths = [];
+  withFileSystem({ readSync: (...args) => { readPaths.push(args[0]); return read(...args); } }, () => {
     assert.throws(
-      () => completeTreeHash(root, {
-        maxFiles: 10, maxDirectories: 10, maxBytes: 1024, maxFileBytes: 32, maxDepth: 4, maxPathBytes: 256
+      () => completeTreeHash(budgetRoot, {
+        maxFiles: 10, maxDirectories: 10, maxBytes: 30, maxFileBytes: 32, maxDepth: 4, maxPathBytes: 256
       }),
       code('PATH_UNSAFE')
     );
   });
-  assert.equal(readCalls, 0);
+  assert.equal(readPaths.length, 1);
 
   const pubRoot = temporaryDirectory();
   const pubBig = join(pubRoot, 'too-big.bin');
   writeFileSync(pubBig, Buffer.alloc(16 * 1024 * 1024 + 1, 0x62));
-  assert.throws(() => listPublicationFiles(pubRoot), code('PUBLICATION_FAILED'));
+  assert.equal(countReads(() => assert.throws(() => listPublicationFiles(pubRoot), code('PUBLICATION_FAILED'))), 0);
 
   assert.equal('hashFileOpened' in publicApi, false);
   assert.equal('readBoundedFileOpened' in publicApi, false);
 });
 
-test('writeAtomicProjectionFile accepts WriteAtomicOptions object overload', () => {
+test('writeAtomicProjectionFile accepts WriteAtomicOptions object and boolean overloads', () => {
   const root = temporaryDirectory();
   const target = join(root, 'projected.txt');
   writeAtomicProjectionFile(target, new TextEncoder().encode('hello\n'), { executable: false, syncDir: false });
   assert.equal(readFileSync(target, 'utf8'), 'hello\n');
+  writeAtomicProjectionFile(target, new TextEncoder().encode('world\n'), false);
+  assert.equal(readFileSync(target, 'utf8'), 'world\n');
+  writeAtomicProjectionFile(target, new TextEncoder().encode('exec\n'), true);
+  assert.equal(readFileSync(target, 'utf8'), 'exec\n');
 });
