@@ -5,6 +5,11 @@
 **Updated:** 2026-12-30
 **Status:** Core package release history; combined Sonar single-report, coverage-work-item and native-helper candidate verified offline on Linux Node24.16.0 (174/174 tests across 10 suites, 20 assets/root, 40 both, 26 packaged files). Historical report receipts (59/70 tests), helper delivery receipts (234 tests/18 suites) and Track Q records remain dated below; they do not imply new live Sonar/LLM, minimum-runtime or platform qualification. General Snyk operational qualification and VS Code interactive rollout gates remain separate. Dated entries describe their original candidates.
 
+### 2027-01-01 — feat(orchestration): quota fallback chains; `orca-coordinator` 1.2.0
+
+- A route in `orchestration.json` may list `fallbacks`, up to four complete routes, and `workers.fallbacks` sets one list for routes without their own. When a worker stops on a quota or rate limit, the Coordinator starts a fresh worker on the next route in the same worktree and reports each move; `workers.onQuotaExhausted` (`stop` by default, or `native`) decides what happens after the last route. Every other failure still stops the step.
+- The selector returns `fallbacks` and `onQuotaExhausted` beside `worker`; configs without them keep the same output. Publish every installed HOME target and update the Coordinator before adding them: an older selector stops all dispatch and an older kit ignores them. See [quota fallback](./system-architecture.md#coordinator-bot-routing).
+
 ### 2026-12-30 — feat(publication): convergent publish, `--clean`, compact receipts, and fast 4-tier tests
 
 - Replaced rollback-based recovery (`publication-recovery.ts`, `publication-file-plan.ts`, `publication-set-aside.ts`, `publication-recovery-evidence.ts`, `publication-cleanup.ts`) with **publish, or clean and republish** using `ownership.json` v4 and transient `intent.json` v1. Supersedes `261223-1745-publish-recovery` owner decisions #1–#5.

@@ -47,10 +47,10 @@ function handInstalled(t, memory) {
   return { env, botHome };
 }
 
-test('the kit loads as orca-coordinator 1.1.0', () => {
+test('the kit loads as orca-coordinator 1.2.0', () => {
   const { definition, files } = loadBotTemplate(kitRoot);
   assert.equal(definition.templateId, 'orca-coordinator');
-  assert.equal(definition.templateVersion, '1.1.0');
+  assert.equal(definition.templateVersion, '1.2.0');
   assert.deepEqual(definition.managed, [
     { mode: 'replace', source: SKILL, target: SKILL },
     { mode: 'managed-blocks', source: 'SOUL.md', target: 'SOUL.md', blocks: ['how-i-work', 'never'] },
@@ -88,6 +88,29 @@ test('the ability launches with the route effort and gates on its receipt', () =
   assert.match(wake, /equal to `X` is `verified`/u);
   assert.match(wake, /different value is a mismatch.*reject the result.*keep the gate open/u);
   assert.match(wake, /still absent keeps the status of step 7/u);
+});
+
+test('the ability moves a quota stop along the configured fallback chain and nothing else', () => {
+  const ability = readText(join(kitRoot, SKILL, 'SKILL.md'));
+  const section = ability.split('\n## Quota fallback\n')[1]?.split('\n## ')[0] ?? '';
+  for (const part of [
+    'uses `effort`, `fallbacks` or `onQuotaExhausted`, the installed selector may be older',
+    '**Fallback chain.** For a role route, the chain is `worker`, then each entry of `fallbacks` in order',
+    'The one exception is a refusal that is a quota stop: follow [Quota fallback](#quota-fallback).',
+    'A quota fallback is not a retry: it is a new task on the next configured route.',
+    'fallback: from=<harness>/<model|default> to=<harness>/<model|default>|native|stop'
+  ]) assert.ok(ability.includes(part), part);
+  assert.match(section, /HTTP 429/u);
+  assert.match(section, /A refused effort, an unknown model, a sign-in or permission prompt, a configuration error, a failed test or any error you cannot place is not a quota stop/u);
+  assert.match(section, /Stop the worker if it still runs \(`worker-stop`\), and wait until `worker-show` shows it settled/u);
+  assert.match(section, /Rebuild the spec for the new route's harness \(steps 5a and 5b/u);
+  assert.match(section, /Gate the new worker with steps 7 and 8 on its own route/u);
+  assert.match(section, /`onQuotaExhausted` `native` runs the step as a native subagent.*`stop` stops the step/u);
+  assert.match(section, /A project-bot turn has no chain/u);
+
+  const soul = readText(join(kitRoot, 'SOUL.md'));
+  assert.match(soul, /The quota fallback chain in `orchestration.json` is the only route change I make without asking, and I report it./u);
+  assert.match(readText(join(kitRoot, SKILL, 'references', 'terminal-workers.md')), /quota fallback\]\(\.\.\/SKILL\.md#quota-fallback\) launches a new terminal/u);
 });
 
 test('project-bot discovery ignores status entries without a project', () => {
@@ -130,7 +153,7 @@ test('a second plan at the same version changes nothing', (t) => {
   assert.equal(install(botHome).conflict, 'ALREADY_INSTALLED');
 });
 
-test('an update from 1.1.0 to a changed kit keeps owner text and needs no project', (t) => {
+test('an update from 1.2.0 to a changed kit keeps owner text and needs no project', (t) => {
   const { env, botHome } = coordinatorHome(t);
   apply(env, install(botHome));
   editText(join(botHome, 'SOUL.md'), '# Coordinator\n', '# Coordinator\n\nOwner note.\n');
@@ -138,7 +161,7 @@ test('an update from 1.1.0 to a changed kit keeps owner text and needs no projec
 
   const changed = join(env.root, 'changed-kit');
   cpSync(kitRoot, changed, { recursive: true });
-  editText(join(changed, 'template.json'), '"1.1.0"', '"1.2.0"');
+  editText(join(changed, 'template.json'), '"1.2.0"', '"1.3.0"');
   editText(join(changed, 'SOUL.md'), '## Never\n\n', '## Never\n\n- I never skip the ledger.\n');
   editText(join(changed, 'memory-seed.md'), '- [seed:', '- [seed:added-later] A later fact.\n- [seed:');
   editText(join(changed, SKILL, 'SKILL.md'), '\n# ', '\nChanged.\n\n# ');
@@ -147,7 +170,7 @@ test('an update from 1.1.0 to a changed kit keeps owner text and needs no projec
 
   const plan = update(botHome, loadBotTemplate(changed));
   assert.equal(plan.conflict, undefined);
-  assert.deepEqual([plan.fromVersion, plan.toVersion], ['1.1.0', '1.2.0']);
+  assert.deepEqual([plan.fromVersion, plan.toVersion], ['1.2.0', '1.3.0']);
   assert.deepEqual(plan.deletes, [`${SKILL}/references/workflow-map.md`]);
   apply(env, plan);
 
@@ -158,7 +181,7 @@ test('an update from 1.1.0 to a changed kit keeps owner text and needs no projec
   assert.match(soul, /- I never skip the ledger\./u);
   assert.deepEqual(memoryLines(botHome), [`- ${DATE} A later fact.`, ...seeds.map((seed) => `- ${DATE} ${seed.text}`)]);
   const manifest = readBotManifest(botHome);
-  assert.deepEqual([manifest.templateVersion, manifest.project], ['1.2.0', null]);
+  assert.deepEqual([manifest.templateVersion, manifest.project], ['1.3.0', null]);
 });
 
 test('a Coordinator installed by hand conflicts without force', (t) => {

@@ -133,7 +133,8 @@ The selector checks the following in order:
 3. `native` — when both files are confirmed absent.
 
 Either file requires `mode`: `orca` or `native`, and optionally accepts
-`workers.default`, `workers.classes`, and `workers.roles`. The selector uses
+`workers.default`, `workers.classes`, `workers.roles`, `workers.fallbacks`
+and `workers.onQuotaExhausted`. The selector uses
 the explicit real workspace root and the coordinator process's OS home
 directory. Malformed, unsafe or unreadable paths block delegation and never
 fall through. There is no per-target mode override.
@@ -164,11 +165,15 @@ The coordinator passes `--effort` and never retries with another level or none. 
 
 Observed on native Windows only, one run per case ([report](../plans/261226-0837-orca-worker-effort/reports/host-behaviour-report.md)): Claude `claude-haiku-5-5` confirmed `high` and `low` through runtime, ran at `medium` without `effort`, and refused `minimal`. Antigravity `gemini-4-neon` (`high`) and OMP `openai-codex/gpt-6-luna` (`xhigh`) confirmed requested and effective values only. Terminal worker effort, other harnesses and Linux are not verified.
 
-**Rollout order.** An older selector rejects `effort` with `CONFIG_INVALID`, which stops all dispatch; a coordinator kit older than `1.1.0` ignores it silently. So:
+**Quota fallback.** A route may add `fallbacks`: an ordered list of up to four complete routes (`harness`, optional `model` and `effort`, no nested `fallbacks`), each different from the others and from its primary route. `workers.fallbacks` is one shared list for every route that has no `fallbacks` of its own; a route's list replaces it, and `"fallbacks": []` turns it off. `workers.onQuotaExhausted` is `stop` (default) or `native`. Arrays are accepted only as `fallbacks` values. For a routed Orca call with a route, the selector adds `fallbacks` when the list is not empty (the shared list without the selected route itself) and `onQuotaExhausted` when it is set; configs without either give byte-identical output.
+
+The coordinator (kit `1.2.0`) uses the chain only for a quota stop: a refused launch, or a worker that ended failed or stopped, whose own error names a quota, usage, rate, credit or billing limit (HTTP 429 and the like). It stops and settles that worker, checks HEAD and the diff, rebuilds the spec for the next route's harness and starts a fresh worker on a new task in the same placement, with one fact line about the earlier worker's changes when there are any. Each fallback worker passes the normal receipt and effort gates on its own route. A route with a quota stop is skipped for the rest of the run. After the last route, `native` runs the step as a native subagent and `stop` stops it. Refused efforts, unknown models, prompts, configuration errors, failed checks and unplaceable errors still stop the step, and project-bot turns keep the owner-approved hybrid fallback. Every move is in the run ledger and the report.
+
+**Rollout order.** An older selector rejects `effort`, `fallbacks` and `onQuotaExhausted` with `CONFIG_INVALID`, which stops all dispatch; a coordinator kit older than `1.1.0` ignores `effort`, and one older than `1.2.0` ignores the fallback fields, silently. So:
 
 1. Back up your [settings files](./upgrade-backup-and-leftover-guidance.md#whole-file-config-replacement-no-merge), then publish to every installed HOME target.
 2. Update the idle coordinator (`evcrate bots update --name <bot-name> --dry-run`, then `--apply`) and restart it.
-3. Only then add `effort`. To roll back, remove `effort` from every config first, then restore the previous selector and kit.
+3. Only then add `effort` or the fallback fields. To roll back, remove them from every config first, then restore the previous selector and kit.
 
 Paths are target-agnostic: the coordinator resolves the target harness (bot: `orca bot list` `agent`; worker: `worker.harness`; `agy` is `antigravity`) and finds the actor file and each `evc-cmd-*` command in that harness's layout, the worktree copy first, then HOME ([path matrix](../bots/orca/coordinator/skills/evc-orca-coordinator/references/harness-invocation.md#path-matrix)). A missing file or remote target stops the step; no other harness's path, the coordinator's own included, is substituted. Workers get the complete actor body in the spec, a project bot on a new chat only. The coordinator never reads a command body: it tests the file and passes its path and Execute scope in a `## Command Reference` that the target reads once. Receipts, evidence and gates: [coordination ability](../bots/orca/coordinator/skills/evc-orca-coordinator/SKILL.md).
 
