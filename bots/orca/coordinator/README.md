@@ -138,6 +138,28 @@ A role under `workers.roles` runs as its own Orca worker. Other roles run as nat
 
 Before you add `effort`, publish every target installed in your home folder (back up first, as in install step 3), then update this bot to kit `1.1.0` and restart it. An older selector stops all dispatch on the field, and an older kit ignores it. Level spelling, what is verified per harness and rollback are under [coordinator bot routing](../../../docs/system-architecture.md#coordinator-bot-routing).
 
+### Quota fallback
+
+So that a step keeps going when a worker hits a quota or rate limit, give a route an ordered `fallbacks` list of up to four complete routes, or set `workers.fallbacks` for every route without its own list:
+
+```json
+{
+  "mode": "orca",
+  "workers": {
+    "fallbacks": [{ "harness": "claude", "model": "<base model id>" }],
+    "onQuotaExhausted": "native",
+    "roles": {
+      "evc-tester": {
+        "harness": "omp", "model": "<base model id>", "effort": "<level>",
+        "fallbacks": [{ "harness": "agy", "model": "<base model id>" }]
+      }
+    }
+  }
+}
+```
+
+On a quota stop the bot stops that worker and starts a fresh one on the next route, in the same worktree, then reports which routes hit a limit. A route's own list replaces `workers.fallbacks`; `"fallbacks": []` turns the shared list off for that route. After the last route, `onQuotaExhausted` decides: `stop` (the default) stops the step, `native` runs it as a native subagent. Any other failure still stops the step. Publish every installed target, then update this bot to kit `1.2.0`, before you add these fields: an older selector stops all dispatch on them, and an older kit ignores them.
+
 ## Project bots
 
 A [project bot](../project-bot/README.md) implements code changes for one project.

@@ -207,7 +207,18 @@ complete: omitting its model uses that harness's normal default, never another
 route's model. `agy` is accepted for `antigravity`. `--role` and `--work-class`
 can also be used separately; a role alone never implies a work class.
 Workspace config replaces the entire HOME config; fields are not merged.
-Unavailable configured choices block dispatch rather than silently falling back.
+Unavailable configured choices block dispatch rather than silently falling back,
+with one opt-in exception below.
+
+**Quota fallback.** A route may list `fallbacks`: up to four complete routes
+that the bot tries in order when a worker stops on a quota or rate limit.
+`workers.fallbacks` sets one shared list for every route without its own, and
+`"fallbacks": []` turns it off for one route. `workers.onQuotaExhausted` is
+`stop` (default) or `native`, for when every route has hit a limit. Any other
+failure still stops dispatch. The selector returns the list as `fallbacks` and
+the policy as `onQuotaExhausted`; configs without them give the same output as
+before. Publish and update the bot to kit `1.2.0` before adding them. See
+[quota fallback](docs/system-architecture.md#coordinator-bot-routing).
 
 The selector reports where a route came from as `source`: `role`, `class` or
 `default`. The bot starts an Orca worker only for `role`; other roles run as

@@ -17,6 +17,7 @@ orca orchestration worker-start --environment local --run <run> --task <task> --
 - `--model` and `--effort` are what SKILL step 4 settled; `--effort` needs `--model`. `worker-start` takes no `--agent`, `--model`, `--effort` or `--worktree` here, retries included.
 - Read the screen before `worker-start`. If it waits for input (trust, sign-in, permission), stop and tell the owner.
 - Only the project checkout is covered. A step that needs its own worktree: ask the owner.
+- A [quota fallback](../SKILL.md#quota-fallback) launches a new terminal on the next route; close the stopped one first.
 
 ## Receipt and wake (SKILL steps 7 and 8)
 
