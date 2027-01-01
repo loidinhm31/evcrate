@@ -14,6 +14,8 @@ const VALID_MODES = new Set(['native', 'orca']);
 const ROLE_PATTERN = /^evc-[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const HARNESS_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 const WORK_CLASSES = ['coding', 'heavy', 'small', 'hard-blocker'];
+const MAX_FALLBACKS = 4;
+const QUOTA_POLICIES = new Set(['stop', 'native']);
 const ERROR_CODES = new Set(['ROOT_INVALID', 'CONFIG_UNSAFE', 'CONFIG_INVALID', 'CONFIG_UNREADABLE']);
 
 class ModeResolutionError extends Error {
@@ -208,8 +210,8 @@ function readJsonString(text, start) {
   fail('CONFIG_INVALID');
 }
 
-// This schema needs only objects and strings. Decode keys before checking duplicates;
-// JSON.parse alone would silently accept duplicate routing decisions.
+// This schema needs objects and strings, and arrays only as `fallbacks` values. Decode keys
+// before checking duplicates; JSON.parse alone would silently accept duplicate routing decisions.
 function parseOrchestrationConfig(bytes) {
   if (!Buffer.isBuffer(bytes) || bytes.byteLength === 0 || bytes.byteLength > MAX_CONFIG_BYTES) fail('CONFIG_INVALID');
   let text;
@@ -220,8 +222,9 @@ function parseOrchestrationConfig(bytes) {
     offset = skipWs(text, result.nextOffset);
     return result.value;
   }
-  function object(depth) {
-    if (depth > 4 || text[offset] !== '{') fail('CONFIG_INVALID');
+  // An array entry is one level deeper than the route that holds it, so it may reach depth 5.
+  function object(depth, maxDepth = 4) {
+    if (depth > maxDepth || text[offset] !== '{') fail('CONFIG_INVALID');
     const result = Object.create(null);
     offset = skipWs(text, offset + 1);
     if (text[offset] === '}') { offset = skipWs(text, offset + 1); return result; }
@@ -229,8 +232,24 @@ function parseOrchestrationConfig(bytes) {
       const key = string();
       if (Object.hasOwn(result, key) || text[offset] !== ':') fail('CONFIG_INVALID');
       offset = skipWs(text, offset + 1);
-      result[key] = text[offset] === '{' ? object(depth + 1) : string();
+      if (text[offset] === '{') result[key] = object(depth + 1);
+      else if (text[offset] === '[') {
+        if (key !== 'fallbacks') fail('CONFIG_INVALID');
+        result[key] = array(depth + 1);
+      } else result[key] = string();
       if (text[offset] === '}') { offset = skipWs(text, offset + 1); return result; }
+      if (text[offset] !== ',') fail('CONFIG_INVALID');
+      offset = skipWs(text, offset + 1);
+    }
+  }
+  function array(depth) {
+    const result = [];
+    offset = skipWs(text, offset + 1);
+    if (text[offset] === ']') { offset = skipWs(text, offset + 1); return result; }
+    while (true) {
+      if (result.length >= MAX_FALLBACKS) fail('CONFIG_INVALID');
+      result.push(object(depth, 5));
+      if (text[offset] === ']') { offset = skipWs(text, offset + 1); return result; }
       if (text[offset] !== ',') fail('CONFIG_INVALID');
       offset = skipWs(text, offset + 1);
     }
@@ -240,11 +259,15 @@ function parseOrchestrationConfig(bytes) {
   assertKeys(config, ['mode', 'workers']);
   if (!VALID_MODES.has(config.mode)) fail('CONFIG_INVALID');
   if (Object.hasOwn(config, 'workers')) {
-    assertKeys(config.workers, ['default', 'classes', 'roles']);
-    if (Object.hasOwn(config.workers, 'default')) validateRoute(config.workers.default);
+    assertKeys(config.workers, ['default', 'classes', 'roles', 'fallbacks', 'onQuotaExhausted']);
+    if (Object.hasOwn(config.workers, 'fallbacks')) validateFallbacks(config.workers.fallbacks);
+    if (Object.hasOwn(config.workers, 'onQuotaExhausted') && !QUOTA_POLICIES.has(config.workers.onQuotaExhausted)) {
+      fail('CONFIG_INVALID');
+    }
+    if (Object.hasOwn(config.workers, 'default')) validateRoute(config.workers.default, true);
     if (Object.hasOwn(config.workers, 'classes')) {
       assertKeys(config.workers.classes, WORK_CLASSES);
-      for (const route of Object.values(config.workers.classes)) validateRoute(route);
+      for (const route of Object.values(config.workers.classes)) validateRoute(route, true);
     }
     if (Object.hasOwn(config.workers, 'roles')) {
       const roles = config.workers.roles;
@@ -253,7 +276,7 @@ function parseOrchestrationConfig(bytes) {
       if (entries.length > 64) fail('CONFIG_INVALID');
       for (const [role, route] of entries) {
         if (!validIdentifier(role, ROLE_PATTERN)) fail('CONFIG_INVALID');
-        validateRoute(route);
+        validateRoute(route, true);
       }
     }
   }
@@ -261,12 +284,28 @@ function parseOrchestrationConfig(bytes) {
 }
 
 function assertKeys(value, allowed) {
-  if (!value || typeof value !== 'object'
+  if (!value || typeof value !== 'object' || Array.isArray(value)
     || (allowed && Object.keys(value).some(key => !allowed.includes(key)))) fail('CONFIG_INVALID');
 }
 
-function validateRoute(route) {
-  assertKeys(route, ['harness', 'model', 'effort']);
+function routeKey(route) {
+  return JSON.stringify([route.harness, route.model ?? null, route.effort ?? null]);
+}
+
+// A fallback is a complete route of its own, tried in order after a quota stop; it has no chain of its own.
+function validateFallbacks(fallbacks, primary) {
+  if (!Array.isArray(fallbacks) || fallbacks.length > MAX_FALLBACKS) fail('CONFIG_INVALID');
+  const seen = new Set(primary ? [routeKey(primary)] : []);
+  for (const route of fallbacks) {
+    validateRoute(route, false);
+    const key = routeKey(route);
+    if (seen.has(key)) fail('CONFIG_INVALID');
+    seen.add(key);
+  }
+}
+
+function validateRoute(route, allowFallbacks) {
+  assertKeys(route, allowFallbacks ? ['harness', 'model', 'effort', 'fallbacks'] : ['harness', 'model', 'effort']);
   if (!validIdentifier(route.harness, HARNESS_PATTERN)) fail('CONFIG_INVALID');
   if (Object.hasOwn(route, 'model') && (typeof route.model !== 'string' || !route.model
     || Buffer.byteLength(route.model, 'utf8') > 256 || /[\s\u0000-\u001f\u007f-\u009f]/u.test(route.model))) fail('CONFIG_INVALID');
@@ -274,6 +313,7 @@ function validateRoute(route) {
   if (Object.hasOwn(route, 'effort') && (!Object.hasOwn(route, 'model')
     || !validIdentifier(route.effort, HARNESS_PATTERN))) fail('CONFIG_INVALID');
   if (route.harness === 'agy') route.harness = 'antigravity';
+  if (Object.hasOwn(route, 'fallbacks')) validateFallbacks(route.fallbacks, route);
 }
 
 function selectWorker(config, role, workClass) {
@@ -283,6 +323,11 @@ function selectWorker(config, role, workClass) {
     return { worker: workers.classes[workClass], source: 'class' };
   }
   return { worker: workers?.default ?? null, source: 'default' };
+}
+
+function withoutFallbacks(route) {
+  const { fallbacks, ...rest } = route;
+  return rest;
 }
 
 function readConfigAt(rootPath) {
@@ -315,9 +360,19 @@ function main(argv = process.argv.slice(2)) {
     const result = { ok: true, mode: config.mode };
     if ((role !== undefined || workClass !== undefined) && config.mode === 'orca') {
       const { worker, source } = selectWorker(config, role, workClass);
-      result.worker = worker;
+      result.worker = worker && withoutFallbacks(worker);
       // Tells the coordinator a listed role apart from a fallback route; no route, no source.
-      if (worker) result.source = source;
+      if (worker) {
+        result.source = source;
+        // A route's own list replaces the shared one, as routes never merge; an empty list turns it off.
+        const chain = Object.hasOwn(worker, 'fallbacks') ? worker.fallbacks : config.workers?.fallbacks ?? [];
+        // The shared list may name the selected route itself; trying it again would hit the same limit.
+        const fallbacks = chain.filter(route => routeKey(route) !== routeKey(worker));
+        if (fallbacks.length > 0) result.fallbacks = fallbacks;
+        if (config.workers && Object.hasOwn(config.workers, 'onQuotaExhausted')) {
+          result.onQuotaExhausted = config.workers.onQuotaExhausted;
+        }
+      }
     }
     process.stdout.write(`${JSON.stringify(result)}\n`);
     return 0;

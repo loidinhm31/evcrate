@@ -474,6 +474,106 @@ test('rejects effort without a model or with a malformed value, also on unused n
   }
 });
 
+test('returns quota fallback chains: route list replaces the shared list, which skips the selected route', (t) => {
+  const f = createFixture(t);
+  const workspace = join(f.base, 'workspace');
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const run = (...args) => JSON.parse(runSelector(['--root', workspace, ...args], options).stdout);
+  writeWorkspaceConfig(workspace, JSON.stringify({
+    mode: 'orca',
+    workers: {
+      default: { harness: 'agy' },
+      classes: { heavy: { harness: 'claude', model: 'provider/heavy', effort: 'high' } },
+      fallbacks: [{ harness: 'agy' }, { harness: 'claude', model: 'provider/small' }],
+      onQuotaExhausted: 'native',
+      roles: {
+        'evc-scout': {
+          harness: 'omp', model: 'provider/scout', effort: 'xhigh',
+          fallbacks: [{ harness: 'agy', model: 'provider/backup', effort: 'high' }, { harness: 'codex' }]
+        },
+        'evc-tester': { harness: 'omp', fallbacks: [] },
+        'evc-planner': { harness: 'codex', model: 'provider/plan' }
+      }
+    }
+  }));
+  const before = snapshotTree(f.base);
+  assert.deepEqual(run('--role', 'evc-scout'), {
+    ok: true, mode: 'orca', worker: { harness: 'omp', model: 'provider/scout', effort: 'xhigh' }, source: 'role',
+    fallbacks: [{ harness: 'antigravity', model: 'provider/backup', effort: 'high' }, { harness: 'codex' }],
+    onQuotaExhausted: 'native'
+  });
+  assert.deepEqual(run('--role', 'evc-tester'),
+    { ok: true, mode: 'orca', worker: { harness: 'omp' }, source: 'role', onQuotaExhausted: 'native' });
+  assert.deepEqual(run('--role', 'evc-planner'), {
+    ok: true, mode: 'orca', worker: { harness: 'codex', model: 'provider/plan' }, source: 'role',
+    fallbacks: [{ harness: 'antigravity' }, { harness: 'claude', model: 'provider/small' }], onQuotaExhausted: 'native'
+  });
+  assert.deepEqual(run('--work-class', 'heavy'), {
+    ok: true, mode: 'orca', worker: { harness: 'claude', model: 'provider/heavy', effort: 'high' }, source: 'class',
+    fallbacks: [{ harness: 'antigravity' }, { harness: 'claude', model: 'provider/small' }], onQuotaExhausted: 'native'
+  });
+  // The default route is `agy` itself, so the shared list drops that entry for it.
+  assert.deepEqual(run('--role', 'evc-debugger'), {
+    ok: true, mode: 'orca', worker: { harness: 'antigravity' }, source: 'default',
+    fallbacks: [{ harness: 'claude', model: 'provider/small' }], onQuotaExhausted: 'native'
+  });
+  assert.deepEqual(run(), { ok: true, mode: 'orca' });
+  assert.deepEqual(snapshotTree(f.base), before);
+
+  writeWorkspaceConfig(workspace, '{"mode":"orca","workers":{"roles":{"evc-scout":{"harness":"omp","fallbacks":[{"harness":"claude"}]}},"onQuotaExhausted":"stop"}}');
+  assert.equal(runSelector(['--root', workspace, '--role', 'evc-scout'], options).stdout,
+    '{"ok":true,"mode":"orca","worker":{"harness":"omp"},"source":"role","fallbacks":[{"harness":"claude"}],"onQuotaExhausted":"stop"}\n');
+  assertSuccess(runSelector(['--root', workspace, '--role', 'evc-planner'], options), 'orca', null);
+  writeWorkspaceConfig(workspace, '{"mode":"native","workers":{"fallbacks":[{"harness":"claude"}],"roles":{"evc-scout":{"harness":"omp"}}}}');
+  assertSuccess(runSelector(['--root', workspace, '--role', 'evc-scout'], options), 'native');
+});
+
+test('accepts four fallbacks and rejects malformed chains and policies, also on unused native routes', (t) => {
+  const f = createFixture(t);
+  const workspace = join(f.base, 'workspace');
+  const options = { base: f.base, cwd: f.foreignCwd, env: { HOME: f.fakeHome, USERPROFILE: f.fakeHome } };
+  const four = ['claude', 'codex', 'agy', 'pi'].map(harness => ({ harness }));
+  writeWorkspaceConfig(workspace, JSON.stringify({ mode: 'orca', workers: { roles: { 'evc-scout': { harness: 'omp', fallbacks: four } } } }));
+  assert.equal(JSON.parse(runSelector(['--root', workspace, '--role', 'evc-scout'], options).stdout).fallbacks.length, 4);
+
+  const secret = { harness: 'omp', model: 'secret-model' };
+  const invalidChains = [
+    [...four, { harness: 'copilot' }], '', 'claude', {}, null, [null], ['claude'], [[]], [{}],
+    [{ model: 'secret-model' }], [{ harness: 'OMP' }], [{ harness: 'omp', effort: 'high' }],
+    [{ harness: 'omp', model: 'secret-model', effort: 'High' }], [{ harness: 'omp', extra: 'no' }],
+    [{ harness: 'claude', fallbacks: [] }], [{ harness: 'claude' }, { harness: 'claude' }],
+    [{ harness: 'claude', model: 'a' }, { harness: 'claude', model: 'a' }]
+  ];
+  const onRoutes = fallbacks => [
+    { default: { ...secret, fallbacks } },
+    { classes: { coding: { ...secret, fallbacks } } },
+    { roles: { 'evc-code-reviewer': { ...secret, fallbacks } } }
+  ];
+  const configs = [
+    ...[
+      ...invalidChains.flatMap(fallbacks => [...onRoutes(fallbacks), { fallbacks }]),
+      // A route that names itself as a fallback would hit the same limit again.
+      ...onRoutes([{ ...secret }])
+    ].map(workers => JSON.stringify({ mode: 'native', workers })),
+    // A primary route repeated as its own fallback, with `agy` spelled either way.
+    '{"mode":"orca","workers":{"roles":{"evc-scout":{"harness":"agy","fallbacks":[{"harness":"antigravity"}]}}}}',
+    ...['', 'Native', 'retry', 'none', {}, []].map(onQuotaExhausted => JSON.stringify({ mode: 'orca', workers: { onQuotaExhausted } })),
+    '{"mode":"orca","fallbacks":[{"harness":"omp"}]}',
+    '{"mode":["orca"]}',
+    '{"mode":"orca","workers":{"roles":[{"harness":"omp"}]}}',
+    '{"mode":"orca","workers":{"default":{"harness":["omp"]}}}',
+    '{"mode":"orca","workers":{"fallbacks":[{"harness":"omp"},]}}',
+    '{"mode":"orca","workers":{"fallbacks":[{"harness":"omp"}{"harness":"claude"}]}}',
+    '{"mode":"orca","workers":{"fallbacks":[{"harness":"omp"}],"fallb\\u0061cks":[]}}',
+    '{"mode":"orca","workers":{"roles":{"evc-scout":{"harness":"omp","fallbacks":[{"harness":{"nested":{}}}]}}}}'
+  ];
+  for (const content of configs) {
+    writeWorkspaceConfig(workspace, content);
+    assertFailure(runSelector(['--root', workspace], options), 'CONFIG_INVALID', [workspace, 'secret-model']);
+    assertFailure(runSelector(['--root', workspace, '--role', 'evc-scout'], options), 'CONFIG_INVALID', [workspace, 'secret-model']);
+  }
+});
+
 test('ignores unrelated environment settings, foreign CWD, ancestor, and nested configs', (t) => {
   const f = createFixture(t);
   writeWorkspaceConfig(f.foreignCwd, '{"mode":"orca"}');
