@@ -167,6 +167,9 @@ function runHook() {
         }
       }
     }
+    if (Array.isArray(toolInput.patch_paths)) {
+      extractedPaths.push(...extractFromToolInput({ patch_paths: toolInput.patch_paths }, toolName));
+    }
   } else {
     extractedPaths = extractFromToolInput(toolInput, toolName);
   }

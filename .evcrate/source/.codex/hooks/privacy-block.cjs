@@ -142,6 +142,13 @@ function extractPaths(toolInput) {
   if (toolInput.AbsolutePath) paths.push({ value: toolInput.AbsolutePath, field: 'AbsolutePath' });
   if (toolInput.SearchPath) paths.push({ value: toolInput.SearchPath, field: 'SearchPath' });
   if (toolInput.TargetFile) paths.push({ value: toolInput.TargetFile, field: 'TargetFile' });
+  if (Array.isArray(toolInput.patch_paths)) {
+    for (const patchPath of toolInput.patch_paths) {
+      if (typeof patchPath === 'string') {
+        paths.push({ value: patchPath, field: 'patch_paths' });
+      }
+    }
+  }
 
   // Check bash commands for file paths
   const cmd = toolInput.command || toolInput.CommandLine;

@@ -203,6 +203,22 @@ describe('privacy-block.cjs', () => {
       assert.strictEqual(paths.length, 3);
     });
 
+    it('extracts every normalized patch path with field identity', () => {
+      const patchPaths = ['src/safe.ts', '.env', 'APPROVED:credentials.json', '.env.example'];
+      assert.deepStrictEqual(extractPaths({ patch_paths: patchPaths }), patchPaths.map(value => ({
+        value,
+        field: 'patch_paths'
+      })));
+    });
+
+    it('preserves patch privacy sensitivity, approvals and safe examples', () => {
+      const paths = extractPaths({ patch_paths: ['.env', 'APPROVED:credentials.json', '.env.example'] });
+      assert.strictEqual(isPrivacySensitive(paths[0].value), true);
+      assert.strictEqual(hasApprovalPrefix(paths[1].value), true);
+      assert.strictEqual(isPrivacySensitive(paths[1].value), true);
+      assert.strictEqual(isPrivacySensitive(paths[2].value), false);
+    });
+
     describe('command parsing', () => {
       it('extracts .env from commands', () => {
         const paths = extractPaths({ command: 'cat .env' });

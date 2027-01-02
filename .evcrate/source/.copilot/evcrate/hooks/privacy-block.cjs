@@ -142,7 +142,6 @@ function extractPaths(toolInput) {
   if (toolInput.AbsolutePath) paths.push({ value: toolInput.AbsolutePath, field: 'AbsolutePath' });
   if (toolInput.SearchPath) paths.push({ value: toolInput.SearchPath, field: 'SearchPath' });
   if (toolInput.TargetFile) paths.push({ value: toolInput.TargetFile, field: 'TargetFile' });
-
   // Check bash commands for file paths
   const cmd = toolInput.command || toolInput.CommandLine;
   if (cmd) {
@@ -171,11 +170,19 @@ function extractPaths(toolInput) {
     }
   }
 
+  if (Array.isArray(toolInput.patch_paths)) {
+    for (const patchPath of toolInput.patch_paths) {
+      if (typeof patchPath === 'string') {
+        paths.push({ value: patchPath, field: 'patch_paths' });
+      }
+    }
+  }
+
   return paths.filter(p => p.value);
 }
 
 /**
- * Format block message with approval instructions and JSON marker for user input
+ * Format block message with approval instructions and JSON marker for user-input
  * @param {string} filePath - Blocked file path
  * @returns {string} Formatted block message with JSON marker
  */
@@ -247,7 +254,7 @@ async function main() {
   const { tool_input: toolInput, tool_name: toolName } = hookData;
 
   // For Bash commands, only warn but don't block - let Claude Code's permission system handle it
-  // This allows the "Yes → bash cat" flow after user input approval
+  // This allows the "Yes → bash cat" flow after user-input approval
   const isBashTool = toolName === 'Bash' || toolName === 'run_shell_command' || toolName === 'run_command';
 
   const paths = extractPaths(toolInput);
