@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -150,4 +151,88 @@ test('copilot inventory distinguishes the exact project leaf and HOME support pa
   assert.equal(Object.hasOwn(hooks.hooks, 'UserPromptSubmit'), false);
   assert.equal(Object.hasOwn(hooks.hooks, 'userPromptSubmit'), false);
   assert.equal(Object.keys(hooks.hooks).every((event) => /^[a-z]/u.test(event)), true);
+
+  const bridge = join(fixtureRoot.stage.path, '.copilot/evcrate/hooks/copilot-hook-bridge.cjs');
+  const runBridge = (toolName, toolInput, inputKey = 'tool_input') => spawnSync(process.execPath, [bridge, 'pre-tool-use'], {
+    cwd: fixtureRoot.root,
+    env: { ...process.env, NO_COLOR: '1' },
+    input: JSON.stringify({ cwd: fixtureRoot.root, tool_name: toolName, [inputKey]: toolInput }),
+    encoding: 'utf8',
+  });
+  const patch = (...operations) => ['*** Begin Patch', ...operations, '*** End Patch'].join('\n');
+  const add = path => `*** Add File: ${path}\n+safe`;
+  const update = path => `*** Update File: ${path}\n@@\n-old\n+new`;
+  const remove = path => `*** Delete File: ${path}`;
+  const move = (from, to) => `*** Update File: ${from}\n*** Move to: ${to}`;
+  const movedUpdate = (from, to) => `${move(from, to)}\n@@\n-old\n+new`;
+  const blocked = ['target', 'blocked.txt'].join('/');
+  const prose = ['source', 'target', 'release'].join('/');
+  const expectStatus = (name, toolName, toolInput, status, marker, inputKey) => {
+    const result = runBridge(toolName, toolInput, inputKey);
+    assert.equal(result.status, status, `${name}: ${result.stderr}`);
+    if (marker) assert.match(result.stderr, marker, name);
+  };
+
+  expectStatus('safe raw patch', 'apply_patch', patch(add('notes.txt')), 0);
+  expectStatus('safe CRLF patch', 'apply_patch', patch(add('line endings.txt')).replaceAll('\n', '\r\n'), 0);
+  expectStatus('multiple patch targets', 'apply_patch', patch(add('src/a file.ts'), remove('docs/old file.md')), 0);
+  expectStatus('move-only patch', 'apply_patch', patch(move('old name.txt', 'new name.txt')), 0);
+  expectStatus('raw alias is case-insensitive', 'APPLY_PATCH', patch(add('alias.txt')), 0);
+  for (const inputKey of ['toolInput', 'toolArgs']) {
+    expectStatus(`raw ${inputKey} alias`, 'apply_patch', patch(add(`${inputKey}.txt`)), 0, undefined, inputKey);
+  }
+  expectStatus('JSON object compatibility', 'apply_patch', JSON.stringify({ file_path: 'notes.txt' }), 0);
+  expectStatus('JSON-encoded patch', 'apply_patch', JSON.stringify(patch(add('notes.txt'))), 0);
+  expectStatus('structured patch', 'apply_patch', { patch: patch(add('notes.txt')) }, 0);
+  expectStatus('structured blocked patch', 'apply_patch', { patch: patch(add(blocked)), patch_paths: ['notes.txt'] }, 2, /BLOCKED/);
+  expectStatus('structured private patch', 'apply_patch', { patch: patch(add('.env')) }, 2, /PRIVACY BLOCK/);
+  expectStatus('malformed structured patch', 'apply_patch', { patch: 12 }, 2);
+  expectStatus('non-patch raw input', 'apply_patch', 'not a patch', 2);
+
+  for (const [name, value] of [
+    ['empty patch', patch()],
+    ['missing end marker', add('notes.txt')],
+    ['empty patch target', patch('*** Add File: ')],
+    ['update without body', patch('*** Update File: notes.txt')],
+    ['move without update', patch(`*** Move to: notes.txt`) ],
+  ]) expectStatus(name, 'apply_patch', value, 2);
+
+  for (const [name, value] of [
+    ['blocked add', patch(add(blocked))],
+    ['blocked update', patch(update(blocked))],
+    ['blocked delete', patch(remove(blocked))],
+    ['blocked move destination', patch(movedUpdate('notes.txt', blocked))],
+    ['blocked move source', patch(movedUpdate(blocked, 'notes.txt'))],
+  ]) expectStatus(name, 'apply_patch', value, 2, /BLOCKED/);
+
+  expectStatus('sensitive patch path', 'apply_patch', patch(add('.env')), 2, /PRIVACY BLOCK/);
+  expectStatus('approved sensitive patch path', 'apply_patch', patch(add('APPROVED:.env')), 0);
+  expectStatus('safe example patch path', 'apply_patch', patch(add('.env.example')), 0);
+
+  expectStatus('quoted PowerShell Value prose', 'powershell', { command: `Set-Content -Path 'notes.txt' -Value 'Java ${prose}'` }, 0);
+  expectStatus('stdin spec without path', 'powershell', { command: 'node reader --spec -' }, 0);
+  expectStatus('quoted spec prose', 'powershell', { command: `node reader --spec 'Java ${prose}'` }, 0);
+  for (const option of ['Path', 'LiteralPath', 'FilePath']) {
+    expectStatus(`PowerShell ${option}`, 'powershell', { command: `Set-Content -${option} '${blocked}' -Value safe` }, 2, /BLOCKED/);
+    expectStatus(`PowerShell ${option} array`, 'powershell', {
+      command: `Set-Content -${option} 'notes.txt', '${blocked}', 'other.txt' -Value safe`
+    }, 2, /BLOCKED/);
+    expectStatus(`PowerShell inline ${option} array`, 'powershell', {
+      command: `Set-Content -${option}:'notes.txt','${blocked}','other.txt' -Value safe`
+    }, 2, /BLOCKED/);
+  }
+  expectStatus('positional PowerShell array', 'powershell', {
+    command: `Set-Content 'notes.txt', '${blocked}' -Value safe`
+  }, 2, /BLOCKED/);
+  expectStatus('quoted ordinary path containing spaces', 'bash', {
+    command: 'node "target/folder with spaces/script.js"'
+  }, 2, /BLOCKED/);
+  expectStatus('spec file path', 'powershell', { command: `node reader --spec '${blocked}'` }, 2, /BLOCKED/);
+  expectStatus('direct patch path policy', 'edit', { patch_paths: [blocked] }, 2, /BLOCKED/);
+  expectStatus('patch path policy with command', 'edit', { command: 'echo safe', patch_paths: [blocked] }, 2, /BLOCKED/);
+  expectStatus('patch privacy policy with command', 'edit', { command: 'echo safe', patch_paths: ['.env'] }, 2, /PRIVACY BLOCK/);
+  expectStatus('approved command does not mask patch privacy', 'edit', {
+    command: 'echo APPROVED:.env',
+    patch_paths: ['.env']
+  }, 2, /PRIVACY BLOCK/);
 });

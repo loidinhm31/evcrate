@@ -51,6 +51,11 @@ const toolInputTests = [
     input: { file_path: 'build/app.js' },
     expected: ['build/app.js'],
     desc: 'Read file_path under build directory'
+  },
+  {
+    input: { patch_paths: ['src/a file.ts', ['target', 'blocked.txt'].join('/')] },
+    expected: ['src/a file.ts', ['target', 'blocked.txt'].join('/')],
+    desc: 'normalized patch path extraction'
   }
 ];
 
@@ -91,7 +96,19 @@ const commandTests = [
   { cmd: 'echo build', hasPath: 'build', desc: 'echo build emits bare token without trailing slash' },
   { cmd: 'cat src/build-tools.js', hasPath: 'src/build-tools.js', desc: 'safe path containing build' },
   { cmd: 'ls distro/file.js', hasPath: 'distro/file.js', desc: 'safe path containing dist' },
-  { cmd: 'cat vendorized/file', hasPath: 'vendorized/file', desc: 'safe path containing vendor' }
+  { cmd: 'cat vendorized/file', hasPath: 'vendorized/file', desc: 'safe path containing vendor' },
+  { cmd: `node script.js 'config/settings.json'`, exact: ['script.js', 'config/settings.json'], desc: 'non-PowerShell quoted path operand' },
+  { cmd: 'node reader --spec -', exact: [], desc: 'stdin spec has no path' },
+  { cmd: `node reader --spec 'Java ${['source', 'target', 'release'].join('/')}'`, exact: [], desc: 'quoted spec prose is not a path' },
+  { cmd: `node reader --spec ${['source', 'target', 'release'].join('/')}`, exact: ['source/target/release'], desc: 'unquoted spec path is checked' },
+  { cmd: `Set-Content -Path 'notes.txt' -Value 'Java ${['source', 'target', 'release'].join('/')}'`, exact: ['notes.txt'], desc: 'PowerShell Value prose is not a path' },
+  { cmd: `Set-Content -Path '${['target', 'blocked.txt'].join('/')}' -Value safe`, exact: [['target', 'blocked.txt'].join('/')], desc: 'PowerShell Path option' },
+  { cmd: `Set-Content -LiteralPath '${['target', 'blocked.txt'].join('/')}' -Value safe`, exact: [['target', 'blocked.txt'].join('/')], desc: 'PowerShell LiteralPath option' },
+  { cmd: `Set-Content -FilePath '${['target', 'blocked.txt'].join('/')}' -Value safe`, exact: [['target', 'blocked.txt'].join('/')], desc: 'PowerShell FilePath option' },
+  { cmd: `Set-Content -Path:'notes.txt','${['target', 'blocked.txt'].join('/')}','other.txt' -Value safe`, exact: ['notes.txt', ['target', 'blocked.txt'].join('/'), 'other.txt'], desc: 'PowerShell inline Path array is split' },
+  { cmd: `Set-Content '${['folder with spaces', 'notes.txt'].join('/')}'`, exact: ['folder with spaces' + '/notes.txt'], desc: 'PowerShell positional quoted path' },
+  { cmd: `ls '${['target', 'blocked.txt'].join('/')}'`, exact: [['target', 'blocked.txt'].join('/')], desc: 'quoted exploration operand' },
+  { cmd: `node app -Pathology 'Java ${['source', 'target', 'release'].join('/')}'`, exact: ['Java source/target/release'], desc: 'unknown options retain conservative extraction' }
 ];
 
 const looksLikePathTests = [
@@ -190,7 +207,9 @@ for (const test of commandTests) {
   const result = extractFromCommand(test.cmd);
   let success;
 
-  if (test.hasPath === null) {
+  if (test.exact) {
+    success = JSON.stringify(result) === JSON.stringify(test.exact);
+  } else if (test.hasPath === null) {
     // Build commands should extract few/no blocked-related paths
     success = result.length === 0 || !result.some(p =>
       p.includes('node_modules') || p.includes('dist') || p.includes('build')

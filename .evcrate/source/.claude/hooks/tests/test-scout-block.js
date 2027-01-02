@@ -200,6 +200,43 @@ const testCases = [
     expected: 'ALLOWED'
   },
 
+  // PowerShell path operands and quoted data
+  {
+    name: 'PowerShell: quoted Java Value prose is allowed',
+    input: { tool_name: 'Bash', tool_input: { command: `Set-Content -Path 'notes.txt' -Value 'Java ${['source', 'target', 'release'].join('/')}'` } },
+    expected: 'ALLOWED'
+  },
+  {
+    name: 'PowerShell: stdin spec has no path',
+    input: { tool_name: 'Bash', tool_input: { command: 'node reader --spec -' } },
+    expected: 'ALLOWED'
+  },
+  {
+    name: 'PowerShell: quoted spec prose is allowed',
+    input: { tool_name: 'Bash', tool_input: { command: `node reader --spec 'Java ${['source', 'target', 'release'].join('/')}'` } },
+    expected: 'ALLOWED'
+  },
+  ...['Path', 'LiteralPath', 'FilePath'].map(option => ({
+    name: `PowerShell: explicit -${option} remains blocked`,
+    input: { tool_name: 'Bash', tool_input: { command: `Set-Content -${option} '${['target', 'blocked.txt'].join('/')}' -Value safe` } },
+    expected: 'BLOCKED'
+  })),
+  {
+    name: 'PowerShell: inline array is split and blocked',
+    input: { tool_name: 'Bash', tool_input: { command: `Set-Content -Path:'notes.txt','${['target', 'blocked.txt'].join('/')}','other.txt' -Value safe` } },
+    expected: 'BLOCKED'
+  },
+  {
+    name: 'PowerShell: unknown options retain conservative path checks',
+    input: { tool_name: 'Bash', tool_input: { command: `node app -Pathology 'Java ${['source', 'target', 'release'].join('/')}'` } },
+    expected: 'BLOCKED'
+  },
+  {
+    name: 'Edit: normalized patch paths are blocked',
+    input: { tool_name: 'Edit', tool_input: { patch_paths: [['target', 'blocked.txt'].join('/')] } },
+    expected: 'BLOCKED'
+  },
+
   // Safe operations - should be ALLOWED
   {
     name: 'Grep with safe path',

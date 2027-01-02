@@ -167,6 +167,17 @@ function runHook() {
         }
       }
     }
+    if (Array.isArray(toolInput.patch_paths)) {
+      for (const patchPath of toolInput.patch_paths) {
+        if (typeof patchPath !== 'string') continue;
+        const normalized = normalizeExtractedPath(patchPath);
+        if (!normalized) continue;
+        if (isBlockedDirOperand(normalized) && !normalized.endsWith('/') && !normalized.includes('*')) {
+          extractedPaths.push(normalized + '/');
+        }
+        extractedPaths.push(normalized);
+      }
+    }
   } else {
     extractedPaths = extractFromToolInput(toolInput, toolName);
   }

@@ -34,6 +34,18 @@ function extractFromToolInput(toolInput, toolName) {
     }
   }
 
+  if (Array.isArray(toolInput.patch_paths)) {
+    for (const patchPath of toolInput.patch_paths) {
+      if (typeof patchPath !== 'string') continue;
+      const normalized = normalizeExtractedPath(patchPath);
+      if (!normalized) continue;
+      if (isBlockedDirOperand(normalized) && !normalized.endsWith('/') && !normalized.includes('*')) {
+        paths.push(normalized + '/');
+      }
+      paths.push(normalized);
+    }
+  }
+
   // Extract from Bash command if present (Claude uses 'command', agy uses 'CommandLine')
   const cmd = toolInput.command || toolInput.CommandLine;
   if (cmd && typeof cmd === 'string') {
@@ -58,63 +70,96 @@ function extractFromCommand(command) {
 
   const cleaned = cleanCommandSegment(command);
   const paths = [];
-
-  // Remove quoted strings for unquoted path extraction
-  const withoutQuotes = cleaned.replace(/["'][^"']*["']/g, ' ');
-
-  // Split on whitespace and extract path-like tokens
-  const tokens = withoutQuotes.split(/\s+/).filter(Boolean);
-  const rawCmd = tokens[0] || '';
+  const tokens = tokenizeCommandOperands(cleaned);
+  const rawCmd = tokens[0] ? tokens[0].value : '';
   const baseCommand = rawCmd.replace(/^.*[/\\]/, '').toLowerCase();
 
-  // First, extract quoted strings (preserve spaces in paths)
-  const quotedPattern = /["']([^"']+)["']/g;
-  let match;
-  while ((match = quotedPattern.exec(cleaned)) !== null) {
-    if (looksLikePath(match[1])) {
-      const norm = normalizeExtractedPath(match[1]);
-      if (EXPLORATION_COMMANDS.has(baseCommand) && isBlockedDirOperand(norm) && !norm.endsWith('/')) {
-        paths.push(norm + '/');
-      }
-      paths.push(norm);
-    }
-  }
   for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
-    const prevToken = i > 0 ? tokens[i - 1] : '';
+    const token = tokens[i].value;
+    const prevToken = i > 0 ? tokens[i - 1].value : '';
 
-    // Skip flags and shell operators
+    const pathOption = token.match(/^-(path|literalpath|filepath)(?=$|[:=])(?:[:=])?(.*)$/i);
+    if (pathOption && !pathOption[2]) {
+      const operand = tokens[i + 1];
+      if (operand && !operand.separator) {
+        const group = commaGroup(tokens, i + 1);
+        for (const value of group.values) addExtractedPath(paths, value, baseCommand, true);
+        i = group.end;
+      }
+      continue;
+    }
+    if (pathOption && pathOption[2]) {
+      addExtractedPath(paths, pathOption[2], baseCommand, true);
+      const group = commaGroup(tokens, i);
+      for (const value of group.values.slice(1)) addExtractedPath(paths, value, baseCommand, true);
+      i = group.end;
+      continue;
+    }
+
+    if (/^--spec(?:[:=].*)?$/i.test(token)) {
+      const inline = token.match(/^--spec[:=](.*)$/i);
+      const operand = inline ? inline[1] : tokens[i + 1]?.value;
+      if (operand === '-' || (operand && /\s/.test(operand) && !/\.\w{1,6}$/.test(operand))) {
+        if (!inline) i++;
+        continue;
+      }
+      if (operand && inline) addExtractedPath(paths, operand, baseCommand);
+      continue;
+    }
+
+    if (FILE_CMDLETS.has(baseCommand) && /^-value$/i.test(token)) {
+      if (token.toLowerCase() === '-value') {
+        const operand = tokens[i + 1];
+        i = operand && !operand.separator ? commaGroup(tokens, i + 1).end : i + 1;
+      }
+      continue;
+    }
+
     if (isSkippableToken(token)) continue;
-
-    // Subcommand and runner syntax check: do not treat subcommands/module names as paths
     if (isBuildSubcommandSyntax(baseCommand, token, prevToken)) continue;
 
-    // Priority check: if token IS a blocked directory name exactly
-    if (isBlockedDirName(token)) {
+    const group = commaGroup(tokens, i);
+    const groupedToken = group.values.join(',');
+    i = group.end;
+    if (FILE_CMDLETS.has(baseCommand) && group.values.length > 1) {
+      for (const value of group.values) addExtractedPath(paths, value, baseCommand, true);
+      continue;
+    }
+    // Keep the previous conservative handling of quoted file paths with spaces.
+    if (group.quoted && !looksLikePath(groupedToken) &&
+        !EXPLORATION_COMMANDS.has(baseCommand) && !FILE_CMDLETS.has(baseCommand)) continue;
+
+    if (isBlockedDirName(groupedToken)) {
       if (EXPLORATION_COMMANDS.has(baseCommand)) {
-        paths.push(normalizeExtractedPath(token + '/'));
+        paths.push(normalizeExtractedPath(groupedToken + '/'));
       } else {
-        paths.push(normalizeExtractedPath(token));
+        paths.push(normalizeExtractedPath(groupedToken));
       }
       continue;
     }
 
-    // Check if token is a path ending in a blocked directory under exploration commands
-    if (EXPLORATION_COMMANDS.has(baseCommand) && isBlockedDirOperand(token)) {
-      paths.push(normalizeExtractedPath(token + '/'));
+    if (EXPLORATION_COMMANDS.has(baseCommand) && isBlockedDirOperand(groupedToken)) {
+      paths.push(normalizeExtractedPath(groupedToken + '/'));
       continue;
     }
 
-    // Skip common non-path command words
-    if (isCommandKeyword(token)) continue;
-
-    // Check if it looks like a path
-    if (looksLikePath(token)) {
-      paths.push(normalizeExtractedPath(token));
-    }
+    if (isCommandKeyword(groupedToken)) continue;
+    if (looksLikePath(groupedToken)) paths.push(normalizeExtractedPath(groupedToken));
   }
 
   return paths;
+}
+
+function commaGroup(tokens, index) {
+  const values = [tokens[index].value];
+  let quoted = tokens[index].quoted;
+  let end = index;
+  while (tokens[end + 1]?.separator && tokens[end + 2]) {
+    end += 2;
+    values.push(tokens[end].value);
+    quoted = quoted || tokens[end].quoted;
+  }
+  return { values, quoted, end };
 }
 
 // Common blocked directory names that should be extracted even if they
@@ -131,6 +176,61 @@ const EXPLORATION_COMMANDS = new Set([
   'du', 'grep', 'rg', 'touch', 'rm', 'rmdir', 'cp', 'mv', 'stat', 'chmod',
   'chown', 'pushd', 'open'
 ]);
+
+const FILE_CMDLETS = new Set([
+  'add-content', 'clear-content', 'copy-item', 'get-content', 'get-item',
+  'move-item', 'new-item', 'out-file', 'remove-item', 'resolve-path',
+  'set-content', 'set-item', 'test-path'
+]);
+
+function tokenizeCommandOperands(command) {
+  const tokens = [];
+  let value = '';
+  let quote = '';
+  let quoted = false;
+
+  const push = () => {
+    if (value) tokens.push({ value, quoted });
+    value = '';
+    quoted = false;
+  };
+
+  for (const ch of command) {
+    if (quote) {
+      if (ch === quote) quote = '';
+      else value += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      quoted = true;
+      continue;
+    }
+    if (ch === ',') {
+      push();
+      tokens.push({ value: ',', quoted: false, separator: true });
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      push();
+      continue;
+    }
+    value += ch;
+  }
+  push();
+  return tokens;
+}
+
+function addExtractedPath(paths, value, baseCommand, explicitPathOption = false) {
+  const normalized = normalizeExtractedPath(value);
+  if (!normalized) return;
+  if ((explicitPathOption || EXPLORATION_COMMANDS.has(baseCommand)) &&
+      isBlockedDirOperand(normalized) && !normalized.endsWith('/')) {
+    paths.push(normalized + '/');
+  }
+  paths.push(normalized);
+}
+
 
 /**
  * Check if a token in a build runner invocation is syntax rather than a path operand
@@ -481,6 +581,8 @@ module.exports = {
   hasUnterminatedQuotes,
   hasCommandSubstitution,
   normalizeExtractedPath,
+  tokenizeCommandOperands,
+  FILE_CMDLETS,
   BLOCKED_DIR_NAMES,
   EXPLORATION_COMMANDS
 };
