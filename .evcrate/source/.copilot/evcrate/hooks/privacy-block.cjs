@@ -182,7 +182,7 @@ function extractPaths(toolInput) {
 }
 
 /**
- * Format block message with approval instructions and JSON marker for user-input
+ * Format block message with approval instructions and JSON marker for user input
  * @param {string} filePath - Blocked file path
  * @returns {string} Formatted block message with JSON marker
  */
@@ -254,7 +254,7 @@ async function main() {
   const { tool_input: toolInput, tool_name: toolName } = hookData;
 
   // For Bash commands, only warn but don't block - let Claude Code's permission system handle it
-  // This allows the "Yes → bash cat" flow after user-input approval
+  // This allows the "Yes → bash cat" flow after user input approval
   const isBashTool = toolName === 'Bash' || toolName === 'run_shell_command' || toolName === 'run_command';
 
   const paths = extractPaths(toolInput);

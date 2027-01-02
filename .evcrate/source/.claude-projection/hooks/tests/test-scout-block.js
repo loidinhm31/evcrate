@@ -222,6 +222,11 @@ const testCases = [
     expected: 'BLOCKED'
   })),
   {
+    name: 'PowerShell: inline array is split and blocked',
+    input: { tool_name: 'Bash', tool_input: { command: `Set-Content -Path:'notes.txt','${['target', 'blocked.txt'].join('/')}','other.txt' -Value safe` } },
+    expected: 'BLOCKED'
+  },
+  {
     name: 'PowerShell: unknown options retain conservative path checks',
     input: { tool_name: 'Bash', tool_input: { command: `node app -Pathology 'Java ${['source', 'target', 'release'].join('/')}'` } },
     expected: 'BLOCKED'

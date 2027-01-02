@@ -105,6 +105,7 @@ const commandTests = [
   { cmd: `Set-Content -Path '${['target', 'blocked.txt'].join('/')}' -Value safe`, exact: [['target', 'blocked.txt'].join('/')], desc: 'PowerShell Path option' },
   { cmd: `Set-Content -LiteralPath '${['target', 'blocked.txt'].join('/')}' -Value safe`, exact: [['target', 'blocked.txt'].join('/')], desc: 'PowerShell LiteralPath option' },
   { cmd: `Set-Content -FilePath '${['target', 'blocked.txt'].join('/')}' -Value safe`, exact: [['target', 'blocked.txt'].join('/')], desc: 'PowerShell FilePath option' },
+  { cmd: `Set-Content -Path:'notes.txt','${['target', 'blocked.txt'].join('/')}','other.txt' -Value safe`, exact: ['notes.txt', ['target', 'blocked.txt'].join('/'), 'other.txt'], desc: 'PowerShell inline Path array is split' },
   { cmd: `Set-Content '${['folder with spaces', 'notes.txt'].join('/')}'`, exact: ['folder with spaces' + '/notes.txt'], desc: 'PowerShell positional quoted path' },
   { cmd: `ls '${['target', 'blocked.txt'].join('/')}'`, exact: [['target', 'blocked.txt'].join('/')], desc: 'quoted exploration operand' },
   { cmd: `node app -Pathology 'Java ${['source', 'target', 'release'].join('/')}'`, exact: ['Java source/target/release'], desc: 'unknown options retain conservative extraction' }
